@@ -11,6 +11,11 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ## [Unreleased]
 
+## [Bookmeet 1.24.0] - 2026-12-02
+
+Bookmeet versions (`VERSION`, 1.x) are this fork's own releases; the `0.x` entries below are
+upstream Calnode's.
+
 ### Added
 - **Approval email.** With no BookMeet card and no Telegram connected, an exception or a
   guest's suggested times are emailed to you, with a link to a page where you decide while
@@ -25,6 +30,24 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
   connector, cards and replies are named BookMeet.
 - The Telegram assistant's booking panel has the same **Book anyway** button, including
   over a calendar clash or its buffer.
+- **More times** on the personal link page is a visible button in light and dark, and
+  "Suggest another time" sits apart from it, below a divider.
+
+### Database
+- Migration `00092` adds the `owner_email_approvals` table. It only adds a table, so an older
+  build still runs on the migrated database.
+
+## [Bookmeet 1.23.0] - 2026-11-21
+
+### Added
+- **The booking assistant over MCP.** The owner's own AI app (Claude, ChatGPT) can do what the
+  Telegram assistant does: list, read, create, change and cancel personal links, check an
+  offer before sending it, book a guest directly at one time, answer what a guest left, and
+  say what is waiting on the owner.
+- **BookMeet cards** in apps that draw them: links, "Show my calendar", Copy, and approvals
+  with an **Allow** button. Only the owner's tap approves an exception; an agent's call never
+  does.
+- Where cards are not drawn, decisions only the owner can make go to their Telegram tap.
 
 ## [0.13.0] - 2026-11-03
 
