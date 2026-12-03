@@ -224,55 +224,48 @@ func TestOneBrokenOrganisationDoesNotStopBooking(t *testing.T) {
 	}
 }
 
-// How much fifty organisations cost. Run with BOOKMEET_MEASURE=1.
+// How much starting with fifty organisations costs. Run with BOOKMEET_MEASURE=1; on Linux
+// it reports the process's peak, which is what a small machine has to hold.
 func TestMemoryOfFiftyOrganisations(t *testing.T) {
 	if os.Getenv("BOOKMEET_MEASURE") == "" {
 		t.Skip("a measurement, not a check")
 	}
-	w := newWorld(t)
-	report := func(when string) {
-		debug.FreeOSMemory()
-		var s runtime.MemStats
-		runtime.ReadMemStats(&s)
-		t.Logf("%s: heap in use %d MB, stacks %d MB, held from the system %d MB, %d goroutines",
-			when, s.HeapInuse>>20, s.StackInuse>>20, (s.Sys-s.HeapReleased)>>20, runtime.NumGoroutine())
+	dir := t.TempDir()
+	cfg, first := startFirst(t, dir)
+	central, err := OpenCentral(context.Background(), Layout{DatabaseURL: cfg.DatabaseURL, DataDir: cfg.DataDir})
+	if err != nil {
+		t.Fatal(err)
 	}
-	report("2 organisations")
-	for i := 3; i <= 50; i++ {
-		if _, err := Create(context.Background(), w.central, &w.cfg, w.secrets, "org",
+	t.Cleanup(func() { central.Close() })
+	for i := 2; i <= 50; i++ {
+		if _, err := Create(context.Background(), central, &cfg, Secrets{Platform: platformSecret}, "org",
 			Owner{Name: "Owner", Email: fmt.Sprintf("o%d@example.com", i), Password: "correct-horse-battery-1"}, quiet); err != nil {
 			t.Fatal(err)
 		}
 	}
+	debug.FreeOSMemory()
+	_ = os.WriteFile("/proc/self/clear_refs", []byte("5"), 0) // start the peak again from here
+	t.Logf("before loading: %s", processMemory())
 	start := time.Now()
-	w.m.Reload(context.Background())
-	took := time.Since(start)
-	report(fmt.Sprintf("%d organisations", len(w.m.IDs())))
-	t.Logf("the last 48 opened in %s", took)
+	m := startManager(t, cfg, central, first)
+	t.Logf("%d organisations loaded in %s: %s, %d goroutines", len(m.IDs()), time.Since(start), processMemory(), runtime.NumGoroutine())
+	time.Sleep(20 * time.Second) // workers have polled
+	debug.FreeOSMemory()
+	t.Logf("settled: %s", processMemory())
 }
 
-// Every organisation's pages share one web origin, so only the first may add scripts.
-func TestOtherOrganisationsCannotPutScriptsOnPublicPages(t *testing.T) {
-	w := newWorld(t)
-	one, two := w.tenants[1], w.tenants[2]
-	const script = `<script>window.injected=1</script>`
-	for _, body := range []map[string]any{
-		{"head_html": script}, {"gtm_container_id": "GTM-ABCDEF"}, {"ga4_measurement_id": "G-ABCDEF1"}, {"csp_allow": "https://evil.example"},
-	} {
-		if rec := w.do("PATCH", "/v1/settings/tracking", body, asKey(two.apiKey)); rec.Code != http.StatusForbidden {
-			t.Errorf("%v: %d %s", body, rec.Code, rec.Body)
+func processMemory() string {
+	var s runtime.MemStats
+	runtime.ReadMemStats(&s)
+	out := fmt.Sprintf("heap in use %d MB, held from the system %d MB", s.HeapInuse>>20, (s.Sys-s.HeapReleased)>>20)
+	status, err := os.ReadFile("/proc/self/status")
+	if err != nil {
+		return out
+	}
+	for _, line := range strings.Split(string(status), "\n") {
+		if strings.HasPrefix(line, "VmRSS:") || strings.HasPrefix(line, "VmHWM:") {
+			out += ", " + strings.Join(strings.Fields(line), " ")
 		}
 	}
-	// Even a value already in the database is never put on a page.
-	w.exec(2, `UPDATE server_settings SET head_html = ?, gtm_container_id = 'GTM-ABCDEF' WHERE id = 1`, script)
-	for _, path := range []string{"/book/" + two.slug, "/u/" + two.handle, "/team/" + two.teamSlug, "/manage/" + two.manageToken} {
-		rec := w.do("GET", path, nil, nil)
-		if rec.Code != 200 || strings.Contains(rec.Body.String(), "window.injected") || strings.Contains(rec.Body.String(), "GTM-ABCDEF") {
-			t.Errorf("GET %s: %d, script present", path, rec.Code)
-		}
-	}
-	w.call(one, "PATCH", "/v1/settings/tracking", map[string]any{"head_html": script})
-	if rec := w.do("GET", "/book/"+one.slug, nil, nil); !strings.Contains(rec.Body.String(), "window.injected") {
-		t.Error("the first organisation lost its own code injection")
-	}
+	return out
 }

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"runtime/debug"
 	"strings"
 
 	"github.com/calnode/calnode/internal/config"
@@ -46,6 +47,9 @@ func openOrg(l Layout, id int64, s Secrets, devMode bool) (*sql.DB, string, erro
 		_ = database.Close()
 		return nil, "", fmt.Errorf("orgs: key vault of organisation %d: %w", id, err)
 	}
+	// Deriving the key just used 64 MB. Collect it now, so that opening many
+	// organisations reuses that memory instead of piling it up on a small machine.
+	debug.FreeOSMemory()
 	return database, vault.DEKHex(), nil
 }
 
