@@ -118,6 +118,26 @@ func TestClaim_firstUser(t *testing.T) {
 	}
 }
 
+// The person who claims an installation is its owner, as Setup makes them: owner-only
+// pages (roles, feature flags) depend on it.
+func TestClaim_firstUserIsTheOwner(t *testing.T) {
+	h, db := newTestHandlerDB(t)
+	body := `{"name":"Alice","email":"alice@example.com","password":"strongpass1","timezone":"UTC"}`
+	req := httptest.NewRequest(http.MethodPost, "/v1/auth/claim", strings.NewReader(body))
+	rec := httptest.NewRecorder()
+	h.Claim(rec, req)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("got %d; want 201 — %s", rec.Code, rec.Body.String())
+	}
+	var owner, admin int
+	if err := db.QueryRow(`SELECT is_owner, is_admin FROM users WHERE email = 'alice@example.com'`).Scan(&owner, &admin); err != nil {
+		t.Fatal(err)
+	}
+	if owner != 1 || admin != 1 {
+		t.Errorf("after claim is_owner=%d is_admin=%d; want both 1", owner, admin)
+	}
+}
+
 func TestClaim_alreadyClaimed(t *testing.T) {
 	// setupWorkspaceWithDB pre-seeds one user.
 	h, _, _, _ := setupWorkspaceWithDB(t)
