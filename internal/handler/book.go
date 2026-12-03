@@ -454,7 +454,7 @@ func (h *Handler) PublicEventType(w http.ResponseWriter, r *http.Request) {
 		"min_notice_minutes": minNotice,
 		"group_times":        brand.GroupTimes,
 		"min_notice_label":   noticeLabel(minNotice, loc),
-		"assistant_enabled":  h.getLLM() != nil,
+		"assistant_enabled":  h.getLLM() != nil && h.bookByChatOn(r.Context(), slug),
 		"assistant_greeting": assistantGreeting(msgGreeting, loc),
 		"price_cents":        priceCents,
 		"currency":           currency,
@@ -594,7 +594,7 @@ func (h *Handler) BookPage(w http.ResponseWriter, r *http.Request) {
 		MaxFutureDays:       maxDays,
 		Questions:           questions,
 		BookingLogicJS:      template.JS(bookingLogicJS), // #nosec G203 -- our own bundled JS source constant, not user input
-		AssistantEnabled:    h.getLLM() != nil,
+		AssistantEnabled:    h.getLLM() != nil && h.bookByChatOn(r.Context(), slug),
 		AssistantDisclosure: loc.T("assistant_disclosure"),
 		AssistantGreeting:   assistantGreeting(msgGreeting, loc),
 		CSSVersion:          bookingCSSVersion,

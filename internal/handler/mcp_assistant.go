@@ -569,8 +569,8 @@ func (h *Handler) agentDid(ctx context.Context, req *mcp.CallToolRequest, o *mcp
 	if bot == nil || mcpDrawsCards(req) {
 		return
 	}
-	var chatID int64
-	if h.db.QueryRowContext(ctx, `SELECT chat_id FROM telegram_links WHERE user_id = ?`, o.UserID).Scan(&chatID) != nil {
+	chatID, linked := h.telegramChatOf(ctx, o.UserID)
+	if !linked {
 		return
 	}
 	if _, err := bot.Send(ctx, chatID, "From your AI app: "+tell, nil); err != nil {

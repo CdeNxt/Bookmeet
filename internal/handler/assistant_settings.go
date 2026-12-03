@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/calnode/calnode/internal/featureflag"
 	"github.com/calnode/calnode/internal/secret"
 	"github.com/calnode/calnode/internal/telegram"
 )
@@ -173,6 +174,8 @@ func (h *Handler) GetAssistantSettings(w http.ResponseWriter, r *http.Request) {
 		"telegram": map[string]any{
 			"configured":   tokenEnc != "",
 			"bot_username": username,
+			// available: Telegram is switched on for this person (feature flag).
+			"available": h.featureOn(r.Context(), user.ID, featureflag.Telegram),
 		},
 		"link": map[string]any{
 			"linked":        linked,
@@ -390,6 +393,10 @@ func (h *Handler) CreateTelegramLinkCode(w http.ResponseWriter, r *http.Request)
 		h.writeError(w, http.StatusUnauthorized, "unauthorized")
 		return
 	}
+	if !h.featureOn(r.Context(), user.ID, featureflag.Telegram) {
+		h.writeError(w, http.StatusForbidden, "Telegram is not switched on for your account.")
+		return
+	}
 	cfg, err := LoadTelegramFromDB(h.db, h.encKey)
 	if err != nil {
 		h.logger.ErrorContext(r.Context(), "telegram link: load bot", "error", err)
@@ -520,6 +527,10 @@ func (h *Handler) TelegramWebhook(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) telegramLinkedUser(ctx context.Context, chatID int64) (string, bool) {
 	var userID string
 	if err := h.db.QueryRowContext(ctx, `SELECT user_id FROM telegram_links WHERE chat_id = ?`, chatID).Scan(&userID); err != nil {
+		return "", false
+	}
+	// Telegram switched off for this person: their chat is quiet, the same as a stranger's.
+	if !h.featureOn(ctx, userID, featureflag.Telegram) {
 		return "", false
 	}
 	return userID, true

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/calnode/calnode/internal/booking"
+	"github.com/calnode/calnode/internal/featureflag"
 	"github.com/calnode/calnode/internal/i18n"
 	"github.com/calnode/calnode/internal/llm"
 	"github.com/calnode/calnode/internal/personallink"
@@ -495,8 +496,8 @@ func (h *Handler) notifyOwnerBooked(ctx context.Context, s *plinkSession, b *boo
 	if bot == nil {
 		return
 	}
-	var chatID int64
-	if err := h.db.QueryRowContext(ctx, `SELECT chat_id FROM telegram_links WHERE user_id = ?`, s.link.UserID).Scan(&chatID); err != nil {
+	chatID, linked := h.telegramChatOf(ctx, s.link.UserID)
+	if !linked {
 		return // the owner has no linked chat; the booking stands and shows in Bookmeet
 	}
 	start := b.StartAt.In(s.ownerLoc)
@@ -712,6 +713,11 @@ func (s *plinkSession) heard(ctx context.Context, text string) {
 func (s *plinkSession) model(ctx context.Context, text string) bool {
 	client := s.h.getLLM()
 	if client == nil {
+		return false
+	}
+	// Guest chat switched off for the link's owner: the page still offers its times and
+	// passes on what the guest writes, exactly as it does with no model at all.
+	if !s.h.featureOn(ctx, s.link.UserID, featureflag.GuestChat) {
 		return false
 	}
 	msgs := []llm.Message{{Role: "system", Content: s.prompt(ctx)}}

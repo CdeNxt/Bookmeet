@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/calnode/calnode/internal/booking"
+	"github.com/calnode/calnode/internal/featureflag"
 	"github.com/calnode/calnode/internal/i18n"
 	"github.com/calnode/calnode/internal/llm"
 )
@@ -117,6 +118,11 @@ func (h *Handler) BookingAssistant(w http.ResponseWriter, r *http.Request) {
 
 	client := h.getLLM()
 	if client == nil {
+		h.assistantFallback(w, sse, loc.T("assistant_unavailable"))
+		return
+	}
+	// Chat on the booking page switched off for the event type's owner: the same as no model.
+	if !h.bookByChatOn(r.Context(), slug) {
 		h.assistantFallback(w, sse, loc.T("assistant_unavailable"))
 		return
 	}
@@ -454,4 +460,14 @@ func assistantBookError(err error) string {
 		}
 		return "could not complete the booking"
 	}
+}
+
+// bookByChatOn reports whether the AI chat on an event type's booking page is switched on
+// for the person whose event type it is.
+func (h *Handler) bookByChatOn(ctx context.Context, slug string) bool {
+	var ownerID string
+	if h.db.QueryRowContext(ctx, `SELECT user_id FROM event_types WHERE slug = ?`, slug).Scan(&ownerID) != nil {
+		return false
+	}
+	return h.featureOn(ctx, ownerID, featureflag.BookByChat)
 }

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/calnode/calnode/internal/featureflag"
 	"github.com/calnode/calnode/internal/llm"
 	"github.com/calnode/calnode/internal/secret"
 	"github.com/calnode/calnode/internal/stt"
@@ -31,6 +32,16 @@ const notetakerSummaryPrompt = `You are a meeting note-taker. You are given the 
 Be faithful to the transcript and do not invent details. If it's too short or unclear to summarise, say so briefly.`
 
 // notetakerEnabled reports whether AI notes from recordings are turned on.
+// recordingHost is the booking's host for a recording, or "" when it is not tied to a
+// booking (then only the "everyone" switch decides).
+func (h *Handler) recordingHost(ctx context.Context, recordingID string) string {
+	var hostID string
+	_ = h.db.QueryRowContext(ctx, `
+		SELECT COALESCE(b.host_id, '') FROM recordings r JOIN bookings b ON b.id = r.booking_id
+		WHERE r.id = ?`, recordingID).Scan(&hostID)
+	return hostID
+}
+
 func (h *Handler) notetakerEnabled(ctx context.Context) bool {
 	var n int
 	_ = h.db.QueryRowContext(ctx, `SELECT COALESCE(notetaker_enabled,0) FROM server_settings WHERE id = 1`).Scan(&n)
@@ -85,6 +96,10 @@ func (h *Handler) maybeStartNotetaker(ctx context.Context, recordingID string) {
 	}
 	if !h.notetakerEnabled(ctx) {
 		h.logger.InfoContext(ctx, "notetaker: skip — disabled", "recording_id", recordingID)
+		return
+	}
+	if !h.featureOn(ctx, h.recordingHost(ctx, recordingID), featureflag.Notetaker) {
+		h.logger.InfoContext(ctx, "notetaker: skip — switched off for the host", "recording_id", recordingID)
 		return
 	}
 	if h.deepgramKey(ctx) == "" {
