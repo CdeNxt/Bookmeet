@@ -250,6 +250,9 @@ func (h *Handler) PatchMe(w http.ResponseWriter, r *http.Request) {
 				h.writeError(w, http.StatusConflict, "handle is already in use")
 				return
 			}
+			if !h.nameAvailable(w, r, NamePerson, slug, "handle is already in use") {
+				return
+			}
 			handle = sql.NullString{String: slug, Valid: true}
 		}
 	}

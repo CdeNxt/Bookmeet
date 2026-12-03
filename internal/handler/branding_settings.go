@@ -371,7 +371,7 @@ func (h *Handler) UploadBrandingLogo(w http.ResponseWriter, r *http.Request) {
 	}
 	committed = true
 
-	logoURL := fmt.Sprintf("%s?v=%d", logoServePath, time.Now().Unix())
+	logoURL := fmt.Sprintf("%s?v=%d%s", logoServePath, time.Now().Unix(), h.orgParam("&"))
 	if _, err := h.db.ExecContext(r.Context(),
 		`UPDATE server_settings SET logo_url = ?, updated_at = datetime('now') WHERE id = 1`, logoURL); err != nil {
 		h.logger.ErrorContext(r.Context(), "logo: update db", "error", err)
@@ -498,7 +498,7 @@ func (h *Handler) UploadBrandingBanner(w http.ResponseWriter, r *http.Request) {
 	}
 	committed = true
 
-	bannerURL := fmt.Sprintf("%s?v=%d", bannerServePath, time.Now().Unix())
+	bannerURL := fmt.Sprintf("%s?v=%d%s", bannerServePath, time.Now().Unix(), h.orgParam("&"))
 	if _, err := h.db.ExecContext(r.Context(),
 		`UPDATE server_settings SET banner_url = ?, updated_at = datetime('now') WHERE id = 1`, bannerURL); err != nil {
 		h.logger.ErrorContext(r.Context(), "banner: update db", "error", err)

@@ -1,10 +1,10 @@
 package main
 
 import (
+	"database/sql"
 	"fmt"
 	"os"
 
-	"github.com/calnode/calnode/internal/db"
 	"github.com/calnode/calnode/internal/keyvault"
 )
 
@@ -32,19 +32,15 @@ func runRotateKey(args []string) {
 		os.Exit(1)
 	}
 
-	dbURL := os.Getenv("DATABASE_URL")
-	if dbURL == "" {
-		dbURL = "sqlite://./data/calnode.db"
-	}
-
-	database, err := db.Open(dbURL)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "error: open database: %v\n", err)
-		os.Exit(1)
-	}
-	defer database.Close()
-
-	if err := keyvault.RotatePrimary(database, oldSecret, newSecret); err != nil {
+	// Every organisation. One already on the new secret (a run that stopped half way)
+	// is left as it is, so running this again finishes the job.
+	if err := everyDatabase(func(name string, database *sql.DB) error {
+		err := keyvault.RotatePrimary(database, oldSecret, newSecret)
+		if err != nil && keyvault.RotatePrimary(database, newSecret, newSecret) == nil {
+			return nil
+		}
+		return err
+	}); err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		os.Exit(1)
 	}

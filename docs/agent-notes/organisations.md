@@ -1,0 +1,98 @@
+# Organisations: one service, a database per organisation
+
+Code: `internal/orgs` (router, manager, central database, backups), `internal/handler/orgs.go`
+(what a handler answers about itself), `cmd/calnode/organisations.go` (start-up, commands).
+
+## Shape
+- Each organisation has its own SQLite file with the ordinary schema. **No `tenant_id`
+  columns.** Upstream migrations apply to every file unchanged.
+- Each organisation gets its own `Handler`, routes, rate limits, clients and background
+  workers. Handler code cannot reach another organisation: it only holds its own database.
+- **Only `internal/orgs` opens an organisation's database** (`openOrg`) and only its router
+  picks the organisation for a request.
+- Organisation 1 is the database the install already had, at the same path. Others are in
+  `<data>/orgs/<id>/`. The central database is `<data>/central.db`: organisations, public
+  names, memberships. It is an index; each organisation's database is the truth.
+- With one organisation the router passes everything straight to organisation 1.
+
+## Rules when adding things
+- **A new route needs a rule** in `routeRules` (`router.go`). A route behind a session or API
+  key is `signedIn`. A public one must name the organisation by something in the request.
+  A test fails otherwise.
+- **A new MCP tool needs a case** in `toolCases` (`isolation_test.go`).
+- The isolation suite is a release gate. Never skip or weaken it.
+- Routing is not authorisation: the chosen organisation authenticates the request itself.
+- **A new public name** (an address with no token) must be claimed with `nameAvailable`
+  before it is saved, and listed in `PublicNameList`.
+- **A new credential in a public URL** needs a `Credential` kind in `handler/orgs.go`.
+- **Package-level variables in `handler` are shared by all organisations.** Key them by a
+  random id and check the owner, or put them on `Handler`.
+- A public name never moves to another organisation, even after a rename or deletion.
+- **The platform's own keys never go to organisations after the first.** Recording
+  storage is the backup bucket, so they have no recording until each gets its own.
+- Calendar and Zoom connections finish only in a browser signed in as whoever started them.
+- Call `nameAvailable` before opening a transaction (it reads other databases; one
+  connection each).
+
+## Install-wide settings, and why
+| Setting | Why |
+|---|---|
+| Platform secret and recovery secret | Wraps each organisation's own data key. `rotate-key` and `recover-key` cover every organisation |
+| `BASE_URL`, public URL, proxy settings | One service, one address |
+| Google and Microsoft OAuth app | One registered redirect address. Organisation 1's saved Google keys are used if the environment has none; an organisation's saved keys win |
+| Mail | An organisation with no mail settings sends through organisation 1's (or the environment's). Never copied into its database. Read at load: restart after changing it |
+| Zoom app (environment only) | As Google |
+| `BOOKMEET_GOOGLE_PLACES_KEY` / routes key | Environment, shared; each organisation has its own daily cap |
+| Backup replica | See below |
+
+Not shared: AI model key, Stripe, Telegram bot, LiveKit, storage. Each organisation sets its
+own or goes without. (A shared Telegram bot and web push key come later in the plan.)
+
+## Only organisation 1 may add scripts to public pages
+All organisations share one web origin. Custom head code and Google tags on one
+organisation's page could act as a visitor who is signed in to another. Refused and never
+rendered for organisations after the first. Lifting this needs a separate origin per
+organisation.
+
+## Commands
+```
+calnode org list
+echo "$PASSWORD" | calnode org create --owner "Ada" --email ada@example.com --name "Studio"
+```
+A running server loads a new organisation within seconds. Organisation numbers are never
+reused. `BOOKMEET_ORGANISATIONS=off` serves organisation 1 alone.
+
+## Backups
+Organisation 1: unchanged (`entrypoint.sh`, `/etc/litestream.yml`). Central and the others:
+a second Litestream run by the program (`backup.go`), replicas at
+`<LITESTREAM_REPLICA_URL>/central.db` and `/orgs/<id>/calnode.db`. Missing files are restored
+at start-up; a failed central restore serves organisation 1 only, so an empty file is never
+backed up over a real one. A ready organisation whose file is missing is not served.
+Uploads are not in Litestream (volume snapshots only), as before.
+Restore one organisation by hand: stop the service, move its folder aside, start.
+
+## Rolling back to a release without organisations
+Organisation 1 never moved and its schema did not change, so deploy the previous image
+(`docs/DEVELOPING.md`, scenario F). The old program ignores `central.db` and `orgs/`.
+Organisations after the first are unavailable until the new release is back; their files
+stay. Without a deploy: set `BOOKMEET_ORGANISATIONS=off`.
+
+## Must be settled before anyone outside the company gets an organisation (M2)
+- An invitation can be accepted without proving the email address, and that membership
+  then counts for sign-in by email. Verify addresses first.
+- A sign-in link signs in whichever browser opens it, replacing another organisation's
+  session. Ask for confirmation, and name the organisation in the email.
+- Organisations without mail settings send through the platform's mail, with names they
+  chose: needs verification and quotas.
+- SMTP, AI, CalDAV and LiveKit addresses may point into the private network. Use the
+  strict resolver for organisations after the first.
+- Nothing limits how many public names one organisation takes.
+
+## Known limits
+- Google and Microsoft **sign-in** reaches organisation 1, or the one already signed in to.
+  Others sign in by email until sign-up (M2).
+- Finding the owner of a token asks each organisation in turn. Fine for hundreds; index it
+  centrally before thousands.
+- Mail, Google keys and workers are read at load; changes to organisation 1's reach others
+  after a restart.
+- `calnode mcp` (stdio) and `reset-admin` act on organisation 1.

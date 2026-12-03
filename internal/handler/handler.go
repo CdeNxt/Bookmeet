@@ -64,6 +64,8 @@ type Handler struct {
 	demoMu              sync.RWMutex
 	demoNextResetAt     time.Time
 	flags               *featureflag.Store // per-person switches for the major features
+	orgID               int64              // which organisation this serves; see orgs.go
+	names               PublicNames        // nil with a single database
 }
 
 // SetLiveKit swaps the active LiveKit client (nil disables built-in video rooms).

@@ -46,6 +46,9 @@ func (h *Handler) ZoomCallback(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, http.StatusBadRequest, "missing code")
 		return
 	}
+	if !h.sameBrowser(w, r, userID) {
+		return
+	}
 	if err := zc.Exchange(r.Context(), userID, code); err != nil {
 		h.logger.ErrorContext(r.Context(), "zoom callback: exchange", "error", err, "user_id", userID)
 		h.writeError(w, http.StatusInternalServerError, "internal error")

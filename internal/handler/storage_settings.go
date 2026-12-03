@@ -39,11 +39,15 @@ func (h *Handler) GetStorageSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	replica := os.Getenv("LITESTREAM_REPLICA_URL")
-	_, recReady := recordingStorage()
+	_, recReady := h.recordingStorage()
+	bucket, endpoint := replicaBucket(replica), os.Getenv("LITESTREAM_ENDPOINT")
+	if h.orgID > 1 { // where the service keeps its backups is its operator's business
+		bucket, endpoint = "", ""
+	}
 	h.writeJSON(w, http.StatusOK, map[string]any{
 		"backups_configured":       replica != "",
-		"backups_bucket":           replicaBucket(replica),
-		"backups_endpoint":         os.Getenv("LITESTREAM_ENDPOINT"),
+		"backups_bucket":           bucket,
+		"backups_endpoint":         endpoint,
 		"recordings_enabled":       h.recordingsEnabled(r.Context()),
 		"recordings_storage_ready": recReady,
 		"recordings_prefix":        "recordings/",

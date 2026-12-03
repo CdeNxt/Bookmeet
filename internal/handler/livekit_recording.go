@@ -32,7 +32,13 @@ func (h *Handler) bookingWebhookPayload(ctx context.Context, bookingID string) w
 
 // recordingStorage derives the recordings S3 destination from the Litestream backup env, so
 // recordings reuse the same bucket (under a recordings/ prefix). ok=false when not configured.
-func recordingStorage() (livekit.S3Config, bool) {
+// Only the first organisation gets it: these are the keys to the bucket holding every
+// organisation's backups, and starting a recording hands them to the organisation's own
+// LiveKit server.
+func (h *Handler) recordingStorage() (livekit.S3Config, bool) {
+	if h.orgID > 1 {
+		return livekit.S3Config{}, false
+	}
 	replica := os.Getenv("LITESTREAM_REPLICA_URL")
 	key := os.Getenv("LITESTREAM_ACCESS_KEY_ID")
 	secret := os.Getenv("LITESTREAM_SECRET_ACCESS_KEY")
@@ -65,7 +71,7 @@ func (h *Handler) recordingAvailable(ctx context.Context) bool {
 	if !h.recordingsEnabled(ctx) {
 		return false
 	}
-	_, ok := recordingStorage()
+	_, ok := h.recordingStorage()
 	return ok
 }
 
@@ -88,7 +94,7 @@ func (h *Handler) RecordStart(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, http.StatusForbidden, "recording is turned off — enable it in Settings → Video")
 		return
 	}
-	s3, ok := recordingStorage()
+	s3, ok := h.recordingStorage()
 	if !ok {
 		h.writeError(w, http.StatusFailedDependency, "no storage is configured for recordings")
 		return
@@ -346,7 +352,7 @@ func (h *Handler) DownloadRecording(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, http.StatusConflict, "this recording isn't ready yet")
 		return
 	}
-	s3, okS3 := recordingStorage()
+	s3, okS3 := h.recordingStorage()
 	if !okS3 {
 		h.writeError(w, http.StatusFailedDependency, "recording storage is not configured")
 		return
@@ -437,7 +443,7 @@ func sanitizeFilenamePart(s string) string {
 // booking's notes (cascade), and the recording row.
 func (h *Handler) deleteRecordingArtifacts(ctx context.Context, id, objectKey string, bookingID sql.NullString) error {
 	if objectKey != "" {
-		s3, ok := recordingStorage()
+		s3, ok := h.recordingStorage()
 		if !ok {
 			return fmt.Errorf("recording storage is not configured")
 		}

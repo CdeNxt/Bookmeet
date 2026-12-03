@@ -27,30 +27,28 @@ claims:
       - "grep -iE 'postgres|mysql|redis' go.mod — expect no matches. The only DB
          driver is modernc.org/sqlite (pure Go, no CGO — the whole reason
          CGO_ENABLED=0 cross-compiles cleanly)."
-      - "internal/db/ opens exactly one *sql.DB; see internal/db/db.go."
+      - "internal/db/db.go is the only database opener. BookMeet opens one SQLite file
+         per organisation plus a small central one (internal/orgs)."
     status: verified
     caveat: null
 
   - id: instance-per-tenant-isolation
     claim: >
-      One Calnode deployment is one isolated workspace. There is no shared
-      multi-tenant database and no cross-tenant data path, because there is no
-      tenant model in the code at all — the isolation boundary is the deployment
-      itself (a separate binary + SQLite file per customer/workspace).
+      BookMeet serves several organisations from one deployment, each in its own SQLite
+      file. There is no shared multi-tenant table and no tenant column: a request is
+      handled by code that holds one organisation's database only.
     verify:
       - "grep -rl 'tenant_id\\|workspace_id' internal/db/migrations/*.sql — expect
-         no matches. There's no column to isolate because there's no multi-tenant
-         schema in the first place."
+         no matches."
+      - "go test ./internal/orgs — the isolation suite calls every route and MCP tool as
+         one organisation against another's data."
       - "Run the tenant-isolation prompt in audit/prompts/prompt-pack.md against
-         your own LLM to have it try to find a cross-tenant path and confirm it
-         can't."
+         your own LLM to have it try to find a cross-tenant path."
     status: verified
     caveat: >
-      This is an architectural claim, not a runtime access-control claim — it's
-      true by the absence of a shared-tenancy code path, not by a permission check
-      you could theoretically misconfigure. If you run multiple Calnode instances
-      behind one reverse proxy, isolation is exactly as strong as your proxy/network
-      config, which is outside Calnode's code.
+      Isolation depends on the request router in internal/orgs and on all organisations
+      sharing one process and web origin. Custom page scripts are refused for every
+      organisation but the first for that reason. See docs/agent-notes/organisations.md.
 
   - id: meeting-content-egress
     claim: >

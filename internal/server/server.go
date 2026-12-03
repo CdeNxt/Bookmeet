@@ -58,8 +58,16 @@ func newMCPStreamableHandler(srv *mcp.Server) http.Handler {
 	)
 }
 
-func BuildHandler(ctx context.Context, cfg *config.Config, db *sql.DB, logger *slog.Logger) (*handler.Handler, func()) {
+func BuildHandler(ctx context.Context, cfg *config.Config, db *sql.DB, logger *slog.Logger, opts ...Option) (*handler.Handler, func()) {
+	var o buildOptions
+	for _, opt := range opts {
+		opt(&o)
+	}
 	h := handler.New(db, logger)
+	h.SetOrganisation(o.orgID)
+	if o.names != nil {
+		h.SetPublicNames(o.names)
+	}
 	h.SetBaseURL(cfg.BaseURL)
 	h.SetPublicBaseURL(cfg.PublicBaseURL)
 	h.SetTelegramWebhookBase(cfg.TelegramWebhookBaseURL)
@@ -138,6 +146,13 @@ func BuildHandler(ctx context.Context, cfg *config.Config, db *sql.DB, logger *s
 		logger.Info("mailer: configured from environment", "host", cfg.SMTPHost, "port", cfg.SMTPPort)
 		// Seed env-var settings into DB so they appear in the UI on first boot.
 		seedSMTPToDB(db, cfg, encKey, logger)
+
+	case o.platformMail != nil:
+		// An organisation with no mail settings of its own sends through the
+		// service's. Never written to its database, so its admin cannot read them.
+		m, _ := h.BuildMailer(*o.platformMail)
+		live.Swap(m)
+		logger.Info("mailer: using the service's mail settings")
 
 	default:
 		logger.Info("mailer: not configured — configure SMTP in Settings or set EMAIL_SMTP_HOST")
@@ -303,7 +318,13 @@ func BuildHandler(ctx context.Context, cfg *config.Config, db *sql.DB, logger *s
 // http.Handler and the worker drain func.
 func New(ctx context.Context, cfg *config.Config, db *sql.DB, logger *slog.Logger) (http.Handler, func()) {
 	h, drain := BuildHandler(ctx, cfg, db, logger)
-	mux := http.NewServeMux()
+	return Wrap(cfg, logger, Routes(h, cfg)), drain
+}
+
+// Routes registers every route for one handler, without the outer middleware (see Wrap):
+// with several organisations there is one set of routes each and one middleware chain.
+func Routes(h *handler.Handler, cfg *config.Config) *RouteMux {
+	mux := &RouteMux{ServeMux: http.NewServeMux()}
 
 	// Ops
 	mux.HandleFunc("GET /healthz", h.Healthz)
@@ -633,6 +654,11 @@ func New(ctx context.Context, cfg *config.Config, db *sql.DB, logger *slog.Logge
 	// permanently if a marketing landing page is ever added here.
 	mux.Handle("GET /{$}", http.RedirectHandler("/admin/", http.StatusFound))
 
+	return mux
+}
+
+// Wrap puts the install-wide middleware around the routes.
+func Wrap(cfg *config.Config, logger *slog.Logger, next http.Handler) http.Handler {
 	// Trusted-proxy resolution wraps everything, so the per-IP limiters and anything else
 	// asking for the client IP see one answer computed once. A bad CIDR is logged and
 	// dropped rather than fatal: the consequence is that that hop's headers are not
@@ -645,7 +671,7 @@ func New(ctx context.Context, cfg *config.Config, db *sql.DB, logger *slog.Logge
 		logger.Info("trusting forwarded headers from proxies", "cidrs", cfg.TrustedProxyCIDRs)
 	}
 
-	return TrustClientIP(trustedProxies)(RequestID(Logging(logger, Recover(logger, SameOriginCheck(mux))))), drain
+	return TrustClientIP(trustedProxies)(RequestID(Logging(logger, Recover(logger, SameOriginCheck(next)))))
 }
 
 // seedSMTPToDB writes env-var SMTP settings into the DB on first boot so they

@@ -97,6 +97,15 @@ func (h *Handler) DuplicateEventType(w http.ResponseWriter, r *http.Request) {
 		return // eventTypeForEditor already wrote 404/500
 	}
 
+	// Copies already named like this in other organisations. Asked before the
+	// transaction: see nameAvailable.
+	elsewhere, err := h.copySlugsTakenElsewhere(r.Context(), srcSlug)
+	if err != nil {
+		h.logger.ErrorContext(r.Context(), "duplicate event type: claim slug", "error", err)
+		h.writeError(w, http.StatusServiceUnavailable, "could not check that address, please try again")
+		return
+	}
+
 	tx, err := h.db.BeginTx(r.Context(), nil)
 	if err != nil {
 		h.logger.ErrorContext(r.Context(), "duplicate event type: begin tx", "error", err)
@@ -114,7 +123,7 @@ func (h *Handler) DuplicateEventType(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	newSlug, err := uniqueCopySlug(r.Context(), tx, srcSlug)
+	newSlug, err := uniqueCopySlug(r.Context(), tx, srcSlug, elsewhere)
 	if errors.Is(err, errNoFreeCopySlug) {
 		h.writeError(w, http.StatusConflict,
 			"could not generate a free slug for the copy — rename or delete some existing copies first")
@@ -204,11 +213,14 @@ func (h *Handler) DuplicateEventType(w http.ResponseWriter, r *http.Request) {
 // It runs inside the caller's transaction, so the check and the INSERT that consumes its
 // answer are one atomic unit. Choosing the slug beforehand would leave a window in which
 // a concurrent duplicate claims it and the INSERT dies on the constraint instead.
-func uniqueCopySlug(ctx context.Context, tx *sql.Tx, srcSlug string) (string, error) {
+func uniqueCopySlug(ctx context.Context, tx *sql.Tx, srcSlug string, elsewhere map[string]bool) (string, error) {
 	for i := 1; i <= maxCopySlugAttempts; i++ {
 		candidate := srcSlug + copySlugSuffix
 		if i > 1 {
 			candidate = fmt.Sprintf("%s%s-%d", srcSlug, copySlugSuffix, i)
+		}
+		if elsewhere[candidate] {
+			continue
 		}
 		var exists int
 		err := tx.QueryRowContext(ctx,
@@ -353,4 +365,32 @@ func insertEventTypeChildren(ctx context.Context, tx *sql.Tx, newID string, c *e
 		}
 	}
 	return nil
+}
+
+// copySlugsTakenElsewhere claims the name a copy of srcSlug will get, and returns the
+// candidates another organisation already holds.
+func (h *Handler) copySlugsTakenElsewhere(ctx context.Context, srcSlug string) (map[string]bool, error) {
+	taken := map[string]bool{}
+	if h.names == nil {
+		return taken, nil
+	}
+	for i := 1; i <= maxCopySlugAttempts; i++ {
+		candidate := srcSlug + copySlugSuffix
+		if i > 1 {
+			candidate = fmt.Sprintf("%s%s-%d", srcSlug, copySlugSuffix, i)
+		}
+		used, err := h.HasPublicName(ctx, NameEventType, candidate)
+		if err != nil {
+			return nil, err
+		}
+		if used {
+			continue
+		}
+		ok, err := h.names.Claim(ctx, NameEventType, candidate)
+		if err != nil || ok {
+			return taken, err
+		}
+		taken[candidate] = true
+	}
+	return taken, nil
 }

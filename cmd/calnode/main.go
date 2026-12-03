@@ -17,7 +17,7 @@ import (
 	"github.com/calnode/calnode/internal/config"
 	"github.com/calnode/calnode/internal/db"
 	"github.com/calnode/calnode/internal/keyvault"
-	"github.com/calnode/calnode/internal/server"
+	"github.com/calnode/calnode/internal/orgs"
 )
 
 func main() {
@@ -33,6 +33,9 @@ func main() {
 			return
 		case "recover-key":
 			runRecoverKey(os.Args[2:])
+			return
+		case "org":
+			runOrg(os.Args[2:])
 			return
 		case "mcp":
 			runMCPStdio(os.Args[2:])
@@ -107,13 +110,14 @@ func main() {
 		logger.Error("keyvault: failed to open", "error", err)
 		os.Exit(1)
 	}
+	secrets := orgs.Secrets{Platform: platformSecret, Recovery: cfg.RecoverySecret}
 	// Replace the platform secret in cfg with the real DEK so all downstream
 	// components (handler, gcal, webhook) receive the AES key they expect.
 	cfg.EncryptionKey = vault.DEKHex()
 
 	workerCtx, workerCancel := context.WithCancel(context.Background())
 
-	srv, drainWorker := server.New(workerCtx, cfg, database, logger)
+	srv, drainWorker, stopOrganisations := serve(workerCtx, cfg, secrets, database, logger)
 
 	httpServer := &http.Server{
 		Addr:         ":" + cfg.Port,
@@ -165,5 +169,6 @@ func main() {
 	case <-time.After(60 * time.Second):
 		logger.Error("worker drain timed out; exiting with jobs to retry on restart")
 	}
+	stopOrganisations() // only now: no request or worker is using their databases
 	logger.Info("server stopped")
 }
