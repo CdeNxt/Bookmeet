@@ -11,6 +11,20 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ## [Unreleased]
 
+## [Bookmeet 1.27.0] - 2026-12-03
+
+### Added
+- **Waiting on you**: one page in the admin (behind the assistant flag) with everything
+  that needs the owner: suggested times and changes to decide, guest notes, approvals for
+  bookings outside the rules, new bookings, and links that ran out or are empty. A badge in
+  the menu counts what is waiting. Deciding needs the owner signed in; an API key cannot.
+- The AI app sees the same list: `whats_waiting` reads it, the new `clear_waiting_item`
+  clears news, and every assistant reply says how many things are waiting.
+
+### Changed
+- An owner with no Telegram and no email still gets approval requests: they wait on the
+  page, and email is sent only when it is set up. (Migration 00095.)
+
 ## [Bookmeet 1.26.0] - 2026-12-02
 
 ### Added
