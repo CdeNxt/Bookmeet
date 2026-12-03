@@ -126,12 +126,12 @@ func (h *Handler) inboxOpen(ctx context.Context, userID string) ([]inboxItem, er
 	for rows.Next() {
 		it, err := scanInboxItem(rows)
 		if err != nil {
-			rows.Close()
+			rows.Close() // #nosec G104 -- already failing with the scan error; a close error adds nothing
 			return nil, fmt.Errorf("owner inbox: read: %w", err)
 		}
 		all = append(all, it)
 	}
-	rows.Close()
+	rows.Close() // #nosec G104 -- rows fully read above; closed before inboxSettled queries again
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("owner inbox: read: %w", err)
 	}
