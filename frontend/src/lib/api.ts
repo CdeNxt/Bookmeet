@@ -260,7 +260,8 @@ export type AssistantSettings = {
 	active: boolean;
 	ai_active: boolean;
 	email_ready: boolean;
-	telegram: { configured: boolean; bot_username: string };
+	/** available: Telegram is switched on for the signed-in user (feature flag). */
+	telegram: { configured: boolean; bot_username: string; available: boolean };
 	link: { linked: boolean; telegram_name: string };
 };
 
@@ -418,4 +419,35 @@ export const api = {
 		apiFetch<T>(path, { method: 'PUT', body: body ? JSON.stringify(body) : undefined }),
 
 	del: <T = null>(path: string) => apiFetch<T>(path, { method: 'DELETE' })
+};
+
+/** One feature flag: a major feature the workspace owner can switch per person. */
+export type FeatureFlag = {
+	key: string;
+	name: string;
+	description: string;
+	/** what someone other than the owner gets with no switch set */
+	default: boolean;
+	/** runs on BookMeet's own AI key, so the installation pays for it */
+	uses_bookmeet_ai: boolean;
+};
+
+export type FeatureFlagState = 'on' | 'off' | 'forced_off';
+
+export type FeatureFlagPerson = {
+	id: string;
+	name: string;
+	email: string;
+	is_owner: boolean;
+	/** what is in force for them, per flag */
+	on: Record<string, boolean>;
+	/** their own switches, per flag (absent: follows everyone / the default) */
+	set: Record<string, FeatureFlagState>;
+};
+
+export type FeatureFlagsPage = {
+	flags: FeatureFlag[];
+	/** the "everyone" switch per flag; absent: the default */
+	everyone: Record<string, FeatureFlagState>;
+	people: FeatureFlagPerson[];
 };

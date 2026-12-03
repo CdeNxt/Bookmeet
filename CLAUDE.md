@@ -98,6 +98,7 @@ Read the one you need; do not load them all.
 | Calendar read-back, `external_event_id` | `docs/agent-notes/calendar-readback.md` |
 | Personal links, Telegram assistant, guest chat page, exceptions, reports | `docs/agent-notes/personal-assistant.md` |
 | MCP assistant tools, cards, `owner_approve` | `docs/agent-notes/personal-assistant-mcp.md` and `docs/agent-capabilities.md` |
+| Feature flags, gating a major feature per person | `docs/agent-notes/feature-flags.md` |
 | `cmd/lab` | `cmd/lab/CLAUDE.md` (loads itself) |
 | `packaging/` | `packaging/CLAUDE.md` (loads itself) |
 | How the whole app fits together | `docs/ARCHITECTURE.md` |

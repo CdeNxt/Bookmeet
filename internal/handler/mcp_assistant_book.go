@@ -388,8 +388,8 @@ func (h *Handler) ownerTelegramSession(ctx context.Context, userID string) *owne
 	if bot == nil {
 		return nil
 	}
-	var chatID int64
-	if h.db.QueryRowContext(ctx, `SELECT chat_id FROM telegram_links WHERE user_id = ?`, userID).Scan(&chatID) != nil {
+	chatID, linked := h.telegramChatOf(ctx, userID)
+	if !linked {
 		return nil
 	}
 	s, err := h.newOwnerSession(ctx, bot, userID, chatID)

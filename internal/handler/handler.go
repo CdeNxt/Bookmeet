@@ -13,6 +13,7 @@ import (
 
 	"github.com/calnode/calnode/internal/booking"
 	"github.com/calnode/calnode/internal/calendar"
+	"github.com/calnode/calnode/internal/featureflag"
 	"github.com/calnode/calnode/internal/livekit"
 	"github.com/calnode/calnode/internal/llm"
 	"github.com/calnode/calnode/internal/mailer"
@@ -62,6 +63,7 @@ type Handler struct {
 	demoResetInterval   time.Duration
 	demoMu              sync.RWMutex
 	demoNextResetAt     time.Time
+	flags               *featureflag.Store // per-person switches for the major features
 }
 
 // SetLiveKit swaps the active LiveKit client (nil disables built-in video rooms).
@@ -142,6 +144,7 @@ func New(db *sql.DB, logger *slog.Logger) *Handler {
 		mailer:     &mailer.Noop{},
 		webhookSvc: whs,
 		calNudge:   make(chan struct{}, 1),
+		flags:      featureflag.New(db, logger),
 	}
 }
 

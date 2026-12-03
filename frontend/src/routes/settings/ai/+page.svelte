@@ -294,7 +294,7 @@
 						</div>
 					</div>
 
-					{#if assistant.telegram.configured}
+					{#if assistant.telegram.configured && assistant.telegram.available}
 						<div class="space-y-1.5 border-t pt-4">
 							<p class="text-sm font-medium">Your Telegram</p>
 							{#if assistant.link.linked}

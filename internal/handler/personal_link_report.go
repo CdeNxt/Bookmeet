@@ -102,8 +102,8 @@ func (h *Handler) tellRanOut(ctx context.Context, linkID string) {
 		return
 	}
 	bot, _ := h.getTelegram()
-	var chatID int64
-	if bot == nil || h.db.QueryRowContext(ctx, `SELECT chat_id FROM telegram_links WHERE user_id = ?`, l.UserID).Scan(&chatID) != nil {
+	chatID, linked := h.telegramChatOf(ctx, l.UserID)
+	if bot == nil || !linked {
 		return // nowhere to send it yet; it goes out once there is, while it is still news
 	}
 	s, err := h.newOwnerSession(ctx, bot, l.UserID, chatID)
@@ -179,8 +179,8 @@ func (h *Handler) sweepEmptyLinks(ctx context.Context) {
 // for times that suit them; otherwise the sweep noticed first and the guest has not seen it.
 func (h *Handler) tellLinkEmpty(ctx context.Context, l *personallink.Link, guestThere bool) {
 	bot, _ := h.getTelegram()
-	var chatID int64
-	if bot == nil || h.db.QueryRowContext(ctx, `SELECT chat_id FROM telegram_links WHERE user_id = ?`, l.UserID).Scan(&chatID) != nil {
+	chatID, linked := h.telegramChatOf(ctx, l.UserID)
+	if bot == nil || !linked {
 		return // nowhere to send it; the guest's side still works
 	}
 	links := h.personalLinks()
@@ -318,8 +318,8 @@ func (h *Handler) reportChat(ctx context.Context, linkID string) {
 		return
 	}
 	bot, _ := h.getTelegram()
-	var chatID int64
-	if bot == nil || h.db.QueryRowContext(ctx, `SELECT chat_id FROM telegram_links WHERE user_id = ?`, l.UserID).Scan(&chatID) != nil {
+	chatID, linked := h.telegramChatOf(ctx, l.UserID)
+	if bot == nil || !linked {
 		h.reportChatByEmail(ctx, l, fresh)
 		return
 	}

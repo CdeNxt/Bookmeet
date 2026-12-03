@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/calnode/calnode/internal/featureflag"
 	"github.com/calnode/calnode/internal/secret"
 )
 
@@ -118,6 +119,12 @@ func (h *Handler) RegenerateBookingNotes(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	bookingID := r.PathValue("id")
+	var hostID string
+	_ = h.db.QueryRowContext(r.Context(), `SELECT COALESCE(host_id, '') FROM bookings WHERE id = ?`, bookingID).Scan(&hostID)
+	if !h.featureOn(r.Context(), hostID, featureflag.Notetaker) {
+		h.writeError(w, http.StatusForbidden, "the notetaker is not switched on for this meeting's host")
+		return
+	}
 	var n int
 	_ = h.db.QueryRowContext(r.Context(),
 		`SELECT COUNT(*) FROM transcripts WHERE booking_id = ? AND status = 'complete'`, bookingID).Scan(&n)
