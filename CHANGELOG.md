@@ -25,6 +25,12 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 - An owner with no Telegram and no email still gets approval requests: they wait on the
   page, and email is sent only when it is set up. (Migration 00095.)
 
+## [Bookmeet 1.26.1] - 2026-12-02
+
+### Fixed
+- Starting with many organisations used far more memory than needed and could run a small
+  machine out of it.
+
 ## [Bookmeet 1.26.0] - 2026-12-02
 
 ### Added

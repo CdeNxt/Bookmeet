@@ -145,38 +145,62 @@ func (m *Manager) Reload(ctx context.Context) {
 		}
 		return
 	}
-	added := false
+	// All keys are unlocked first and the organisations built afterwards. Unlocking one
+	// takes 64 MB for a moment; doing it before the others take up room keeps the peak
+	// within a small machine.
+	var opened []*unlocked
 	for _, o := range list {
 		if !o.Ready || o.ID == DefaultOrg || m.get(o.ID) != nil || m.failed[o.ID] {
 			continue
 		}
-		loaded, err := m.load(o.ID)
+		u, err := m.open(o.ID)
 		if err != nil {
-			// Not retried until restart: a broken database would otherwise log every
-			// few seconds.
-			m.failed[o.ID] = true
-			m.logger.Error("organisation not served", "organisation", o.ID, "error", err)
+			m.giveUp(o.ID, err)
+			continue
+		}
+		opened = append(opened, u)
+	}
+	added := false
+	for _, u := range opened {
+		loaded, err := m.load(u)
+		if err != nil {
+			_ = u.db.Close()
+			m.giveUp(u.id, err)
 			continue
 		}
 		m.syncCentral(ctx, loaded)
 		m.mu.Lock()
-		m.orgs[o.ID] = loaded
+		m.orgs[u.id] = loaded
 		m.mu.Unlock()
 		added = true
-		m.logger.Info("organisation loaded", "organisation", o.ID)
+		m.logger.Info("organisation loaded", "organisation", u.id)
 	}
 	if added && m.onChange != nil {
 		m.onChange(m.IDs())
 	}
 }
 
-func (m *Manager) load(id int64) (o *organisation, err error) {
+// giveUp leaves an organisation out until restart: a broken database would otherwise be
+// retried, and logged, every few seconds.
+func (m *Manager) giveUp(id int64, err error) {
+	m.failed[id] = true
+	m.logger.Error("organisation not served", "organisation", id, "error", err)
+}
+
+// unlocked is an organisation's database, opened, with its data key.
+type unlocked struct {
+	id  int64
+	db  *sql.DB
+	dek string
+}
+
+func (m *Manager) open(id int64) (u *unlocked, err error) {
 	defer func() {
 		if p := recover(); p != nil {
-			err = fmt.Errorf("panic while loading: %v", p)
+			err = fmt.Errorf("panic while opening: %v", p)
 		}
 	}()
-	// Loading never creates a database: a missing file means lost data or a failed
+	// Opening never creates a database: a missing file means lost data or a failed
 	// restore, and an empty one in its place would be served, and backed up, as real.
 	if _, err := os.Stat(m.layout.OrgDatabasePath(id)); err != nil {
 		return nil, fmt.Errorf("database file: %w", err)
@@ -185,10 +209,20 @@ func (m *Manager) load(id int64) (o *organisation, err error) {
 	if err != nil {
 		return nil, err
 	}
+	return &unlocked{id: id, db: database, dek: dek}, nil
+}
+
+func (m *Manager) load(u *unlocked) (o *organisation, err error) {
+	defer func() {
+		if p := recover(); p != nil {
+			err = fmt.Errorf("panic while loading: %v", p)
+		}
+	}()
+	id := u.id
 	cfg := m.cfg
 	cfg.DatabaseURL = m.layout.OrgDatabasePath(id)
 	cfg.DataDir = m.layout.OrgDataDir(id)
-	cfg.EncryptionKey = dek
+	cfg.EncryptionKey = u.dek
 	// The service's own mail and Google app are shared (see the note on install-wide
 	// settings); an organisation's saved settings still win. Environment SMTP must not
 	// be copied into its database, where its admin would see it.
@@ -204,7 +238,7 @@ func (m *Manager) load(id int64) (o *organisation, err error) {
 			cfg.GoogleClientID, cfg.GoogleClientSecret = g.ClientID, g.ClientSecret
 		}
 	}
-	return m.build(id, database, &cfg, platformMail, m.logger.With("organisation", id)), nil
+	return m.build(id, u.db, &cfg, platformMail, m.logger.With("organisation", id)), nil
 }
 
 // platformMail is the service's mail settings: organisation 1's saved ones, else the
