@@ -11,6 +11,12 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ## [Unreleased]
 
+## [Bookmeet 1.26.1] - 2026-12-02
+
+### Fixed
+- Starting with many organisations used far more memory than needed and could run a small
+  machine out of it.
+
 ## [Bookmeet 1.26.0] - 2026-12-02
 
 ### Added

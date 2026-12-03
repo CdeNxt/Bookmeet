@@ -62,6 +62,15 @@ echo "$PASSWORD" | calnode org create --owner "Ada" --email ada@example.com --na
 A running server loads a new organisation within seconds. Organisation numbers are never
 reused. `BOOKMEET_ORGANISATIONS=off` serves organisation 1 alone.
 
+## Memory (measured 2026-12-02, Linux arm64, 1 CPU, container limit 210 MB and 165 MB)
+50 organisations: peak 156-162 MB, about 140 MB settled, 9 s to load, about 2.5 MB and 21
+goroutines each. This is the program alone: staging's other processes use about 40 MB of its
+210 MB, and the second Litestream is not included. Unlocking a data key takes 64 MB, so all
+keys are unlocked before any organisation is built, and the memory is freed after each; the
+first version without that ran out of memory. No cache limit is set. Measure again with
+`BOOKMEET_MEASURE=1` (`TestMemoryOfFiftyOrganisations`) before passing 50 on a small machine.
+Start-up waits for every organisation to load, organisation 1 included.
+
 ## Backups
 Organisation 1: unchanged (`entrypoint.sh`, `/etc/litestream.yml`). Central and the others:
 a second Litestream run by the program (`backup.go`), replicas at
