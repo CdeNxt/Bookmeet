@@ -81,8 +81,17 @@ func (h *Handler) loadTrackingSettings(ctx context.Context) trackingSettings {
 	if !ga4IDRe.MatchString(t.GA4MeasurementID) {
 		t.GA4MeasurementID = ""
 	}
+	// Every organisation's pages share one web origin, so a script on one of them could
+	// act as whoever visits it, signed in to another. Only the first organisation, whose
+	// owner runs the service, may add scripts. See docs/agent-notes/organisations.md.
+	if h.scriptsRefused() {
+		t.HeadHTML, t.CSPAllow, t.GTMContainerID, t.GA4MeasurementID = "", "", "", ""
+	}
 	return t
 }
+
+// scriptsRefused reports whether this organisation may not put scripts on public pages.
+func (h *Handler) scriptsRefused() bool { return h.orgID > 1 }
 
 // publicCSP returns the Content-Security-Policy for public pages. With no code
 // injection it stays strict (dataLayer pushes are inline and need nothing extra).
@@ -181,6 +190,11 @@ func (h *Handler) PatchTrackingSettings(w http.ResponseWriter, r *http.Request) 
 		}
 	}
 	fieldsJSON, _ := json.Marshal(fields)
+
+	if h.scriptsRefused() && (strings.TrimSpace(req.HeadHTML) != "" || strings.TrimSpace(req.CSPAllow) != "" || gtmID != "" || ga4ID != "") {
+		h.writeError(w, http.StatusForbidden, "custom code and Google tags are not available for this account")
+		return
+	}
 
 	enabled := 0
 	if req.DataLayerEnabled {

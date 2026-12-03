@@ -61,13 +61,14 @@ link). `upstream` is Calnode/calnode. `bookmeet` is the integration and release 
 
 ## Commercial and AI-first constraints
 
-Bookmeet today is one workspace per installation: there is no account or tenant column, and
-roles (`is_owner`, `is_admin`) are install-wide. Until the owner decides the account model
-(`SAAS-READINESS.md` in the vault):
+One service, a database per organisation: no tenant columns, and roles (`is_owner`,
+`is_admin`) are per organisation. Only `internal/orgs` opens organisation databases and
+routes requests. The isolation suite there is a release gate. Plan:
+`BUILD-PLAN-paid-launch.md` in the vault.
 
-- Do not add tenant, account, plan or billing schema. That is an approval checkpoint.
+- Plan or billing schema only as that plan's milestones describe.
 - Do not add new install-wide singletons (one more global setting, key or bot) without
-  saying so: each one is a future migration.
+  saying so, and list them in `docs/agent-notes/organisations.md`.
 - New data belongs to a user (`user_id`), and new queries filter by it. Add a test that a
   second user cannot read or change it.
 - Plan checks, when they exist, go through one entitlement function. Never compare plan names
@@ -99,6 +100,7 @@ Read the one you need; do not load them all.
 | Personal links, Telegram assistant, guest chat page, exceptions, reports | `docs/agent-notes/personal-assistant.md` |
 | MCP assistant tools, cards, `owner_approve` | `docs/agent-notes/personal-assistant-mcp.md` and `docs/agent-capabilities.md` |
 | Feature flags, gating a major feature per person | `docs/agent-notes/feature-flags.md` |
+| A new route, MCP tool, public address or package variable; organisations; backups | `docs/agent-notes/organisations.md` |
 | `cmd/lab` | `cmd/lab/CLAUDE.md` (loads itself) |
 | `packaging/` | `packaging/CLAUDE.md` (loads itself) |
 | How the whole app fits together | `docs/ARCHITECTURE.md` |

@@ -141,7 +141,7 @@ func (h *Handler) JobNotetakerTranscribe(ctx context.Context, payload string) er
 	if key == "" {
 		return nil
 	}
-	s3, ok := recordingStorage()
+	s3, ok := h.recordingStorage()
 	if !ok {
 		return nil
 	}

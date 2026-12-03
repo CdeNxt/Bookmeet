@@ -44,7 +44,9 @@ func LoadStripeSettingsFromDB(db *sql.DB, encKey [32]byte) (*StripeConfig, error
 }
 
 // stripeWebhookURL is the endpoint to register in the Stripe dashboard.
-func (h *Handler) stripeWebhookURL() string { return h.baseURL + "/v1/stripe/webhook" }
+func (h *Handler) stripeWebhookURL() string {
+	return h.baseURL + "/v1/stripe/webhook" + h.orgParam("?")
+}
 
 // GetStripeSettings handles GET /v1/settings/stripe (admin only).
 func (h *Handler) GetStripeSettings(w http.ResponseWriter, r *http.Request) {
