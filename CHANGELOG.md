@@ -11,6 +11,21 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ## [Unreleased]
 
+## [Bookmeet 1.26.0] - 2026-12-02
+
+### Added
+- **Organisations**: one service can serve many, each with its own database and data key.
+  An existing install becomes organisation 1 where it is, unchanged. New organisations are
+  created with `calnode org create`. Public addresses (booking, person and team pages) are
+  unique across the service.
+
+### Changed
+- `rotate-key` and `recover-key` cover every organisation.
+- Organisations after the first cannot add custom code or Google tags to public pages,
+  and have no meeting recording (it would use the service's backup storage).
+- Connecting a calendar or Zoom account now finishes only in a browser signed in as the
+  person who started it.
+
 ## [Bookmeet 1.25.0] - 2026-12-02
 
 ### Added

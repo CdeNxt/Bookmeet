@@ -1,10 +1,10 @@
 package main
 
 import (
+	"database/sql"
 	"fmt"
 	"os"
 
-	"github.com/calnode/calnode/internal/db"
 	"github.com/calnode/calnode/internal/keyvault"
 )
 
@@ -31,19 +31,9 @@ func runRecoverKey(args []string) {
 		os.Exit(1)
 	}
 
-	dbURL := os.Getenv("DATABASE_URL")
-	if dbURL == "" {
-		dbURL = "sqlite://./data/calnode.db"
-	}
-
-	database, err := db.Open(dbURL)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "error: open database: %v\n", err)
-		os.Exit(1)
-	}
-	defer database.Close()
-
-	if err := keyvault.RecoverPrimary(database, recoverySecret, newSecret); err != nil {
+	if err := everyDatabase(func(_ string, database *sql.DB) error {
+		return keyvault.RecoverPrimary(database, recoverySecret, newSecret)
+	}); err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		os.Exit(1)
 	}

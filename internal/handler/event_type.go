@@ -387,6 +387,10 @@ func (h *Handler) CreateEventType(w http.ResponseWriter, r *http.Request) {
 		inviteDelivery = mode
 	}
 
+	if !h.nameAvailable(w, r, NameEventType, req.Slug, "slug already in use") {
+		return
+	}
+
 	id := uid.New()
 	tx, err := h.db.BeginTx(r.Context(), nil)
 	if err != nil {
@@ -897,6 +901,9 @@ func (h *Handler) PatchEventType(w http.ResponseWriter, r *http.Request) {
 				h.writeError(w, http.StatusConflict,
 					"cannot change the slug of an event type that already has bookings - "+
 						"its booking links are already in circulation")
+				return
+			}
+			if !h.nameAvailable(w, r, NameEventType, newSlug, "slug already in use") {
 				return
 			}
 			set("slug", newSlug)

@@ -82,6 +82,10 @@ func (h *Handler) CreateTeam(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if !h.nameAvailable(w, r, NameTeam, slug, "a team with that slug already exists") {
+		return
+	}
+
 	id := uid.New()
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 	if _, err := h.db.ExecContext(r.Context(),
@@ -210,6 +214,9 @@ func (h *Handler) PatchTeam(w http.ResponseWriter, r *http.Request) {
 		slug := slugify(*req.Slug)
 		if slug == "" {
 			h.writeError(w, http.StatusBadRequest, "slug cannot be empty")
+			return
+		}
+		if !h.nameAvailable(w, r, NameTeam, slug, "a team with that slug already exists") {
 			return
 		}
 		sets = append(sets, "slug = ?")

@@ -282,7 +282,7 @@ var ensureInboundWebhook = mailer.EnsureResendInboundWebhook
 
 // rsvpWebhookURL is where Resend has to deliver email.received for this instance.
 func (h *Handler) rsvpWebhookURL() string {
-	return strings.TrimRight(h.baseURL, "/") + "/v1/email/inbound/resend"
+	return strings.TrimRight(h.baseURL, "/") + "/v1/email/inbound/resend" + h.orgParam("?")
 }
 
 // SetupRSVPWebhook handles POST /v1/settings/email/rsvp-webhook (admin). It points a

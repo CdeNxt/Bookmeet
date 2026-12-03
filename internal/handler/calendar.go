@@ -92,6 +92,10 @@ func (h *Handler) CalendarCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if !h.sameBrowser(w, r, userID) {
+		return
+	}
+
 	if err := p.Exchange(r.Context(), userID, code, "primary"); err != nil {
 		h.logger.ErrorContext(r.Context(), "calendar callback: exchange", "error", err, "user_id", userID)
 		if errors.Is(err, microsoft.ErrNoAccountIdentity) {
