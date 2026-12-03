@@ -11,6 +11,30 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ## [Unreleased]
 
+## [Bookmeet 1.25.0] - 2026-12-02
+
+### Added
+- **Feature flags** (Settings > Feature flags, workspace owner only). Switch a major feature
+  on or off for each person, or for everyone, without a release, and turn one off for
+  everyone at once. Five flags: the assistant in your own AI app (on for everyone), and
+  Telegram, the guest chat on personal links, the chat on booking pages and the notetaker
+  (on for the owner only, until switched on for others). Booking pages and booking tools
+  are never switched off.
+
+### Changed
+- For anyone the owner has not switched them on for, Telegram, the guest chat, the booking
+  page chat and the notetaker are now off. Decisions that would have gone to Telegram take
+  the approval email.
+
+### Fixed
+- Claiming a new installation through the sign-up page makes that person the owner, not
+  only an admin.
+
+### Database
+- Migration `00093` adds the `feature_flag_overrides` table (only adds a table).
+- Migration `00094` makes the earliest admin the owner on an installation that has none. It
+  changes nothing where an owner exists.
+
 ## [Bookmeet 1.24.0] - 2026-12-02
 
 Bookmeet versions (`VERSION`, 1.x) are this fork's own releases; the `0.x` entries below are
