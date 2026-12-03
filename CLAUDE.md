@@ -99,6 +99,7 @@ Read the one you need; do not load them all.
 | Personal links, Telegram assistant, guest chat page, exceptions, reports | `docs/agent-notes/personal-assistant.md` |
 | MCP assistant tools, cards, `owner_approve` | `docs/agent-notes/personal-assistant-mcp.md` and `docs/agent-capabilities.md` |
 | Feature flags, gating a major feature per person | `docs/agent-notes/feature-flags.md` |
+| The owner's inbox, "Waiting on you", anything that tells or asks the owner | `docs/agent-notes/owner-inbox.md` |
 | `cmd/lab` | `cmd/lab/CLAUDE.md` (loads itself) |
 | `packaging/` | `packaging/CLAUDE.md` (loads itself) |
 | How the whole app fits together | `docs/ARCHITECTURE.md` |

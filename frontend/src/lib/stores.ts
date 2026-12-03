@@ -9,3 +9,6 @@ export type AuthStatus = {
 };
 
 export const authStatus = writable<AuthStatus>({ demo_mode: false });
+
+/** How many things wait on the signed-in person ("Waiting on you"): the nav badge. */
+export const waitingCount = writable(0);

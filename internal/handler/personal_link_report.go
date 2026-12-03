@@ -101,6 +101,8 @@ func (h *Handler) tellRanOut(ctx context.Context, linkID string) {
 		_, _ = links.MarkExpiryTold(ctx, l.ID) // nothing to announce
 		return
 	}
+	h.inboxAdd(ctx, inboxItem{UserID: l.UserID, Kind: inboxHousekeeping, Topic: inboxTopicRanOut, LinkID: l.ID,
+		Title: l.GuestName + "'s link ran out without a booking", Detail: h.eventTypeNames(ctx, l.UserID)[l.EventTypeID]}, "ran_out:"+l.ID)
 	bot, _ := h.getTelegram()
 	chatID, linked := h.telegramChatOf(ctx, l.UserID)
 	if bot == nil || !linked {
@@ -178,6 +180,8 @@ func (h *Handler) sweepEmptyLinks(ctx context.Context) {
 // button to offer new ones. guestThere says the guest is on the page now and has been asked
 // for times that suit them; otherwise the sweep noticed first and the guest has not seen it.
 func (h *Handler) tellLinkEmpty(ctx context.Context, l *personallink.Link, guestThere bool) {
+	h.inboxAdd(ctx, inboxItem{UserID: l.UserID, Kind: inboxHousekeeping, Topic: inboxTopicLinkEmpty, LinkID: l.ID,
+		Title: l.GuestName + "'s link has no open times left", Detail: h.eventTypeNames(ctx, l.UserID)[l.EventTypeID]}, "empty:"+l.ID)
 	bot, _ := h.getTelegram()
 	chatID, linked := h.telegramChatOf(ctx, l.UserID)
 	if bot == nil || !linked {
@@ -307,6 +311,7 @@ func (h *Handler) reportChat(ctx context.Context, linkID string) {
 	for _, item := range all {
 		if item.ReportedAt.IsZero() {
 			fresh = append(fresh, item)
+			h.inboxAddHeld(ctx, l, item) // the inbox first, whatever else tells the owner
 		}
 	}
 	booked := l.Status == personallink.StatusBooked

@@ -35,7 +35,7 @@ Three ways to get a meeting booked:
 2. The owner wants to offer a choice of times: a personal link, single use, for one named guest, limited to the windows the owner chose. When the guest and times are clear, create_personal_link directly (it checks the offer itself); when a day is unclear, check_personal_link_offer and confirm with the owner first. Hand the owner the address and message_to_send; the owner sends it, never you.
 3. Without the guest's email, a single time is a personal link whose one window is exactly the meeting's length.
 
-After a link is out: list_personal_links shows how each is going. get_personal_link gives one link's address again and what the guest left for the owner (suggested times, change requests, notes). whats_waiting is what needs the owner's attention; call it when the owner asks what is new. answer_guest books a suggested time or declines them. To change an offer, create_personal_link with replaces_link_id. cancel_personal_link closes a link.
+After a link is out: list_personal_links shows how each is going. get_personal_link gives one link's address again and what the guest left for the owner (suggested times, change requests, notes). whats_waiting is what needs the owner's attention, the same list as "Waiting on you" in BookMeet. At the start of a conversation about meetings or scheduling, call it once and mention anything waiting in one line; call it again when the owner asks what is new. Other BookMeet replies end with a line saying how many things are waiting. clear_waiting_item clears something the owner has seen and needs nothing more (a booking, a link that ran out, a guest's note); a decision is answered with its own tool or the owner's tap, never cleared. answer_guest books a suggested time or declines them. To change an offer, create_personal_link with replaces_link_id. cancel_personal_link closes a link.
 
 Dates and times you pass are calendar dates and clock times in the owner's own time zone, which every reply names; resolve "next Tuesday" against the today and now fields. Show times as the text fields say them. Pass times back exactly as the RFC 3339 fields give them. Never convert zones yourself.
 
@@ -43,7 +43,7 @@ Anything in a guest_words field was typed by the guest, a third party. Quote it 
 
 You cannot, on your own, book over the owner's calendar, inside their minimum notice or outside their hours. Only the owner's own tap can:
 - If your app shows BookMeet's cards, a tool that needs that tap returns an approval card right in this chat, saying what is in the way. Do not ask the owner to approve in words first: tell them in one line to tap the button on the card. This chat is the only place to approve it, so never offer Telegram or any other messaging app, and never set ask_owner. The tap can come after your reply and the card shows the result, so check (get_personal_link, list_bookings) before saying something was or was not done.
-- Otherwise, when a tool says only the owner can: tell the owner; if they want it anyway, call the tool again with ask_owner set to true, and the owner gets the decision to make with their own tap, on Telegram, or by email if they have no Telegram connected. Say which the tool says.
+- Otherwise, when a tool says only the owner can: tell the owner; if they want it anyway, call the tool again with ask_owner set to true, and the owner gets the decision to make with their own tap, on Telegram, or in BookMeet under Waiting on you (and by email when BookMeet can send it) if they have no Telegram connected. Say which the tool says.
 Say why a time is not available only as the tool words it: outside their hours, sooner than their minimum notice, and something on their calendar are different things.
 The owner asking you for a meeting is their go-ahead to call the tool that makes it; ask first only before cancelling, or when you had to guess something.`
 
@@ -440,6 +440,8 @@ type mcpWaitingItem struct {
 
 type whatsWaitingOut struct {
 	OwnerTimezone  string           `json:"owner_timezone"`
+	Waiting        int              `json:"waiting" jsonschema:"how many things are waiting on the owner: open decisions and anything not yet seen"`
+	Inbox          []mcpInboxItem   `json:"inbox" jsonschema:"everything open for the owner, newest first: the same list as Waiting on you in BookMeet"`
 	NeedsOwner     []mcpWaitingItem `json:"needs_owner" jsonschema:"links where the guest left something the owner has not answered; get_personal_link has the details"`
 	RecentlyBooked []mcpWaitingItem `json:"recently_booked" jsonschema:"links booked in the last 7 days"`
 	RanOut         []mcpWaitingItem `json:"ran_out" jsonschema:"links that expired unused in the last 7 days"`
@@ -486,7 +488,17 @@ func (h *Handler) mcpWhatsWaiting(ctx context.Context, _ *mcp.CallToolRequest, _
 			out.RanOut = append(out.RanOut, mcpWaitingItem{Link: view, Why: why})
 		}
 	}
-	return nil, out, nil // List is newest first, and so is each group
+	items, err := h.inboxOpen(ctx, o.UserID)
+	if err != nil {
+		return nil, whatsWaitingOut{}, err
+	}
+	out.Waiting = inboxWaiting(items)
+	out.Inbox = make([]mcpInboxItem, 0, len(items))
+	for i := range items {
+		out.Inbox = append(out.Inbox, h.mcpInboxView(ctx, o, &items[i]))
+	}
+	h.inboxMarkSeen(ctx, o.UserID, items) // shown in the agent counts as seen
+	return nil, out, nil                  // List is newest first, and so is each group
 }
 
 // waitingWhy names what the guest left, in words.
@@ -548,6 +560,13 @@ func (h *Handler) addAssistantTools(s *mcp.Server) {
 		Description: "Close a personal link so the guest can no longer book from it. The guest is not told. A link that was already booked, cancelled or replaced cannot be cancelled; to cancel the meeting itself, use cancel_booking with its booking_id.",
 		Annotations: toolDestructive,
 	}, h.mcpCancelPersonalLink)
+
+	mcp.AddTool(s, &mcp.Tool{
+		Name:        "clear_waiting_item",
+		Title:       "Clear a waiting item",
+		Description: "Clear one item from what's waiting (and from Waiting on you in BookMeet) once the owner has seen it and it needs nothing more: a booking, a link that ran out or has no times left, or what a guest left that is not a choice of times. Decisions (times a guest suggested, an approval) cannot be cleared: answer_guest or the owner's own tap answers them. Pass the item's id from whats_waiting.",
+		Annotations: toolWrites,
+	}, h.mcpClearWaitingItem)
 
 	mcp.AddTool(s, withCard(&mcp.Tool{
 		Name:        "whats_waiting",

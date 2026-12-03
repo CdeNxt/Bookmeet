@@ -492,6 +492,12 @@ func (h *Handler) guestWillBeEmailed(ctx context.Context, b *booking.Booking) bo
 // notifyOwnerBooked tells the owner on Telegram the moment a guest books. Every fact in it
 // comes from the booking and the link; no model writes it.
 func (h *Handler) notifyOwnerBooked(ctx context.Context, s *plinkSession, b *booking.Booking, emailed bool) {
+	{
+		start := b.StartAt.In(s.ownerLoc)
+		h.inboxAdd(ctx, inboxItem{UserID: s.link.UserID, Kind: inboxNews, Topic: inboxTopicBooked, LinkID: s.link.ID, BookingID: b.ID,
+			Title:  s.link.GuestName + " booked",
+			Detail: s.etName + " · " + start.Format("Mon 2 Jan") + ", " + plinkClock(start) + " " + start.Format("MST")}, "booked:"+b.ID)
+	}
 	bot, _ := h.getTelegram()
 	if bot == nil {
 		return

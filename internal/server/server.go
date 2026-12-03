@@ -443,6 +443,10 @@ func New(ctx context.Context, cfg *config.Config, db *sql.DB, logger *slog.Logge
 	mux.HandleFunc("GET /v1/personal-links", h.RequireAuth(h.ListPersonalLinks))
 	mux.HandleFunc("GET /v1/personal-links/{id}/url", h.RequireAuth(h.GetPersonalLinkURL))
 	mux.HandleFunc("DELETE /v1/personal-links/{id}", h.RequireAuth(h.CancelPersonalLink))
+	// The owner's inbox ("Waiting on you"): each person's own items only.
+	mux.HandleFunc("GET /v1/inbox", h.RequireAuth(h.GetInbox))
+	mux.HandleFunc("POST /v1/inbox/{id}/clear", settingsRL(h.RequireAuth(h.ClearInboxItem)))
+	mux.HandleFunc("POST /v1/inbox/{id}/decide", settingsRL(h.RequireAuth(h.DecideInboxItem)))
 	// Telegram delivers the assistant bot's messages here. Public by necessity; the secret
 	// header Telegram was given at registration is what authenticates a delivery. All of
 	// Telegram's traffic comes from a handful of addresses, so the limit is per-source generous.

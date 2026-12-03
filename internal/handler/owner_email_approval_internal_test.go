@@ -208,7 +208,8 @@ func TestEmailApproval_aGuestsSuggestedTimes(t *testing.T) {
 	}
 }
 
-// With no way to ask, the agent is told so; a card app is never emailed.
+// A card app is never emailed. With no Telegram and no email, the decision waits in
+// BookMeet under Waiting on you, and the agent says so.
 func TestEmailApproval_onlyWhenThereIsNoOtherWay(t *testing.T) {
 	f := newOwnerFixture(t)
 	f.closeDay(t, 3)
@@ -221,8 +222,14 @@ func TestEmailApproval_onlyWhenThereIsNoOtherWay(t *testing.T) {
 		t.Fatalf("%d approval emails with a card or Telegram available", n)
 	}
 	f.h.SetMailer(&mailer.Noop{}, "https://book.team.example")
-	if msg := toolError(t, connectMCPInternal(t, f.h), "book_for_guest", args); !strings.Contains(msg, "no way to ask") {
+	if msg := toolError(t, connectMCPInternal(t, f.h), "book_for_guest", args); !strings.Contains(msg, "Waiting on you") || strings.Contains(msg, "emailed") {
 		t.Errorf("with no channel at all: %s", msg)
+	}
+	if n := f.count(t, `SELECT COUNT(*) FROM owner_inbox WHERE user_id = '`+f.userID+`' AND topic = 'approve_direct' AND done_at = ''`); n != 1 {
+		t.Errorf("%d approvals waiting in the inbox, want 1", n)
+	}
+	if n := f.count(t, `SELECT COUNT(*) FROM bookings`); n != 0 {
+		t.Errorf("%d bookings before the owner's tap", n)
 	}
 }
 

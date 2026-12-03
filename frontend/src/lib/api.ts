@@ -451,3 +451,36 @@ export type FeatureFlagsPage = {
 	everyone: Record<string, FeatureFlagState>;
 	people: FeatureFlagPerson[];
 };
+
+/** A decision as the approval page draws it: what is asked, and its buttons. */
+export type InboxDecision = {
+	title: string;
+	lines?: string[];
+	notes?: string[];
+	quotes?: string[];
+	choices?: { label: string; value: string; detail?: string; secondary?: boolean }[];
+	/** sent back with the button, so the server knows what the page showed */
+	fields?: Record<string, string>;
+	result?: string;
+	copy?: string[];
+	bad_state?: string;
+};
+
+/** One thing waiting on the owner ("Waiting on you"). */
+export type InboxItem = {
+	id: string;
+	kind: 'decision' | 'news' | 'housekeeping';
+	topic: string;
+	title: string;
+	detail?: string;
+	created_at: string;
+	seen: boolean;
+	link_id?: string;
+	booking_id?: string;
+	/** typed by a guest: show it as their words */
+	guest_words?: string;
+	can_clear: boolean;
+	decision?: InboxDecision;
+};
+
+export type InboxPage = { items: InboxItem[]; waiting: number; timezone: string };
