@@ -241,6 +241,12 @@ func TestPersonalLinkChat_pickConfirmBooksAndTellsTheOwnerAtOnce(t *testing.T) {
 		}
 	}
 
+	// And it is in their inbox, once, as news, whatever the guest typed kept out of it.
+	if page := readInbox(t, f.h, f.userID); len(page.Items) != 1 || page.Items[0].Topic != inboxTopicBooked ||
+		page.Items[0].Title != "Bill Mathers booked" || page.Items[0].BookingID == "" {
+		t.Errorf("inbox after the booking = %+v", page.Items)
+	}
+
 	// The link is used: another confirm books nothing more.
 	f.chat(t, f.token, plinkChatRequest{Action: "confirm", Start: f.at(18, 0).Format(time.RFC3339)})
 	if n := f.count(t, `SELECT COUNT(*) FROM bookings`); n != 1 {

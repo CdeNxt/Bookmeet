@@ -103,6 +103,8 @@ func fill(t *testing.T, pattern string, v *tenant) string {
 				return v.linkID
 			case has("/api-keys/"):
 				return v.apiKeyID
+			case has("/inbox/"):
+				return v.inboxID
 			case has("/oauth/connections/"):
 				return v.grantID
 			}
@@ -276,6 +278,7 @@ func toolCases(v *tenant) map[string]map[string]any {
 		"whats_waiting":             {},
 		"owner_approve":             {"ticket": "forged", "key": "forged"},
 		"show_my_calendar":          {"event_type": v.slug, "spans": span},
+		"clear_waiting_item":        {"item_id": v.inboxID},
 	}
 }
 

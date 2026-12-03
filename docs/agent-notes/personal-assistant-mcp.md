@@ -99,8 +99,9 @@ create or change a link), `mcp_assistant_book.go` (`book_for_guest`, `answer_gue
   assistant can be switched on with email alone; a Telegram bot is no longer required.
 - **No spoken approval.** In voice the owner asks, and taps the card on screen; ChatGPT's own
   voice mode makes the same choice. Do not add a way for words alone to approve.
-- Not built yet: a "Waiting on you" inbox in the admin (the owner's likely next step after
-  the approval email). A ran-out or empty link is still only announced on Telegram.
+- **"Waiting on you" and the inbox** (`docs/agent-notes/owner-inbox.md`): every notice, and
+  every approval, is in the owner's inbox; `whats_waiting` returns it as `inbox`, and without
+  Telegram or email an approval waits there.
 - **The bot hears what the agent did** (`agentDid`): a link made or cancelled, a booking, an
   answer to a guest is sent to the owner on Telegram and written to the Telegram assistant's
   memory, so the two front ends agree about what exists. Nothing from the calendar goes there.
