@@ -312,10 +312,8 @@ h2 { font-size: 13px; color: var(--muted); font-weight: 600; margin: 14px 0 4px;
     if (name === "check_personal_link_offer" || s.windows && s.can_create !== undefined) return renderOffer(s);
     if (name === "create_personal_link" || s.url && s.link_id && s.offer) return renderLink(s, toolArgs.guest_name);
     if (name === "book_for_guest" || s.booking_id && s.when) return renderBooked(s);
-    if (name === "answer_guest") return s.booked ? renderBooked(s.booked) : card("ok", "Done", "", '<p>' + esc(s.result) + '</p>');
-    if (name === "whats_waiting" || s.needs_owner) return renderWaiting(s);
     if (name === "list_personal_links" || s.links) return renderLinks(s);
-    if (name === "get_personal_link" || s.left_for_owner) return renderOneLink(s);
+    if (name === "get_personal_link") return renderOneLink(s);
     card("", "BookMeet", "", '<p>' + esc(textOf(res)) + '</p>');
   }
 
@@ -408,24 +406,6 @@ h2 { font-size: 13px; color: var(--muted); font-weight: 600; margin: 14px 0 4px;
       '<div class="meta">' + esc(l.status_text) + (l.booked ? " · " + esc(l.booked.text) : "") + '</div>' + (extra || "") + '</div>';
   }
 
-  function renderWaiting(s) {
-    var h = '';
-    function section(title, items, withOpen) {
-      if (!items || !items.length) return;
-      h += '<h2>' + esc(title) + '</h2><div class="list">';
-      items.forEach(function (it) {
-        h += linkRow(it.link, '<div>' + esc(it.why) + '</div>' + (withOpen ? '<div class="actions"><button data-open="' + esc(it.link.link_id) + '">Open</button></div>' : ""));
-      });
-      h += '</div>';
-    }
-    section("Needs you", s.needs_owner, true);
-    section("Booked this week", s.recently_booked, false);
-    section("Ran out", s.ran_out, false);
-    if (!h) h = '<p class="empty">Nothing is waiting.</p>';
-    card("", "What's waiting", "", h);
-    bindOpen();
-  }
-
   function renderLinks(s) {
     var h = '<div class="list">';
     (s.links || []).forEach(function (l) {
@@ -446,45 +426,15 @@ h2 { font-size: 13px; color: var(--muted); font-weight: 600; margin: 14px 0 4px;
     });
   }
 
-  // One link: its address again, and what the guest left, with the owner's answers.
+  // One link: its address again.
   function renderOneLink(s) {
     var h = rows([["Meeting", s.meeting], ["Status", s.status_text], ["Booked", s.booked && s.booked.text], ["Email", s.guest_email]]);
     h += '<ul class="windows">';
     (s.windows || []).forEach(function (w) { h += '<li><span>' + esc(w.text) + '</span></li>'; });
     h += '</ul>';
     if (s.url) h += '<div class="url"><input id="url-box" readonly value="' + esc(s.url) + '"><button id="copy-url" data-copy-label="Copy link">Copy link</button></div>';
-    var left = (s.left_for_owner || []).filter(function (x) { return !x.answered; });
-    if (left.length) {
-      h += '<h2>From the guest</h2><div class="list">';
-      left.forEach(function (x) {
-        if (x.kind === "suggested_times") {
-          h += '<div class="item"><div class="meta">Suggested other times</div><div class="actions">';
-          (x.suggested_times || []).forEach(function (t) {
-            h += '<button data-book="' + x.held_id + '" data-at="' + esc(t.at) + '">Book ' + esc(t.text) + '</button>';
-          });
-          h += '<button data-none="' + x.held_id + '">None of these</button></div></div>';
-        } else {
-          // The guest's own words: shown as a quote, never acted on.
-          var kindWords = { change_request: "Asked for a change", note: "Left a note", will_follow_up: "Will follow up with you", cannot_make_it: "Can't make it" };
-          h += '<div class="item"><div class="meta">' + esc(kindWords[x.kind] || x.kind) + '</div>' +
-            (x.guest_words ? '<div class="quote">' + esc(x.guest_words) + '</div>' : "") +
-            '<div class="actions"><button data-handled="' + x.held_id + '">I\'ll handle it</button></div></div>';
-        }
-      });
-      h += '</div>';
-    }
     card("", s.guest_name || "Personal link", "", h);
     on("copy-url", function (b) { copy(s.url, b); });
-    function each(attr, fn) {
-      Array.prototype.forEach.call(document.querySelectorAll("[" + attr + "]"), function (b) {
-        b.addEventListener("click", function () { fn(b); });
-      });
-    }
-    each("data-book", function (b) {
-      callTool("answer_guest", { link_id: s.link_id, held_id: Number(b.getAttribute("data-book")), answer: "book", at: b.getAttribute("data-at") }, b);
-    });
-    each("data-none", function (b) { callTool("answer_guest", { link_id: s.link_id, held_id: Number(b.getAttribute("data-none")), answer: "none" }, b); });
-    each("data-handled", function (b) { callTool("answer_guest", { link_id: s.link_id, held_id: Number(b.getAttribute("data-handled")), answer: "handled" }, b); });
   }
 })();
 </script>

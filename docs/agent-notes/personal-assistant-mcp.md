@@ -7,28 +7,25 @@ Moved here unchanged from the root `CLAUDE.md`. The root file lists when to read
 J's rule (2026-11-13): the owner's own AI agent (Claude, ChatGPT, others) can do what the
 Telegram assistant does, and the two stay in step as the assistant grows. Bookmeet is meant to
 be an agentic interface for booking, not a Calendly copy. Tools: `mcp_assistant.go` (list,
-get, cancel, `whats_waiting`, the server instructions), `mcp_assistant_create.go` (check and
-create or change a link), `mcp_assistant_book.go` (`book_for_guest`, `answer_guest`).
+get, cancel, the server instructions), `mcp_assistant_create.go` (check and
+create or change a link), `mcp_assistant_book.go` (`book_for_guest`).
 
 - **An assistant feature is not done until its MCP side exists:** a tool, its line in
   `mcpInstructions`, a test, and an entry in `mcpAssistantParity`. That map ties each
   Telegram model tool to its MCP tool; `TestMCPAssistant_parityWithTelegram` fails on a
   Telegram tool with no entry. A gap is written there as `pending: ...`, not left out.
 - **Same cores, thin front ends.** MCP tools call what Telegram calls (`windowSlotCounts`,
-  `personallink.Service`, `bookPersonalLink`, `createBookingForSlugWith`,
-  `suggestedTimeBooked`). When a Telegram path grows a step, move it into a shared function
+  `personallink.Service`, `bookPersonalLink`, `createBookingForSlugWith`). When a Telegram path grows a step, move it into a shared function
   rather than copying it.
 - **An agent's call is never the owner's tap.** No MCP tool sets `OwnerApproved`,
   `OutsideRules`, `OverBookings` or `OwnerException`. `checkOffer` applies the panel's rules
   exactly: days without times get `usualHours`, and with exceptions on, any time outside the
-  owner's usual hours makes `needs_owner_approval` and no link is made. `answer_guest` asks
-  `suggestedTimeVerdict` before booking, as `tapHeld` does, because `bookPersonalLink` applies
-  `linkException` and skips the window check: booking a suggestion straight away would waive
-  the owner's hours with no tap. When Telegram's rules change, change these with them.
+  owner's usual hours makes `needs_owner_approval` and no link is made. When Telegram's rules
+  change, change these with them.
   "Book anyway" and the direct booking's Allow tap stay the owner's: on a card app, a tap on
   the card (below); otherwise with `ask_owner` (ignored on a card app), the
   agent hands the decision to Telegram (`askOwnerToBookDirect` and `askOwnerToConfirmLink`
-  show the same panel; `askOwnerToBookSuggested` runs the same `tapHeld` question), and only
+  show the same panel), and only
   the tap books or creates.
   Refusals name the
   category (outside hours, busy) and never what is on the calendar:
@@ -50,8 +47,7 @@ create or change a link), `mcp_assistant_book.go` (`book_for_guest`, `answer_gue
   marked `place_unverified`, as on the panel.
 - **Cards (MCP Apps), `mcp_cards.go` + `assets/mcp-card.html`.** Apps that declare the
   `io.modelcontextprotocol/ui` extension draw one Bookmeet card for every assistant tool
-  (`withCard`): the offer, the link with Copy, booked, what's waiting, one link with the
-  guest's suggestions. The card is framework-free like the public pages, and words things for
+  (`withCard`): the offer, the link with Copy, booked, the links list and one link. The card is framework-free like the public pages, and words things for
   the owner ("your hours"), not the agent. Text-only apps get exactly the text replies above.
 - **The owner's approval is a tap on a card, and only that** (J, 2026-11-14). Where Telegram
   would show Allow / Book anyway, a card app gets an approval card instead of an error, and
@@ -75,8 +71,7 @@ create or change a link), `mcp_assistant_book.go` (`book_for_guest`, `answer_gue
   in words first, and that the tap can come after their reply. Copy buttons use
   `execCommand("copy")` first: app frames block the clipboard API.
 - **The app the owner is in is the only interface (J, 2026-11-24).** A card app is never
-  sent to Telegram: no `ask_owner`, no "From your AI app" message (`agentDid` and
-  `suggestedTimeBooked` stay quiet; the assistant's memory is still written). Text-only apps
+  sent to Telegram: no `ask_owner`, no "From your AI app" message (`agentDid` stays quiet; the assistant's memory is still written). Text-only apps
   keep the Telegram route until J picks another.
 - **Say which rule, and make the button keep its promise.** A refusal or card names every
   reason (`timeVerdict`, worded in `mcp_reasons.go`): minimum notice, outside hours,
@@ -90,8 +85,7 @@ create or change a link), `mcp_assistant_book.go` (`book_for_guest`, `answer_gue
   `ui/update-model-context`; apps that ignore it still need `list_bookings`.
 - **No card and no text channel: the approval email** (J, 2026-11-24),
   `owner_email_approval.go`. Sent only when there is no linked Telegram chat: for an
-  `ask_owner` call from a text-only app, and for times a guest suggested (with whatever else
-  they left). The link opens `/approve/{token}`: GET changes nothing; deciding needs the
+  `ask_owner` call from a text-only app. The link opens `/approve/{token}`: GET changes nothing; deciding needs the
   owner's own signed-in session and a button, so neither a mail scanner nor an agent with
   the mailbox can approve. It runs the card's paths and waives only what the page showed.
   The email names kinds of reason only; calendar titles appear on the signed-in page.
@@ -99,9 +93,9 @@ create or change a link), `mcp_assistant_book.go` (`book_for_guest`, `answer_gue
   assistant can be switched on with email alone; a Telegram bot is no longer required.
 - **No spoken approval.** In voice the owner asks, and taps the card on screen; ChatGPT's own
   voice mode makes the same choice. Do not add a way for words alone to approve.
-- **"Waiting on you" and the inbox** (`docs/agent-notes/owner-inbox.md`): every notice, and
-  every approval, is in the owner's inbox; `whats_waiting` returns it as `inbox`, and without
-  Telegram or email an approval waits there.
+- **Parked in 1.28:** `whats_waiting`, `clear_waiting_item`, `answer_guest` and the inbox
+  (`docs/parked/live-chat.md`). Without Telegram or email an approval cannot be asked for,
+  and the agent is told so.
 - **The bot hears what the agent did** (`agentDid`): a link made or cancelled, a booking, an
   answer to a guest is sent to the owner on Telegram and written to the Telegram assistant's
   memory, so the two front ends agree about what exists. Nothing from the calendar goes there.

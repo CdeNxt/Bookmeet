@@ -2,7 +2,6 @@ package handler
 
 import (
 	"context"
-	"encoding/json"
 	"html"
 	"net/http"
 	"net/http/httptest"
@@ -15,7 +14,6 @@ import (
 	"github.com/calnode/calnode/internal/calendar"
 	"github.com/calnode/calnode/internal/llm"
 	"github.com/calnode/calnode/internal/mailer"
-	"github.com/calnode/calnode/internal/personallink"
 	"github.com/calnode/calnode/internal/slots"
 )
 
@@ -168,48 +166,8 @@ func TestEmailApproval_aLinkAndExpiry(t *testing.T) {
 	}
 }
 
-// A guest suggests times and the owner has no text channel: one email, and the page books
-// the time the owner picks over their calendar, naming it there and not in the email.
-func TestEmailApproval_aGuestsSuggestedTimes(t *testing.T) {
-	f := newChatFixture(t)
-	f.throughDetails(t)
-	noTelegram(f.ownerFixture)
-	clash := f.at(21, 0)
-	f.cal.mu.Lock()
-	f.cal.busy = []slots.Interval{{Start: clash, End: clash.Add(30 * time.Minute)}}
-	f.cal.titled = []calendar.BusyEvent{{Title: "Dentist", Start: clash, End: clash.Add(30 * time.Minute)}}
-	f.cal.mu.Unlock()
-	links := f.h.personalLinks()
-	starts, _ := json.Marshal([]string{clash.UTC().Format(time.RFC3339)})
-	for kind, content := range map[string]string{personallink.HeldSuggestions: string(starts), personallink.HeldNote: "<b>after lunch</b>"} {
-		if err := links.Hold(context.Background(), f.link.ID, kind, content); err != nil {
-			t.Fatal(err)
-		}
-	}
-	f.h.reportChat(context.Background(), f.link.ID)
-	f.h.reportChat(context.Background(), f.link.ID)
-	n, token, text := approvalMails(t, f.ownerFixture)
-	if n != 1 || strings.Contains(text, "Dentist") || !strings.Contains(text, "after lunch") {
-		t.Fatalf("%d emails:\n%s", n, text)
-	}
-	owner := signIn(t, f.ownerFixture, f.userID)
-	page := approvalRequest(f.ownerFixture, token, owner, nil).Body.String()
-	if !strings.Contains(page, "Dentist") || strings.Contains(page, "<b>after lunch") {
-		t.Fatalf("page:\n%s", page)
-	}
-	// A press that did not come from a page showing the clash does not book over it.
-	approvalRequest(f.ownerFixture, token, owner, url.Values{"do": {"time-0"}})
-	if n := f.count(t, `SELECT COUNT(*) FROM bookings`); n != 0 {
-		t.Fatalf("%d bookings from a press that showed nothing", n)
-	}
-	out := approvalRequest(f.ownerFixture, token, owner, formOf(page, "time-0")).Body.String()
-	if n := f.count(t, `SELECT COUNT(*) FROM bookings`); n != 1 {
-		t.Fatalf("%d bookings after Book anyway:\n%s", n, out)
-	}
-}
-
-// A card app is never emailed. With no Telegram and no email, the decision waits in
-// BookMeet under Waiting on you, and the agent says so.
+// A card app is never emailed. With no Telegram and no email there is no way to ask the
+// owner, the agent is told so, and nothing is stored.
 func TestEmailApproval_onlyWhenThereIsNoOtherWay(t *testing.T) {
 	f := newOwnerFixture(t)
 	f.closeDay(t, 3)
@@ -222,11 +180,11 @@ func TestEmailApproval_onlyWhenThereIsNoOtherWay(t *testing.T) {
 		t.Fatalf("%d approval emails with a card or Telegram available", n)
 	}
 	f.h.SetMailer(&mailer.Noop{}, "https://book.team.example")
-	if msg := toolError(t, connectMCPInternal(t, f.h), "book_for_guest", args); !strings.Contains(msg, "Waiting on you") || strings.Contains(msg, "emailed") {
+	if msg := toolError(t, connectMCPInternal(t, f.h), "book_for_guest", args); !strings.Contains(msg, "could not ask the owner") || strings.Contains(msg, "has been emailed") {
 		t.Errorf("with no channel at all: %s", msg)
 	}
-	if n := f.count(t, `SELECT COUNT(*) FROM owner_inbox WHERE user_id = '`+f.userID+`' AND topic = 'approve_direct' AND done_at = ''`); n != 1 {
-		t.Errorf("%d approvals waiting in the inbox, want 1", n)
+	if n := f.count(t, `SELECT COUNT(*) FROM owner_email_approvals WHERE outcome = ''`); n != 0 {
+		t.Errorf("%d approvals stored with no way to reach the owner, want 0", n)
 	}
 	if n := f.count(t, `SELECT COUNT(*) FROM bookings`); n != 0 {
 		t.Errorf("%d bookings before the owner's tap", n)

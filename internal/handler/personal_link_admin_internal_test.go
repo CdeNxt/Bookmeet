@@ -61,7 +61,4 @@ func TestPersonalLinksAdmin_listCopyAndCancel(t *testing.T) {
 	if rec = f.doID(t, f.h.CancelPersonalLink, http.MethodDelete, f.link.ID); rec.Code != http.StatusConflict {
 		t.Errorf("cancelling twice: %d; want 409", rec.Code)
 	}
-	if res := f.chat(t, f.token, plinkChatRequest{Action: "open"}); res.Stage != "closed" {
-		t.Errorf("guest's page is at %q after cancelling; want closed", res.Stage)
-	}
 }

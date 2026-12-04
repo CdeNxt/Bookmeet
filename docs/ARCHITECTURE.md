@@ -1068,8 +1068,8 @@ types that have required questions.
 
 **Personal booking assistant tools (2026-11-13).** Eight more tools give an agent what the
 Telegram assistant has: `list_personal_links`, `get_personal_link`, `cancel_personal_link`,
-`whats_waiting`, `check_personal_link_offer`, `create_personal_link`, `book_for_guest`,
-`answer_guest`. The server now sends instructions (`mcpInstructions`) and every tool carries
+`check_personal_link_offer`, `create_personal_link`, `book_for_guest`
+(`whats_waiting` and `answer_guest` are parked: `docs/parked/live-chat.md`). The server now sends instructions (`mcpInstructions`) and every tool carries
 annotations. This widens the 2026-06-22 surface on purpose, on J's direction that an owner's
 own agent should be able to do what the bot does; the tools are still narrow and
 purpose-built, and none of them can set an owner waiver. Rules: CLAUDE.md, "Personal booking

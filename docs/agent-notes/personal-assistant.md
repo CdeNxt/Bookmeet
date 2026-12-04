@@ -7,8 +7,7 @@ Moved here unchanged from the root `CLAUDE.md`. The root file lists when to read
 A personal link is made by an owner for one named guest, limited to windows the owner chose
 (each day its own), usable once. Data layer: `internal/personallink` (tables `personal_links`,
 `personal_link_windows`, migration 00083). Where it meets the shared cores:
-`internal/handler/personal_link.go`. The assistant, Telegram and the guest chat page are not
-built yet; the agreed design is in the owner's vault, `Feature Requests/personal-booking-assistant.md`.
+`internal/handler/personal_link.go`. The original design is in the owner's vault, `Feature Requests/personal-booking-assistant.md`.
 The naming is "personal link" throughout because `invites.go` already means calendar invites.
 
 - **The windows are a filter on what the engine found, never a second source of availability.**
@@ -90,89 +89,24 @@ section.
 - Not built: a meeting topic on a direct booking (bookings have nowhere to keep one), and
   per-meeting length or location.
 
-## Personal booking assistant: the guest's chat page (Bookmeet)
+## The guest's chat page and what the owner heard from it: parked
 
-`GET /i/{token}` (`templates/plink.html`) is a shell; the conversation comes from
-`POST /v1/links/{token}/chat` (`personal_link_chat.go`) and is saved on the link
-(`personal_link_messages`), so reloading continues it.
+Removed in 1.28.0 (`docs/parked/live-chat.md`): the chat on `/i/{token}`, held items, the
+end-of-chat message, booking a time a guest suggested. Rules from those sections that still
+hold:
 
-- **The program owns the flow; the model fills the gaps.** The greeting, the order (email,
-  then phone, then times), the cards and every button are the program's. A button press
-  never reaches the model. A typed email or phone number is read by the program too
-  (`heard`), so the common path works with no model at all.
-- **The model gets tools for the current step only** (`tools`), and each ends in something
-  the program draws. `pick_time` shows a confirm card; only the guest's Confirm books, through
-  `bookPersonalLink`. When a tool put something on screen, the model's closing remark is
-  dropped so it cannot contradict the card.
-- **The model's state is the link and the open times inside its windows, and nothing before
-  the details are done** (`prompt`). No calendar contents, no other bookings, no other
-  guests. Keep it that way: what it is never told, it cannot be talked into revealing.
-  `TestPersonalLinkChat_theModelSeesOnlyTheLinkAndCanOnlyPickAnOfferedTime` pins this.
-- **Times are in the guest's own zone,** reported by their browser and sent with every
-  request. Confirm and booked cards show the owner's time alongside when the zones differ.
-- **The page caps what it shows** (three days, five times each) behind "More times". That is
-  the page's choice; the server sends every open time.
-- **A booking tells the owner on Telegram at once** (`notifyOwnerBooked`), from the booking
-  record, not from the model.
-- **The booked card only claims an invitation when one will arrive** (`guestWillBeEmailed`:
-  Bookmeet's email is set up, or the host's calendar invites the guest). Otherwise the card
-  and the owner's message say no email is coming. The program then has the last word: the
-  guest is told they can close the chat.
-- **The owner's celebration effect plays on a fresh booking,** the same way the booking page
-  does it: the page fires `bookmeet:booked` and `bookmeet-effects.js` plays the branding
-  setting. Not on reopening a link that is already booked.
-- The module's switch governs links too: off, they stop opening.
-- **Not this page's job, and not a fourth calendar surface:** it has no month grid. Do not
-  grow one here; the three calendar surfaces stay three.
-- **The guest's wording is translated; the owner's and the model's is not.** Everything the
-  guest reads comes from `plink_*` keys in the locale files through `plinkSession.t`, with
-  the locale's own day names and clock (`FormatDay`, `FormatTimeOfDay`), composed in Go as
-  everywhere else. The page is handed only the few labels it draws (`plinkPageKeys`).
-  Telegram messages to the owner and the model's prompt stay English (`whereIn(i18n.Default())`,
-  `plinkClock`, `zoneLabel`): do not route them through `t`. The guest's language is kept
-  on the link (`guest_locale`) for a card written when they are not there, and on the booking.
-  The page loads `/booking.css` (`.asst-*` and `.plink-*`) and the public skin.
-- Not built: intake questions asked in chat.
-
-## Personal booking assistant: what the owner hears, and booking over a clash (Bookmeet)
-
-`personal_link_report.go`, with the held items and chat state in `internal/personallink`
-(`personal_link_held`, `chat_mode` and the three `chat_*_at` columns, migration 00087).
-
-- **Two rules decide when the owner is told.** A booking reaches them the moment it happens
-  (`notifyOwnerBooked`). Everything else the guest wanted passed on - suggested times, a
-  change request, a note, "I'll follow up", "I can't make it" - is held (`Hold`) and sent as
-  ONE message when the chat is over (`reportChat`). Do not send the owner anything else from
-  inside a live chat.
-- **A chat is over when** the guest says so (`end`, reported at once), their page has been
-  closed for 45 seconds (a `leave` beacon, then the sweep), or they have been quiet for five
-  minutes (`ChatsOver`, run every minute by `StartPersonalLinkSweep`). A page closing cannot
-  always be seen, which is why quiet is the backstop. On a machine that sleeps when idle the
-  sweep sleeps too, and the message goes out when it next wakes.
-- **Every message names the meeting briefly** (event type, and the time once booked): an
-  owner may have several with the same person.
-- **Nothing the owner does goes back into the guest's chat.** A tap books a suggested time
-  (the guest gets a calendar invitation, and a booked card waits for when they reopen the
-  link) or changes the offer (the owner gets a new link to send). "None of these" sends the
-  guest nothing.
-- **Every suggested time reaches the owner, with a verdict for their eyes only**
-  (`suggestedTimeVerdict`: free, clashes with the calendar, outside their hours, taken by
-  another Bookmeet booking). The guest and the model are never told which, or a suggestion
-  would be a way to probe the calendar. The verdict asks `planBooking`, the same checks a
-  booking makes, so it cannot disagree with what booking would do.
 - **`bookingExtras.OwnerApproved` is the one path that books over the owner's own rules and
-  calendar,** and it exists only behind the owner's "Book anyway" tap
-  (`bookPersonalLinkApproved`). Never set it from a guest's action, a model's output or an
-  agent's call. It still refuses a past time and another Bookmeet booking in the way.
+  calendar,** and it exists only behind the owner's "Book anyway" tap on a direct booking
+  (`bookDirectAnyway`, `approveDirectNow`). Never set it from a guest's action, a model's
+  output or an agent's call. It still refuses a past time and another Bookmeet booking
+  starting at the same instant.
 - **`errCalendarClash` reads and matches as `errSlotUnavailable`** on purpose: code that
   words an error for a booker or an agent cannot tell a calendar clash from any other
   unavailable time. Only `errors.Is(err, errCalendarClash)` learns the reason.
-- **What the guest's note says is what they typed** (`lastText`), not the model's retelling.
-- A held item is answered once (`ResolveHeld`); a second tap is told so.
-- **An email the guest gave is never lost when they do not book.** It is on the link
-  (`guest_email`), named in the end-of-chat message, and in `linkLine` (`Name <email>`),
-  which is what the owner's assistant reads under Recent links and what `list_links` shows,
-  so the owner can ask for it later and book directly. MCP: `get_personal_link` returns it.
+- **A booking only claims an invitation when one will arrive** (`guestWillBeEmailed`:
+  Bookmeet's email is set up, or the host's calendar invites the guest).
+- **Telegram messages to the owner and the model's prompt stay English.** Do not route them
+  through the guest's locale.
 
 ## Personal booking assistant: exceptions to the owner's availability (Bookmeet)
 
@@ -223,11 +157,6 @@ default). Off, links keep to the owner's usual hours and the assistant only repo
   again, because the calendar may have filled, and refuses when the calendar could not be
   checked or `Offerable` is 0. The panel names fully busy days. `analyse` reads the calendar,
   so it runs when the times change and at the tap, not on every redraw.
-- **A guest who still finds no times is never at a dead end.** `times()` → `noTimes`: the
-  guest is asked for up to three times (suggest mode, the usual suggestion path), and the
-  owner is told at once with a "New times" button (`tellLinkEmpty`). That is the one
-  exception to "tell the owner when the chat is over": the guest's suggested times on such a
-  link are reported straight away too (`reportChat` from `sendSuggestions`).
 - **Empty links are found before guests find them.** Every tenth sweep (`emptyCheckEvery`),
   `sweepEmptyLinks` counts the open, unbooked links (`OpenUnbooked`) and tells the owner
   once per link (`MarkEmptyTold`, `empty_told_at`) when one has nothing left. Each count asks
@@ -248,7 +177,7 @@ default). Off, links keep to the owner's usual hours and the assistant only repo
 ## Personal booking assistant: links that run out, and the admin list (Bookmeet)
 
 - **A link that runs out unused is announced to the owner once** (`sweepRanOut` →
-  `tellRanOut`, on the same one-minute sweep as the chats): which meeting, how far the guest
+  `tellRanOut`, on the one-minute sweep): which meeting, how far the guest
   got, and a "New link" button. `MarkExpiryTold` is the once-only guard; it is taken before
   the message is sent. A link that ran out more than three days ago is marked and never
   announced, so connecting Telegram late does not bring a pile of old news. The button
@@ -258,6 +187,4 @@ default). Off, links keep to the owner's usual hours and the assistant only repo
   is fetched for one link on a click (`GET /v1/personal-links/{id}/url`) and only while the
   link still works. Making and changing a link stays with the assistant, where the offer is
   checked against the owner's availability first. The nav entry shows when the assistant is on.
-- **Limits:** the page 60 a minute and the chat 40 a minute per address, 80 typed messages
-  per link, and 20 held items per link (`personallink.MaxHeld`; past it the guest is told to
-  contact the owner). Details panels older than two weeks are deleted (`tidyDrafts`).
+- Details panels older than two weeks are deleted (`tidyDrafts`).

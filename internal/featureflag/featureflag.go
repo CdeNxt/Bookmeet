@@ -34,13 +34,10 @@ type Key string
 // a feature behind it.
 const (
 	// AgentAssistant: the assistant tools in the owner's own AI app (Claude, ChatGPT):
-	// personal links, booking for a guest, answering a guest, what's waiting, the cards.
+	// personal links, booking for a guest, the cards.
 	AgentAssistant Key = "agent_assistant"
 	// Telegram: the Telegram assistant, and Telegram as a way to tell or ask the owner.
 	Telegram Key = "telegram"
-	// GuestChat: the AI that talks with a guest on a personal link page. Off, the page
-	// still offers its times and passes on what the guest writes, without the model.
-	GuestChat Key = "guest_chat"
 	// BookByChat: the AI chat on the public booking page.
 	BookByChat Key = "book_by_chat"
 	// Notetaker: transcripts and meeting notes from recorded calls.
@@ -60,13 +57,10 @@ type Def struct {
 
 var defs = []Def{
 	{AgentAssistant, "Assistant in Claude and ChatGPT",
-		"Personal links, booking for a guest, answering a guest, what's waiting and the cards, in the person's own AI app.",
+		"Personal links, booking for a guest and the cards, in the person's own AI app.",
 		true, false},
 	{Telegram, "Telegram",
 		"The Telegram assistant, and Telegram messages to tell or ask the person.",
-		false, true},
-	{GuestChat, "Guest chat on personal links",
-		"The AI that talks with a guest on a personal link page. Off: the page still offers its times and passes on what the guest writes.",
 		false, true},
 	{BookByChat, "Chat on the booking page",
 		"The AI chat on the person's public booking page.",

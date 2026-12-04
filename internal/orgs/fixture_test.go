@@ -52,7 +52,6 @@ type tenant struct {
 	linkID, linkToken, approvalToken      string
 	apiKeyID, connectionID, grantID       string
 	recordingID, roomToken                string
-	inboxID                               string
 	mail                                  *mailbox
 }
 
@@ -321,10 +320,6 @@ func (w *world) seed(tn *tenant) {
 	u := str(url, "url")
 	tn.linkToken = u[strings.LastIndex(u, "/")+1:]
 
-	// Something waiting on the owner that clearing would close.
-	tn.inboxID = uid.New()
-	w.exec(tn.id, `INSERT INTO owner_inbox (id, user_id, kind, topic, source_key, link_id, title, detail, created_at) VALUES (?, ?, 'housekeeping', 'link_empty', ?, ?, ?, '', ?)`,
-		tn.inboxID, tn.userID, "test:"+tn.inboxID, tn.linkID, tn.secret+" waiting", now())
 	w.settle()
 }
 

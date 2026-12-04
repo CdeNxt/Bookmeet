@@ -5,11 +5,10 @@
 	import { base } from '$app/paths';
 	import '../app.css';
 	import { api, type User } from '$lib/api';
-	import { currentUser, authStatus, waitingCount, type AuthStatus } from '$lib/stores';
+	import { currentUser, authStatus, type AuthStatus } from '$lib/stores';
 	import { prefs, prefsFromUser } from '$lib/prefs';
 	import { Toaster } from '$lib/components/ui/sonner';
 	import { Button, buttonVariants } from '$lib/components/ui/button';
-	import { Badge } from '$lib/components/ui/badge';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import * as Sheet from '$lib/components/ui/sheet';
 	import DemoBanner from '$lib/components/demo-banner.svelte';
@@ -26,17 +25,6 @@
 	afterNavigate(() => (navOpen = false));
 	let recordingsConfigured = $state(false);
 	let assistantOn = $state(false);
-	// How many things wait on the signed-in person; refreshed on every page change, and by
-	// the Waiting on you page itself when it changes.
-	async function refreshWaiting() {
-		if (!assistantOn) return;
-		try {
-			waitingCount.set((await api.get<{ waiting: number }>('/v1/inbox?count=1')).waiting);
-		} catch {
-			// Non-critical: the badge just stays as it was.
-		}
-	}
-	afterNavigate(() => void refreshWaiting());
 	let version = $state('');
 
 	const ISSUES_URL = 'https://github.com/CdeNxt/Bookmeet/issues';
@@ -60,14 +48,6 @@
 			adminOnly: false,
 			exact: true,
 			icon: `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>`
-		},
-		{
-			section: 'Scheduling',
-			href: `${base}/waiting`,
-			label: 'Waiting on you',
-			adminOnly: false,
-			requiresFeature: 'assistant',
-			icon: `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>`
 		},
 		{
 			section: 'Scheduling',
@@ -190,7 +170,6 @@
 		}
 		try {
 			assistantOn = (await api.get<{ enabled: boolean }>('/v1/settings/assistant')).enabled;
-			void refreshWaiting();
 		} catch {
 			// Non-critical — Personal links just stays hidden from nav.
 		}
@@ -270,9 +249,6 @@
 			>
 				<span class="shrink-0 {active ? 'opacity-100' : 'opacity-60'}">{@html item.icon}</span>
 				{item.label}
-				{#if item.href === `${base}/waiting` && $waitingCount > 0}
-					<Badge class="ml-auto" aria-label={`${$waitingCount} waiting`}>{$waitingCount}</Badge>
-				{/if}
 			</a>
 		{/each}
 	</nav>

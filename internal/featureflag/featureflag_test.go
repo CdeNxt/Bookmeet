@@ -98,24 +98,24 @@ func TestOrder_personBeatsEveryone_killSwitchBeatsAll(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	must(s.Set(ctx, featureflag.GuestChat, "", featureflag.On, owner))
-	if !s.Enabled(ctx, other, featureflag.GuestChat) {
+	must(s.Set(ctx, featureflag.BookByChat, "", featureflag.On, owner))
+	if !s.Enabled(ctx, other, featureflag.BookByChat) {
 		t.Error("on for everyone, off for a member")
 	}
-	must(s.Set(ctx, featureflag.GuestChat, friend, featureflag.Off, owner))
-	if s.Enabled(ctx, friend, featureflag.GuestChat) {
+	must(s.Set(ctx, featureflag.BookByChat, friend, featureflag.Off, owner))
+	if s.Enabled(ctx, friend, featureflag.BookByChat) {
 		t.Error("a person's own off must beat on for everyone")
 	}
-	must(s.Set(ctx, featureflag.GuestChat, "", featureflag.Off, owner))
-	if s.Enabled(ctx, owner, featureflag.GuestChat) {
+	must(s.Set(ctx, featureflag.BookByChat, "", featureflag.Off, owner))
+	if s.Enabled(ctx, owner, featureflag.BookByChat) {
 		t.Error("off for everyone must beat the owner's default")
 	}
-	must(s.Set(ctx, featureflag.GuestChat, owner, featureflag.On, owner))
-	if !s.Enabled(ctx, owner, featureflag.GuestChat) {
+	must(s.Set(ctx, featureflag.BookByChat, owner, featureflag.On, owner))
+	if !s.Enabled(ctx, owner, featureflag.BookByChat) {
 		t.Error("a person's own on must beat off for everyone")
 	}
-	must(s.Set(ctx, featureflag.GuestChat, "", featureflag.ForcedOff, owner))
-	if s.Enabled(ctx, owner, featureflag.GuestChat) {
+	must(s.Set(ctx, featureflag.BookByChat, "", featureflag.ForcedOff, owner))
+	if s.Enabled(ctx, owner, featureflag.BookByChat) {
 		t.Error("the kill switch must beat a person's own on")
 	}
 }

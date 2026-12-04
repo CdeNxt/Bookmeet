@@ -90,10 +90,8 @@ func (h *Handler) MCPServer() *mcp.Server {
 	h.addAssistantTools(s)
 	h.addAssistantCreateTools(s)
 	h.addAssistantBookTools(s)
-	h.addAssistantAnswerTools(s)
 	h.addAssistantCards(s)
 	// Last, so it sees every tool: hides and refuses what the caller's flags switch off.
-	s.AddReceivingMiddleware(h.mcpWaitingLine)
 	s.AddReceivingMiddleware(h.mcpFeatureFlags)
 	return s
 }

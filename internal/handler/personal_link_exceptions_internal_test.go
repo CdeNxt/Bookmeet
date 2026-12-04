@@ -8,8 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/calnode/calnode/internal/calendar"
-	"github.com/calnode/calnode/internal/personallink"
 	"github.com/calnode/calnode/internal/slots"
 )
 
@@ -294,39 +292,9 @@ func TestPersonalLink_turningExceptionsOnFixesALinkAlreadySent(t *testing.T) {
 	}
 }
 
-func TestPersonalLinkChat_withExceptionsOffASuggestionOutsideHoursCannotBeBooked(t *testing.T) {
-	f := newChatFixture(t)
-	if rec := f.patch(t, `{"exceptions":false}`); rec.Code != http.StatusOK {
-		t.Fatal(rec.Body.String())
-	}
-	f.throughDetails(t)
-	weekday := int(f.day.AddDate(0, 0, 1).Weekday())
-	if _, err := f.h.db.Exec(`DELETE FROM availability_rules WHERE day_of_week = ?`, weekday); err != nil {
-		t.Fatal(err)
-	}
-	first, _ := f.suggest(t)
-	f.chat(t, f.token, plinkChatRequest{Action: "end"})
-	var label string
-	for l := range f.buttons() {
-		if strings.HasPrefix(l, first.Format("Mon 2 Jan")) {
-			label = l
-		}
-	}
-	f.tap(t, label)
-	if !strings.Contains(f.lastText(), "switched off in Settings") {
-		t.Fatalf("the owner was told:\n%s", f.lastText())
-	}
-	if _, ok := f.buttons()["Book anyway"]; ok {
-		t.Error("Book anyway is offered with exceptions off")
-	}
-	if n := f.count(t, `SELECT COUNT(*) FROM bookings`); n != 0 {
-		t.Errorf("%d bookings", n)
-	}
-}
-
 // The limit on how many bookings one guest may hold is there to stop guests over-booking
 // themselves. It must not stop the owner inviting, or approving, that same guest.
-func TestPersonalLinkChat_theGuestLimitDoesNotBlockTheOwnersOwnInvitation(t *testing.T) {
+func TestPersonalLink_theGuestLimitDoesNotBlockTheOwnersOwnInvitation(t *testing.T) {
 	f := newChatFixture(t)
 	ctx := context.Background()
 	if _, err := f.h.db.Exec(`UPDATE event_types SET max_active_bookings = 1 WHERE id = ?`, f.etID); err != nil {
@@ -340,120 +308,8 @@ func TestPersonalLinkChat_theGuestLimitDoesNotBlockTheOwnersOwnInvitation(t *tes
 		t.Fatal("the limit is not in force for an ordinary booking; the test proves nothing")
 	}
 
-	f.throughDetails(t)
-	start := f.at(17, 0)
-	f.chat(t, f.token, plinkChatRequest{Action: "pick", Start: start.Format(time.RFC3339)})
-	if res := f.chat(t, f.token, plinkChatRequest{Action: "confirm", Start: start.Format(time.RFC3339)}); res.Stage != "booked" {
-		t.Fatalf("booking through the owner's own link was blocked by the guest limit: %v", res.Items)
-	}
-}
-
-// When a suggested time lands on something in the owner's calendar, the owner is told what,
-// by name. The name goes to the owner alone: not the guest, and not the assistant's memory,
-// which a model reads.
-func TestPersonalLinkChat_theOwnerIsToldWhatASuggestionClashesWithByName(t *testing.T) {
-	f := newChatFixture(t)
-	f.throughDetails(t)
-	first := f.day.AddDate(0, 0, 1).Add(21 * time.Hour)
-	f.cal.mu.Lock()
-	f.cal.busy = []slots.Interval{{Start: first.Add(-30 * time.Minute), End: first.Add(30 * time.Minute)}}
-	f.cal.titled = []calendar.BusyEvent{{Title: "Dentist", Start: first.Add(-30 * time.Minute), End: first.Add(30 * time.Minute)}}
-	f.cal.mu.Unlock()
-	f.suggest(t)
-	f.chat(t, f.token, plinkChatRequest{Action: "end"})
-
-	report := f.lastText()
-	if !strings.Contains(report, "clashes with “Dentist” (8:30 PM to 9:30 PM)") {
-		t.Fatalf("the owner's message does not name the clash:\n%s", report)
-	}
-	var label string
-	for l := range f.buttons() {
-		if strings.HasPrefix(l, first.Format("Mon 2 Jan")) {
-			label = l
-		}
-	}
-	if !strings.Contains(label, "clashes with Dentist") {
-		t.Errorf("button = %q", label)
-	}
-
-	// Nowhere a guest or a model could read it.
-	msgs, _ := f.h.personalLinks().Messages(context.Background(), f.link.ID)
-	for _, m := range msgs {
-		if strings.Contains(m.Content, "Dentist") {
-			t.Errorf("the guest's conversation names the owner's event: %s", m.Content)
-		}
-	}
-	if n := f.count(t, `SELECT COUNT(*) FROM assistant_messages WHERE content LIKE '%Dentist%'`); n != 0 {
-		t.Errorf("the assistant's memory holds the event's name in %d entries", n)
-	}
-
-	f.tap(t, label)
-	ask := f.lastText()
-	if !strings.Contains(ask, "It clashes with “Dentist”") || !strings.Contains(ask, "Book Bill over it anyway?") {
-		t.Fatalf("the question to the owner:\n%s", ask)
-	}
-	f.tap(t, "Book anyway")
-	if n := f.count(t, `SELECT COUNT(*) FROM bookings`); n != 1 {
-		t.Fatalf("%d bookings after Book anyway; want 1", n)
-	}
-}
-
-// Another Bookmeet meeting in the way is named too, and can be booked over on the owner's
-// tap. Two bookings cannot start at the same instant, and the owner is told when that is why.
-func TestPersonalLinkChat_theOwnerCanBookOverAnotherBookmeetMeeting(t *testing.T) {
-	f := newChatFixture(t)
-	ctx := context.Background()
-	f.throughDetails(t)
-	existing := f.day.AddDate(0, 0, 1).Add(20 * time.Hour)
-	lf := &linkFixture{inviteFixture: f.inviteFixture}
-	kendall := lf.guest()
-	kendall.Name = "Kendall Roy"
-	if _, err := f.h.createBookingForSlug(ctx, "intro", existing, kendall, nil); err != nil {
-		t.Fatalf("seed booking: %v", err)
-	}
-	overlapping, same := existing.Add(15*time.Minute), existing
-	f.chat(t, f.token, plinkChatRequest{Action: "suggest"})
-	f.chat(t, f.token, plinkChatRequest{Action: "suggest_send", Starts: []string{
-		overlapping.Format(time.RFC3339), same.Format(time.RFC3339),
-	}})
-	f.chat(t, f.token, plinkChatRequest{Action: "end"})
-
-	if !strings.Contains(f.lastText(), "clashes with “Intro with Kendall Roy”") {
-		t.Fatalf("the owner's message does not name the other meeting:\n%s", f.lastText())
-	}
-	// The buttons under the end-of-chat message, kept by what they do: later messages bring
-	// buttons of their own.
-	taps := map[string]string{}
-	for l, data := range f.buttons() {
-		switch {
-		case strings.Contains(l, "8:15 PM"):
-			taps["overlapping"] = data
-		case strings.Contains(l, "8:00 PM"):
-			taps["same"] = data
-		}
-	}
-
-	// The same start cannot be doubled, whatever the owner taps.
-	f.tapFrom(t, ownerChat, taps["same"])
-	f.tap(t, "Book anyway")
-	if n := f.count(t, `SELECT COUNT(*) FROM bookings`); n != 1 {
-		t.Fatalf("%d bookings after trying the identical start; want only Kendall's", n)
-	}
-	if !strings.Contains(f.lastText(), "starts at exactly that time") {
-		t.Errorf("the owner was told:\n%s", f.lastText())
-	}
-	if got := f.reload(t).Status; got != personallink.StatusProposed {
-		t.Fatalf("link is %q after a booking that did not happen; want it still waiting", got)
-	}
-
-	// An overlapping start is the owner's call.
-	if _, err := f.h.bookPersonalLink(ctx, f.reload(t), overlapping, f.guestAttendee(), true); err == nil {
-		t.Fatal("an overlapping time was booked without the owner's say-so")
-	}
-	f.tapFrom(t, ownerChat, taps["overlapping"])
-	f.tap(t, "Book anyway")
-	if n := f.count(t, `SELECT COUNT(*) FROM bookings`); n != 2 {
-		t.Fatalf("%d bookings after booking over Kendall's; want 2", n)
+	if _, err := f.h.bookPersonalLink(ctx, f.link, f.at(17, 0), f.guestAttendee(), false); err != nil {
+		t.Fatalf("booking through the owner's own link was blocked by the guest limit: %v", err)
 	}
 }
 
@@ -482,19 +338,17 @@ func TestOwnerAssistant_datesWeeksAheadReachThePanel(t *testing.T) {
 
 // A link already made for dates beyond the owner's booking window, without an exception,
 // offers its times and books (the case that showed a guest "I'm having trouble").
-func TestPersonalLinkChat_aLinkBeyondTheBookingWindowStillOffersAndBooks(t *testing.T) {
+func TestPersonalLink_aLinkBeyondTheBookingWindowStillOffersAndBooks(t *testing.T) {
 	f := newChatFixture(t)
 	if _, err := f.h.db.Exec(`UPDATE event_types SET max_future_days = 1 WHERE id = ?`, f.etID); err != nil {
 		t.Fatal(err)
 	}
-	res := f.throughDetails(t)
-	last := res.Items[len(res.Items)-1]
-	if last.Kind != "times" || len(labels(last)) == 0 {
-		t.Fatalf("after the details: %v; want the times", kinds(res.Items))
+	ctx := context.Background()
+	res, err := f.h.personalLinkSlots(ctx, f.link, guestZone)
+	if err != nil || len(res.Slots) == 0 {
+		t.Fatalf("the link offers %d times (%v); want its times", len(res.Slots), err)
 	}
-	start := f.at(17, 0)
-	f.chat(t, f.token, plinkChatRequest{Action: "pick", Start: start.Format(time.RFC3339)})
-	if res = f.chat(t, f.token, plinkChatRequest{Action: "confirm", Start: start.Format(time.RFC3339)}); res.Stage != "booked" {
-		t.Fatalf("confirming ended at %q (%v); want booked", res.Stage, kinds(res.Items))
+	if _, err := f.h.bookPersonalLink(ctx, f.link, f.at(17, 0), f.guestAttendee(), false); err != nil {
+		t.Fatalf("booking: %v", err)
 	}
 }

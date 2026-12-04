@@ -10,7 +10,6 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/calnode/calnode/internal/calendar"
-	"github.com/calnode/calnode/internal/personallink"
 	"github.com/calnode/calnode/internal/slots"
 )
 
@@ -93,7 +92,7 @@ func TestMCPCards_theCardIsServedAndOwnerApproveIsAppOnly(t *testing.T) {
 			}
 		}
 	}
-	for _, name := range []string{"check_personal_link_offer", "create_personal_link", "book_for_guest", "answer_guest", "whats_waiting", "list_personal_links", "get_personal_link", "owner_approve"} {
+	for _, name := range []string{"check_personal_link_offer", "create_personal_link", "book_for_guest", "list_personal_links", "get_personal_link", "owner_approve"} {
 		if !withCards[name] {
 			t.Errorf("%s has no card", name)
 		}
@@ -170,37 +169,6 @@ func TestMCPCards_aTapApprovesADirectBookingOutsideHours(t *testing.T) {
 	}
 	if n := f.count(t, `SELECT COUNT(*) FROM bookings`); n != 1 {
 		t.Fatalf("%d bookings after the tap; want 1", n)
-	}
-}
-
-// A guest's suggestion over a calendar event: Book anyway on the card, and the event's
-// title never appears in anything the app or model is given.
-func TestMCPCards_aTapBooksASuggestionAnywayAndNamesNothing(t *testing.T) {
-	f := newChatFixture(t)
-	f.throughDetails(t)
-	clash := f.at(21, 0)
-	f.cal.mu.Lock()
-	f.cal.busy = []slots.Interval{{Start: clash.Add(-30 * time.Minute), End: clash.Add(30 * time.Minute)}}
-	f.cal.titled = []calendar.BusyEvent{{Title: "Dentist", Start: clash.Add(-30 * time.Minute), End: clash.Add(30 * time.Minute)}}
-	f.cal.mu.Unlock()
-	links := f.h.personalLinks()
-	starts, _ := json.Marshal([]string{clash.UTC().Format(time.RFC3339)})
-	if err := links.Hold(context.Background(), f.link.ID, personallink.HeldSuggestions, string(starts)); err != nil {
-		t.Fatal(err)
-	}
-	items, _ := links.HeldItems(context.Background(), f.link.ID)
-	cs := connectCardApp(t, f.h)
-	res := callRaw(t, cs, "answer_guest", map[string]any{"link_id": f.link.ID, "held_id": items[len(items)-1].ID, "answer": "book", "at": clash.UTC().Format(time.RFC3339)})
-	if blob, _ := json.Marshal(res); strings.Contains(string(blob), "Dentist") {
-		t.Fatalf("a calendar title reached the app: %s", blob)
-	}
-	ticket, key := approvalOf(t, res)
-	ok := approve(t, cs, ticket, key)
-	if blob, _ := json.Marshal(ok); ok.IsError || strings.Contains(string(blob), "Dentist") {
-		t.Fatalf("the owner's tap: %s", blob)
-	}
-	if n := f.count(t, `SELECT COUNT(*) FROM bookings`); n != 1 {
-		t.Fatalf("%d bookings after Book anyway; want 1", n)
 	}
 }
 
