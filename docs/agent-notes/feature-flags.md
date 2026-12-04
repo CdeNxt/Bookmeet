@@ -19,7 +19,7 @@ page `frontend/src/routes/settings/feature-flags`. Table: `feature_flag_override
 - **Booking itself is never flagged:** the booking pages, event types, calendars and the
   plain MCP booking tools. A flag mistake must never stop people booking.
 - **Who a check is for:** the MCP caller (or the workspace owner on stdio) for the assistant
-  tools; the linked user for Telegram; the link's owner for the guest chat; the event type's
+  tools; the linked user for Telegram; the event type's
   owner for book-by-chat; the booking's host for the notetaker.
 - **A new major feature gets a flag,** checked at every way in (admin page, API, MCP tool,
   webhook, background job), with an off and an on test.
@@ -31,7 +31,7 @@ page `frontend/src/routes/settings/feature-flags`. Table: `feature_flag_override
   incoming chat through `telegramLinkedUser`, which both check the flag. Off is the same as
   having no chat, so decisions take the approval email instead. Never query
   `telegram_links` for a send without them.
-- **Guest chat off** keeps the personal link page (times, picking, what the guest writes is
-  passed on) and only skips the model (`plinkSession.model`).
+- The `guest_chat` flag went with Live Chat in 1.28 (`docs/parked/live-chat.md`). A stored
+  switch for it is ignored.
 - The install-wide switches in Settings (assistant on, notetaker on, the AI model) still
   apply; flags narrow them per person.

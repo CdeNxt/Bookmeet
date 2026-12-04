@@ -42,12 +42,9 @@ var mcpAssistantToolNames = map[string]bool{
 	"list_personal_links":       true,
 	"get_personal_link":         true,
 	"cancel_personal_link":      true,
-	"whats_waiting":             true,
-	"clear_waiting_item":        true,
 	"check_personal_link_offer": true,
 	"create_personal_link":      true,
 	"book_for_guest":            true,
-	"answer_guest":              true,
 	"owner_approve":             true,
 	"show_my_calendar":          true,
 }

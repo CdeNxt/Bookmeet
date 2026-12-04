@@ -334,7 +334,16 @@ func (l *lab) makeLink(ctx context.Context, ls linkSetup) (*personallink.Link, s
 	return link, token, err
 }
 
+// guestChatAvailable is false while Live Chat is parked.
+const guestChatAvailable = false
+
 func (l *lab) runGuest(ctx context.Context, sc scenario, run int, res *runResult, fail func(string, ...any)) {
+	// The guest's chat page is parked (docs/parked/live-chat.md): there is no chat to drive.
+	// The code below is kept for the day it comes back and is not reached.
+	if !guestChatAvailable {
+		fail("guest scenarios need the guest chat page, which is parked: see docs/parked/live-chat.md")
+		return
+	}
 	ls := linkSetup{}
 	if sc.Link != nil {
 		ls = *sc.Link

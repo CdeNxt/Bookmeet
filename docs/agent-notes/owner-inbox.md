@@ -1,37 +1,16 @@
-# The owner's inbox ("Waiting on you")
+# The owner's inbox ("Waiting on you"): parked
 
-Part 2 of the owner's spec `SPEC-flags-and-agent-first` (vault). Code:
-`internal/handler/owner_inbox.go`, table `owner_inbox` (00095), the admin page
-`frontend/src/routes/waiting`, and `whats_waiting` / `clear_waiting_item` over MCP.
+Removed in 1.28.0 with Live Chat. What it was, where the code is and how to bring it back:
+[`docs/parked/live-chat.md`](../parked/live-chat.md). The table `owner_inbox` stays.
 
-- **Every notice for an owner is written to the inbox first,** whatever else delivers it
-  (Telegram, the approval email). Today: what a guest left when their chat is over
-  (`reportChat` → `inboxAddHeld`), a link booked (`notifyOwnerBooked`), a link that ran out
-  (`tellRanOut`) or has no times left (`tellLinkEmpty`), and every approval an agent could not
-  get on a card (`askOwnerApproval`). A new notice for the owner goes through `inboxAdd` with a
-  `source_key` naming what it is about, so it lands once however often its sender runs.
-- **An item points at its state and never copies a decision.** A held item, a pending
-  approval or a link decides whether it is still open (`inboxSettled`, run on every read).
-  A Telegram tap, the email page, the agent and the page all close the same item.
-- **Deciding is the approval page's code** (`describeApproval`, `decidePending`,
-  `actOnApproval`), which runs the card's taps. The page sends back the fields the decision was
-  drawn with, so a press that did not see a clash does not book over it. Do not add another
-  way to approve here; no agent call decides (`clear_waiting_item` refuses decisions).
-- **Decide takes the owner's browser session only.** `RequireAuth` also accepts API keys,
-  which an agent may hold, so `DecideInboxItem` refuses any request with a key or without a
-  session cookie for the same person (`TestInbox_anAPIKeyCannotDecide`), as the email page does.
-- **Clear** is for news, housekeeping and a guest's note: a note is resolved `handled`, so
-  `whats_waiting`'s older groups stop listing it too.
-- **Words:** titles and details are BookMeet's own, never calendar titles and never what a
-  guest typed. Guest text is read from the held item when shown: `guest_words` to an agent,
-  a quote on the page.
-- **Seen and the count:** shown on the page or in `whats_waiting` marks an item seen. The
-  number (nav badge, the line every assistant tool reply ends with, `mcpWaitingLine`) is open
-  decisions plus anything unseen.
-- **No channel is required.** With no Telegram and no email, approvals and a guest's
-  suggestions still wait here; the agent is told "waiting in BookMeet under Waiting on you".
-- **Owned by one person:** every query filters `user_id`; another person's item reads as not
-  found (`TestInbox_onlyTheOwnersOwn`).
-- Not yet: bookings, cancellations and moves made on the public booking or manage pages (only
-  personal link notices come in today); phone notifications and the email fallback read from
-  here next (spec part 4); a badge on the MCP card (`_meta["bookmeet/waiting"]` is sent).
+What tells or asks the owner now:
+
+- **An approval** (a booking or link outside the owner's rules, asked by their AI app): the
+  card's own button in a card app; otherwise Telegram's panel; otherwise the approval email
+  and its signed-in page (`owner_email_approval.go`). With none of these the agent is told
+  the owner could not be asked, and nothing is stored.
+- **News about a link** (ran out, no times left): Telegram, once per link
+  (`personal_link_report.go`).
+
+Do not add a new place that lists things for the owner without the owner's say: this one was
+taken out on purpose.

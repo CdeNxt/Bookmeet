@@ -8,11 +8,9 @@ import (
 	"fmt"
 	"html/template"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
-	"github.com/calnode/calnode/internal/booking"
 	"github.com/calnode/calnode/internal/mailer"
 	"github.com/calnode/calnode/internal/personallink"
 	"github.com/calnode/calnode/internal/uid"
@@ -26,14 +24,13 @@ import (
 //   - The email carries a link to a BookMeet page. Opening it changes nothing, so a mail
 //     scanner cannot approve. The page needs the owner's own signed-in session and a button
 //     press, so an agent that can read the mailbox cannot approve either.
-//   - It runs the same paths as the card's taps (approveDirectNow, approveLinkNow,
-//     approveSuggestionNow) and waives only the reasons the page showed.
+//   - It runs the same paths as the card's taps (approveDirectNow, approveLinkNow) and
+//     waives only the reasons the page showed.
 //   - The email names kinds of reason only. Calendar titles are shown on the signed-in page.
 
 const (
-	emailApprovalDirect     = approveDirect
-	emailApprovalLink       = approveLink
-	emailApprovalSuggestion = approveSuggestion
+	emailApprovalDirect = approveDirect
+	emailApprovalLink   = approveLink
 
 	emailApprovalLifetime = 7 * 24 * time.Hour
 	emailApprovalsPerHour = 10
@@ -48,34 +45,36 @@ type emailApprovalPayload struct {
 	Start    time.Time                  `json:"start,omitzero"`
 	Link     *personallink.CreateParams `json:"link,omitempty"`
 	Replaces string                     `json:"replaces,omitempty"`
-	HeldID   int64                      `json:"held_id,omitempty"` // suggestion
 }
 
-// askOwnerApproval stores one pending decision, puts it in the owner's inbox ("Waiting on
-// you"), and emails them its link when email is set up. latest is the last moment the
-// decision is still worth making. emailed says whether the email went out; an error means
-// the decision was not stored at all.
-func (h *Handler) askOwnerApproval(ctx context.Context, userID, kind string, p emailApprovalPayload, latest time.Time, subject, body string, inbox inboxItem) (emailed bool, err error) {
+// askOwnerApproval stores one pending decision and emails the owner its link. latest is the
+// last moment the decision is still worth making. The email is the only place the owner
+// learns of it, so without email, or when the send fails, it is an error and the agent is
+// told the owner could not be asked.
+func (h *Handler) askOwnerApproval(ctx context.Context, userID, kind string, p emailApprovalPayload, latest time.Time, subject, body string) error {
+	if !h.isEmailEnabled() {
+		return errors.New("email is not set up, so the owner cannot be asked")
+	}
 	var to string
 	if err := h.db.QueryRowContext(ctx, `SELECT email FROM users WHERE id = ? AND archived_at IS NULL`, userID).Scan(&to); err != nil {
-		return false, fmt.Errorf("owner email: %w", err)
+		return fmt.Errorf("owner email: %w", err)
 	}
 	now := time.Now().UTC()
 	var recent int
 	if err := h.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM owner_email_approvals WHERE user_id = ? AND created_at > ?`,
 		userID, now.Add(-time.Hour).Format(time.RFC3339)).Scan(&recent); err != nil {
-		return false, fmt.Errorf("count approvals: %w", err)
+		return fmt.Errorf("count approvals: %w", err)
 	}
 	if recent >= emailApprovalsPerHour {
-		return false, errors.New("too many approval requests in the last hour")
+		return errors.New("too many approval requests in the last hour")
 	}
 	blob, err := json.Marshal(p)
 	if err != nil {
-		return false, err
+		return err
 	}
 	token, err := randomURLToken(32)
 	if err != nil {
-		return false, err
+		return err
 	}
 	expires := now.Add(emailApprovalLifetime)
 	if latest.Before(expires) {
@@ -86,24 +85,16 @@ func (h *Handler) askOwnerApproval(ctx context.Context, userID, kind string, p e
 		INSERT INTO owner_email_approvals (id, token_hash, user_id, kind, payload, created_at, expires_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?)`, id, hashAPIKey(token), userID, kind, string(blob),
 		now.Format(time.RFC3339), expires.UTC().Format(time.RFC3339)); err != nil {
-		return false, fmt.Errorf("save approval: %w", err)
-	}
-	if inbox.Title != "" {
-		inbox.UserID, inbox.Kind, inbox.ApprovalID = userID, inboxDecision, id
-		h.inboxAdd(ctx, inbox, "approval:"+id)
-	}
-	if !h.isEmailEnabled() {
-		return false, nil
+		return fmt.Errorf("save approval: %w", err)
 	}
 	address := strings.TrimRight(h.publicURL(), "/") + "/approve/" + token
 	text := body + "\n\nReview and decide:\n" + address +
-		"\n\nOpening the link changes nothing. Nothing happens until you sign in to BookMeet there and tap a button." +
-		"\nIt is also waiting for you in BookMeet, under Waiting on you."
+		"\n\nOpening the link changes nothing. Nothing happens until you sign in to BookMeet there and tap a button."
 	if err := h.mailer.Send(ctx, mailer.Message{To: []string{to}, Subject: oneLine(subject), Text: text}); err != nil {
-		h.logger.WarnContext(ctx, "approval email: send", "error", err)
-		return false, nil // it is waiting in BookMeet all the same
+		// Nobody holds the address, so the stored row can never be used; it lapses.
+		return fmt.Errorf("approval email: %w", err)
 	}
-	return true, nil
+	return nil
 }
 
 // oneLine keeps a name someone typed from breaking a mail header.
@@ -112,29 +103,23 @@ func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
 // ── asking, when there is no Telegram ───────────────────────────────────────
 
 // noWayToAsk is the agent's answer when neither Telegram nor email can reach the owner.
-const noWayToAsk = "BookMeet could not ask the owner: no Telegram assistant is connected and the request could not be stored (too many in the last hour, or an error); try again later"
+const noWayToAsk = "BookMeet could not ask the owner: no Telegram assistant is connected and the approval email could not be sent (email is not set up, too many requests in the last hour, or an error). The owner can do it themselves on a BookMeet card or in BookMeet"
 
 // waitingWhere says where an approval reached the owner, for the agent's reply.
-func waitingWhere(emailed bool) string {
-	if emailed {
-		return "The owner has been emailed a link, and it is waiting for them in BookMeet under Waiting on you,"
-	}
-	return "It is waiting for the owner in BookMeet under Waiting on you,"
-}
+const waitingWhere = "The owner has been emailed a link to a BookMeet page"
 
 func (h *Handler) emailDirectApproval(ctx context.Context, o *mcpOwner, et *ownerEventType, name, email string, start time.Time) string {
 	v := h.timeVerdictFor(ctx, et.Slug, et.Minutes, start, "", o.UserID)
 	body := fmt.Sprintf("Your AI app asked to book a time that does not book as things stand.\n\nGuest: %s <%s>\nMeeting: %s\nWhen: %s (%s)\n\n%s",
 		name, email, et.Name, o.when(start), o.zone(), strings.Join(v.ownerReasons(), "\n"))
-	emailed, err := h.askOwnerApproval(ctx, o.UserID, emailApprovalDirect,
+	err := h.askOwnerApproval(ctx, o.UserID, emailApprovalDirect,
 		emailApprovalPayload{Slug: et.Slug, Name: name, Email: email, Start: start}, start,
-		"Approve: book "+name+" on "+o.when(start)+"?", body,
-		inboxItem{Topic: inboxTopicApproveDirect, Title: "Book " + name + " on " + o.when(start) + "?", Detail: et.Name + " · asked by your AI app"})
+		"Approve: book "+name+" on "+o.when(start)+"?", body)
 	if err != nil {
 		h.logger.WarnContext(ctx, "approval: direct", "error", err)
 		return "nothing was booked, and " + noWayToAsk
 	}
-	return "nothing is booked yet. " + waitingWhere(emailed) + " to review it and book it with their own tap. get_booking or list_bookings will show it once they do"
+	return "nothing is booked yet. " + waitingWhere + " to review it and book it with their own tap. get_booking or list_bookings will show it once they do"
 }
 
 func (h *Handler) emailLinkApproval(ctx context.Context, o *mcpOwner, et *ownerEventType, p personallink.CreateParams, replaces string, check *mcpOfferCheck) string {
@@ -149,104 +134,13 @@ func (h *Handler) emailLinkApproval(ctx context.Context, o *mcpOwner, et *ownerE
 	last := p.Windows[len(p.Windows)-1].End
 	body := fmt.Sprintf("Your AI app asked for a personal link with times outside your usual booking rules.\n\nGuest: %s\nMeeting: %s\nTimes (%s):\n%s",
 		p.GuestName, et.Name, o.zone(), strings.Join(lines, "\n"))
-	emailed, err := h.askOwnerApproval(ctx, o.UserID, emailApprovalLink,
-		emailApprovalPayload{Link: &p, Replaces: replaces}, last, "Approve: a booking link for "+p.GuestName+"?", body,
-		inboxItem{Topic: inboxTopicApproveLink, Title: "Create a link for " + p.GuestName + "?", Detail: et.Name + " · times outside your usual booking rules, asked by your AI app"})
+	err := h.askOwnerApproval(ctx, o.UserID, emailApprovalLink,
+		emailApprovalPayload{Link: &p, Replaces: replaces}, last, "Approve: a booking link for "+p.GuestName+"?", body)
 	if err != nil {
 		h.logger.WarnContext(ctx, "approval: link", "error", err)
 		return "no link was made, and " + noWayToAsk + ". Or offer times inside their hours instead"
 	}
-	return "no link is made yet. " + waitingWhere(emailed) + " to review the times and create it with their own tap; the new link's address is shown to them there. list_personal_links will show it once they do"
-}
-
-// emailSuggestionApproval emails the owner the times a guest suggested, with anything else
-// the guest left, each time marked with what is in its way.
-func (h *Handler) emailSuggestionApproval(ctx context.Context, l *personallink.Link, held personallink.Held, others []personallink.Held) error {
-	o, err := h.mcpOwnerByID(ctx, l.UserID)
-	if err != nil {
-		return err
-	}
-	var starts []string
-	_ = json.Unmarshal([]byte(held.Content), &starts)
-	var lines []string
-	var last time.Time
-	for _, s := range starts {
-		t, err := time.Parse(time.RFC3339, s)
-		if err != nil {
-			continue
-		}
-		if t.After(last) {
-			last = t
-		}
-		note := "free as things stand"
-		if reasons := h.suggestedTimeVerdict(ctx, l, t).ownerReasons(); len(reasons) > 0 {
-			note = strings.Join(reasons, " ")
-		}
-		lines = append(lines, o.when(t)+": "+note)
-	}
-	meeting := h.eventTypeNames(ctx, l.UserID)[l.EventTypeID]
-	body := fmt.Sprintf("%s suggested other times for %s.\n\nTimes in %s:\n%s", l.GuestName, meeting, o.zone(), strings.Join(lines, "\n"))
-	for _, item := range others {
-		if item.Kind != personallink.HeldSuggestions {
-			body += "\n\nTyped by " + l.GuestName + ":\n\"" + item.Content + "\""
-		}
-	}
-	// The times are in the inbox already (reportChat), as the held item itself; this only
-	// emails them. Not emailed means not sent, and the next sweep tries again.
-	emailed, err := h.askOwnerApproval(ctx, l.UserID, emailApprovalSuggestion,
-		emailApprovalPayload{HeldID: held.ID}, last, l.GuestName+" suggested other times", body, inboxItem{})
-	if err == nil && !emailed {
-		err = errors.New("the approval email was not sent")
-	}
-	return err
-}
-
-// reportChatByEmail is reportChat for an owner with no Telegram chat: only suggested times
-// need a decision, so only they send an email, carrying the rest the guest left with them.
-func (h *Handler) reportChatByEmail(ctx context.Context, l *personallink.Link, fresh []personallink.Held) {
-	links := h.personalLinks()
-	if !h.isEmailEnabled() {
-		// They are in the owner's inbox (reportChat put them there), which is where they are
-		// told now.
-		h.markChatReported(ctx, l, fresh)
-		return
-	}
-	var suggestions *personallink.Held
-	for i := range fresh {
-		if fresh[i].Kind == personallink.HeldSuggestions {
-			if suggestions != nil {
-				_ = links.ResolveHeld(ctx, suggestions.ID, "superseded")
-			}
-			suggestions = &fresh[i]
-		}
-	}
-	if suggestions == nil {
-		return
-	}
-	if err := h.emailSuggestionApproval(ctx, l, *suggestions, fresh); err != nil {
-		h.logger.WarnContext(ctx, "personal link report: email", "error", err)
-		return // not marked: the next sweep tries again
-	}
-	h.markChatReported(ctx, l, fresh)
-}
-
-// markChatReported records that what a guest left has reached the owner. Suggested times
-// put the link in proposed, waiting on the owner's answer.
-func (h *Handler) markChatReported(ctx context.Context, l *personallink.Link, fresh []personallink.Held) {
-	links := h.personalLinks()
-	ids := make([]int64, 0, len(fresh))
-	suggested := false
-	for _, it := range fresh {
-		ids = append(ids, it.ID)
-		suggested = suggested || it.Kind == personallink.HeldSuggestions
-	}
-	if err := links.MarkHeldReported(ctx, ids, 0); err != nil {
-		h.logger.WarnContext(ctx, "personal link report: mark held", "error", err)
-	}
-	_ = links.MarkReported(ctx, l.ID)
-	if suggested && l.Active() {
-		_ = links.SetStatus(ctx, l.ID, personallink.StatusProposed)
-	}
+	return "no link is made yet. " + waitingWhere + " to review the times and create it with their own tap; the new link's address is shown to them there. list_personal_links will show it once they do"
 }
 
 // ── the page ────────────────────────────────────────────────────────────────
@@ -465,46 +359,9 @@ func (h *Handler) describeApproval(ctx context.Context, a *pendingApproval, o *m
 			p.Notes = append(p.Notes, exceptionsOffPage)
 		}
 		p.Choices = append(p.Choices, decline)
-	case emailApprovalSuggestion:
-		links := h.personalLinks()
-		held, err := links.HeldByID(ctx, a.userID, a.payload.HeldID)
-		if err != nil || held.Outcome != "" {
-			return approvalPage{Title: "Already answered", Lines: []string{"This has been answered elsewhere. Nothing more happens."}}
-		}
-		l, err := links.Get(ctx, a.userID, held.LinkID)
-		if err != nil {
-			return approvalPage{Title: "That link is no longer available"}
-		}
-		p.Title = l.GuestName + " suggested other times"
-		p.Lines = []string{h.eventTypeNames(ctx, a.userID)[l.EventTypeID], "Times in " + o.zone()}
-		items, _ := links.HeldItems(ctx, l.ID)
-		for _, item := range items {
-			if item.Outcome == "" && item.Kind != personallink.HeldSuggestions {
-				p.Quotes = append(p.Quotes, l.GuestName+" wrote: "+item.Content)
-			}
-		}
-		var starts []string
-		_ = json.Unmarshal([]byte(held.Content), &starts)
-		for i, s := range starts {
-			t, err := time.Parse(time.RFC3339, s)
-			if err != nil {
-				continue
-			}
-			v := h.suggestedTimeVerdict(ctx, l, t)
-			detail := strings.Join(timeNotes(v), " ")
-			if c, ok := choice(v, "time-"+strconv.Itoa(i)); ok {
-				c.Label += ": " + o.when(t)
-				c.Detail = detail
-				p.Choices = append(p.Choices, c)
-				shown("shown-"+strconv.Itoa(i), v)
-			} else {
-				p.Notes = append(p.Notes, o.when(t)+": "+detail)
-			}
-		}
-		if !exceptions {
-			p.Notes = append(p.Notes, `Times that need an exception cannot be booked while "Allow exceptions to my availability" is off in BookMeet, Settings → AI.`)
-		}
-		p.Choices = append(p.Choices, approvalChoice{Label: "None of these", Value: "decline", Secondary: true})
+	default:
+		// A kind this version no longer answers (a guest's suggested times, parked with Live Chat).
+		return approvalPage{Title: "This can no longer be answered here"}
 	}
 	return p
 }
@@ -523,8 +380,8 @@ func (h *Handler) DecideApproval(w http.ResponseWriter, r *http.Request) {
 	h.renderApprovalPage(w, http.StatusOK, h.decidePending(r.Context(), a, o, r.PostForm.Get("do"), r.PostForm.Get))
 }
 
-// decidePending runs the owner's button on a pending decision, from the approval email's page
-// or from "Waiting on you". A stored approval is claimed first, so two presses (or the page
+// decidePending runs the owner's button on a pending decision, from the approval email's page.
+// A stored approval is claimed first, so two presses (or the page
 // and the email) cannot both act.
 func (h *Handler) decidePending(ctx context.Context, a *pendingApproval, o *mcpOwner, do string, form func(string) string) approvalPage {
 	if a.id != "" {
@@ -591,18 +448,6 @@ func (h *Handler) actOnApproval(ctx context.Context, a *pendingApproval, o *mcpO
 	done := func(title, result string) approvalPage { return approvalPage{Title: title, Result: result} }
 
 	if do == "decline" {
-		if a.kind == emailApprovalSuggestion {
-			links := h.personalLinks()
-			held, err := links.HeldByID(ctx, a.userID, a.payload.HeldID)
-			if err != nil || links.ResolveHeld(ctx, held.ID, "none") != nil {
-				return done("Already answered", "This was answered elsewhere."), "declined", nil
-			}
-			if l, err := links.Get(ctx, a.userID, held.LinkID); err == nil && l.Status == personallink.StatusProposed {
-				_ = links.SetStatus(ctx, l.ID, personallink.StatusOpen)
-			}
-			h.rememberFor(ctx, a.userID, "event", capitalise(via)+", the owner chose none of a guest's suggested times. The guest was not told.")
-			return done("None booked", "The guest has not been told, and the link still works for the times you offered."), "declined", nil
-		}
 		return done("Declined", "Nothing was booked or created."), "declined", nil
 	}
 	// The owner's setting is read at the tap, as for a card.
@@ -638,53 +483,6 @@ func (h *Handler) actOnApproval(ctx context.Context, a *pendingApproval, o *mcpO
 		p := done("Link created", "Copy it now and send it to "+a.payload.Link.GuestName+" yourself; BookMeet does not send it.")
 		p.Copy = []string{out.Link.URL, out.Link.MessageToSend}
 		return p, "created", nil
-	case emailApprovalSuggestion:
-		index, err := strconv.Atoi(strings.TrimPrefix(do, "time-"))
-		links := h.personalLinks()
-		held, herr := links.HeldByID(ctx, a.userID, a.payload.HeldID)
-		if err != nil || herr != nil || held.Outcome != "" {
-			return again()
-		}
-		var starts []string
-		_ = json.Unmarshal([]byte(held.Content), &starts)
-		if index < 0 || index >= len(starts) {
-			return again()
-		}
-		at, err := time.Parse(time.RFC3339, starts[index])
-		if err != nil {
-			return again()
-		}
-		l, err := links.Get(ctx, a.userID, held.LinkID)
-		if err != nil {
-			return none, "", errors.New("that link is no longer available")
-		}
-		key := "shown-" + strconv.Itoa(index)
-		shown := shownAt(key)
-		v := h.suggestedTimeVerdict(ctx, l, at)
-		if form(key) == "" || v.Unknown || v.SameStart || v.beyond(shown) {
-			return again()
-		}
-		if v.free() {
-			organizer := booking.Attendee{Name: l.GuestName, Email: l.GuestEmail, IANATimezone: l.GuestTimezone, Locale: l.GuestLocale}
-			b, err := h.bookPersonalLink(ctx, l, at, organizer, true)
-			if errors.Is(err, personallink.ErrNotBookable) {
-				return none, "", errors.New("that link has already been used or closed, so nothing was booked")
-			}
-			if err != nil {
-				return none, "", ownerBookingError(err)
-			}
-			h.suggestedTimeBooked(ctx, held, l, at, b, false)
-			h.rememberFor(ctx, a.userID, "event", capitalise(via)+", the owner booked a time "+l.GuestName+" suggested.")
-			return done("Booked", "Booked "+l.GuestName+" for "+o.when(at)+"."), "booked", nil
-		}
-		if !h.assistantExceptions(ctx) {
-			return again()
-		}
-		_, out, err := h.approveSuggestionNow(ctx, o, &ownerApproval{UserID: a.userID, Kind: approveSuggestion, Via: via, HeldID: held.ID, At: at})
-		if err != nil {
-			return none, "", err
-		}
-		return done("Booked", out.Result), "booked", nil
 	}
 	return again()
 }

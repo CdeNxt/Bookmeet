@@ -17,8 +17,8 @@
 
 	const statusLabel: Record<string, string> = {
 		open: 'Open',
-		proposed: 'Waiting on you',
-		followup: 'Guest will follow up',
+		proposed: 'Open',
+		followup: 'Open',
 		booked: 'Booked',
 		expired: 'Ran out',
 		cancelled: 'Cancelled',

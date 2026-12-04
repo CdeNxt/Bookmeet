@@ -91,9 +91,8 @@ func mcpDrawsCards(req *mcp.CallToolRequest) bool {
 // ── approval tickets ─────────────────────────────────────────────────────────
 
 const (
-	approveLink       = "link"       // a personal link with times outside the owner's usual hours
-	approveDirect     = "direct"     // one exact time outside the owner's hours, for a guest
-	approveSuggestion = "suggestion" // a guest's suggested time that would not book as things stand
+	approveLink   = "link"   // a personal link with times outside the owner's usual hours
+	approveDirect = "direct" // one exact time outside the owner's hours, for a guest
 )
 
 type ownerApproval struct {
@@ -110,9 +109,7 @@ type ownerApproval struct {
 		Start             time.Time
 		Shown             timeVerdict // the reasons the card showed; the tap waives only these
 	}
-	HeldID int64 // approveSuggestion
-	At     time.Time
-	Via    string // how the owner approved, when it was not a card (approvalViaEmail)
+	Via string // how the owner approved, when it was not a card (approvalViaEmail)
 }
 
 // tapWords is how the owner approved, for the assistant's memory.
@@ -224,8 +221,6 @@ func (h *Handler) mcpOwnerApprove(ctx context.Context, req *mcp.CallToolRequest,
 		return h.approveLinkNow(ctx, o, a)
 	case approveDirect:
 		return h.approveDirectNow(ctx, o, a)
-	case approveSuggestion:
-		return h.approveSuggestionNow(ctx, o, a)
 	}
 	return nil, ownerApproveOut{}, errors.New("unknown approval")
 }
@@ -266,8 +261,7 @@ func (h *Handler) approveLinkNow(ctx context.Context, o *mcpOwner, a *ownerAppro
 
 // approveDirectNow books the one exact time the owner tapped "Book anyway" on. It waives
 // what the card showed and nothing more: if something new is in the way since, the owner is
-// shown a fresh card. Booking over something on the calendar is the same waiver as Book
-// anyway on a guest's suggestion (bookPersonalLinkApproved).
+// shown a fresh card. It is the one path that books over something on the owner's calendar.
 func (h *Handler) approveDirectNow(ctx context.Context, o *mcpOwner, a *ownerApproval) (*mcp.CallToolResult, ownerApproveOut, error) {
 	d := a.Direct
 	var minutes int
@@ -319,41 +313,12 @@ func ownerBookingError(err error) error {
 	return fmt.Errorf("book after approval: %w", err)
 }
 
-// approveSuggestionNow is Telegram's Book anyway on a guest's suggested time (bookSuggested
-// with approved = true).
-func (h *Handler) approveSuggestionNow(ctx context.Context, o *mcpOwner, a *ownerApproval) (*mcp.CallToolResult, ownerApproveOut, error) {
-	links := h.personalLinks()
-	held, err := links.HeldByID(ctx, o.UserID, a.HeldID)
-	if err != nil || held.Outcome != "" {
-		return nil, ownerApproveOut{}, errors.New("that has already been answered")
-	}
-	l, err := links.Get(ctx, o.UserID, held.LinkID)
-	if err != nil {
-		return nil, ownerApproveOut{}, errors.New("that link is no longer available")
-	}
-	organizer := booking.Attendee{Name: l.GuestName, Email: l.GuestEmail, IANATimezone: l.GuestTimezone, Locale: l.GuestLocale}
-	b, err := h.bookPersonalLinkApproved(ctx, l, a.At, organizer)
-	switch {
-	case err == nil:
-	case errors.Is(err, personallink.ErrNotBookable):
-		return nil, ownerApproveOut{}, errors.New("that link has already been used or closed, so nothing was booked")
-	case errors.Is(err, booking.ErrDoubleBooked):
-		return nil, ownerApproveOut{}, errors.New("another BookMeet booking starts at exactly that time, and two can't start at the same moment. Nothing was booked")
-	default:
-		return nil, ownerApproveOut{}, ownerBookingError(err)
-	}
-	h.suggestedTimeBooked(ctx, held, l, a.At, b, false) // the card tells the owner
-	h.rememberFor(ctx, o.UserID, "event", a.tapWords("Book anyway")+" and booked a time "+l.GuestName+" suggested.")
-	out := h.bookedView(ctx, o, b, l.GuestName, l.GuestEmail)
-	return nil, ownerApproveOut{Result: "Booked " + l.GuestName + " for " + out.When.Text + ".", Booked: out}, nil
-}
-
 // ── card registration ────────────────────────────────────────────────────────
 
 func (h *Handler) addAssistantCards(s *mcp.Server) {
 	s.AddResource(&mcp.Resource{
 		URI: mcpCardURI, Name: "bookmeet_card", Title: "BookMeet",
-		Description: "BookMeet's card for personal links and bookings: the offer, the link, what's waiting, and the owner's approvals.",
+		Description: "BookMeet's card for personal links and bookings: the offer, the link and the owner's approvals.",
 		MIMEType:    mcpCardMIME,
 	}, func(context.Context, *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
 		return &mcp.ReadResourceResult{Contents: []*mcp.ResourceContents{{
@@ -366,7 +331,7 @@ func (h *Handler) addAssistantCards(s *mcp.Server) {
 		Name:  "owner_approve",
 		Title: "Owner approval (card only)",
 		Description: "Used only by BookMeet's card, when the owner taps Allow. Not for the model: calls that do not come from the card are refused. " +
-			"To ask for an approval, call the tool the owner wanted (create_personal_link, book_for_guest or answer_guest); the card shows the Allow button.",
+			"To ask for an approval, call the tool the owner wanted (create_personal_link or book_for_guest); the card shows the Allow button.",
 		Annotations: toolWrites,
 		Meta:        mcp.Meta{"ui": map[string]any{"resourceUri": mcpCardURI, "visibility": []string{"app"}}},
 	}, h.mcpOwnerApprove)

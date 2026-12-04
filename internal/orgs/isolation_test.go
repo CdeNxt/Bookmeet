@@ -103,8 +103,6 @@ func fill(t *testing.T, pattern string, v *tenant) string {
 				return v.linkID
 			case has("/api-keys/"):
 				return v.apiKeyID
-			case has("/inbox/"):
-				return v.inboxID
 			case has("/oauth/connections/"):
 				return v.grantID
 			}
@@ -215,7 +213,6 @@ func TestPublicAddressesReachTheirOwner(t *testing.T) {
 			{"/u/" + v.handle, v.secret},
 			{"/team/" + v.teamSlug, v.secret},
 			{"/manage/" + v.manageToken, v.secret},
-			{"/i/" + v.linkToken, v.secret},
 			{"/v1/invites/" + v.inviteToken, "invitee-" + v.tag},
 			{"/v1/bookings/" + v.bookingID, v.bookingID},
 		} {
@@ -269,16 +266,13 @@ func toolCases(v *tenant) map[string]map[string]any {
 		"get_meeting_notes":         {"booking_id": v.bookingID},
 		"get_transcript":            {"booking_id": v.bookingID},
 		"book_for_guest":            {"event_type": v.slug, "start_at": "2031-03-03T10:00:00Z", "guest_name": "intruder", "guest_email": "x@example.com"},
-		"answer_guest":              {"link_id": v.linkID, "held_id": 1, "action": "decline"},
 		"check_personal_link_offer": {"event_type": v.slug, "guest_name": "intruder", "windows": window},
 		"create_personal_link":      {"event_type": v.slug, "guest_name": "intruder", "windows": window, "replaces_link_id": v.linkID},
 		"list_personal_links":       {},
 		"get_personal_link":         {"link_id": v.linkID},
 		"cancel_personal_link":      {"link_id": v.linkID},
-		"whats_waiting":             {},
 		"owner_approve":             {"ticket": "forged", "key": "forged"},
 		"show_my_calendar":          {"event_type": v.slug, "spans": span},
-		"clear_waiting_item":        {"item_id": v.inboxID},
 	}
 }
 

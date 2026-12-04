@@ -65,7 +65,6 @@ func TestMCPFlags_everyAssistantToolIsSwitched(t *testing.T) {
 	f.h.addAssistantTools(s)
 	f.h.addAssistantCreateTools(s)
 	f.h.addAssistantBookTools(s)
-	f.h.addAssistantAnswerTools(s)
 	f.h.addAssistantCards(s)
 	srvT, cliT := mcp.NewInMemoryTransports()
 	go func() { _ = s.Run(context.Background(), srvT) }()
@@ -157,23 +156,6 @@ func TestTelegramFlag_offMeansAQuietChatAndNoMessages(t *testing.T) {
 	rec := f.do(t, f.h.CreateTelegramLinkCode, http.MethodPost, "/v1/settings/assistant/telegram/link", "")
 	if rec.Code != http.StatusForbidden {
 		t.Errorf("a link code was made with Telegram switched off: %d", rec.Code)
-	}
-}
-
-func TestGuestChatFlag_offKeepsThePageWithoutTheModel(t *testing.T) {
-	f := newChatFixture(t)
-	f.throughDetails(t)
-	f.model.says("happy to help")
-	f.say(t, "could we do Thursday instead?")
-	onCalls := f.modelCalls()
-	if onCalls == 0 {
-		t.Fatal("control: with guest chat on, the guest's words should reach the model")
-	}
-	setFlag(t, f.h, featureflag.GuestChat, f.userID, featureflag.Off)
-	f.model.says("happy to help")
-	f.say(t, "or Friday?")
-	if n := f.modelCalls(); n != onCalls {
-		t.Errorf("guest chat switched off, but the model was asked %d more times", n-onCalls)
 	}
 }
 

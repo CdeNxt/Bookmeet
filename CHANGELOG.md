@@ -11,6 +11,18 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ## [Unreleased]
 
+### Removed
+- **Live Chat and Waiting on you are parked** (owner's decision after the 1.23 to 1.27 test
+  run). Gone from the app: the guest's chat on a personal link, the Waiting on you page and
+  badge, the AI-app tools `whats_waiting`, `clear_waiting_item` and `answer_guest`, booking
+  a time a guest suggested, and the `guest_chat` switch. No data was removed: every table
+  stays. Tag `live-chat-1.27.1` holds the last version with them;
+  `docs/parked/live-chat.md` says how to bring them back.
+
+### Changed
+- An approval asked by an AI app with no card reaches the owner on Telegram or by email.
+  With neither set up the app is told the owner could not be asked.
+
 ## [Bookmeet 1.27.1] - 2026-12-04
 
 ### Fixed
