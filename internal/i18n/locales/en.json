@@ -185,6 +185,7 @@
   "plink_topic": "It’s about %s.",
   "plink_ask_email": "Before we start, what’s the best email address for the invite?",
   "plink_have_email": "I still have your email as %s.",
+  "plink_email_known_ask_phone": "I’ll send the invite to %[1]s. What’s the best phone number, in case %[2]s needs to reach you? You can skip this.",
   "plink_bad_email": "That doesn’t look like an email address. Could you check it?",
   "plink_ask_phone": "Thanks. What’s the best phone number, in case %s needs to reach you? You can skip this.",
   "plink_bad_phone": "I couldn’t read that as a phone number. Try again, or skip it.",

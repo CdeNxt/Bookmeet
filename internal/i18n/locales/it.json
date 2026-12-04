@@ -178,6 +178,7 @@
   "plink_topic": "Riguarda %s.",
   "plink_ask_email": "Prima di iniziare, qual è l’indirizzo email migliore per l’invito?",
   "plink_have_email": "Ho ancora la sua email: %s.",
+  "plink_email_known_ask_phone": "Invierò l’invito a %[1]s. Qual è il numero di telefono migliore, nel caso %[2]s debba contattarla? Può saltare questo passaggio.",
   "plink_bad_email": "Non sembra un indirizzo email. Può controllarlo?",
   "plink_ask_phone": "Grazie. Qual è il numero di telefono migliore, nel caso %s debba contattarla? Può saltare questo passaggio.",
   "plink_bad_phone": "Non sono riuscito a leggerlo come numero di telefono. Riprovi, oppure salti questo passaggio.",

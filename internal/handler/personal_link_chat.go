@@ -320,6 +320,13 @@ func (s *plinkSession) greet(ctx context.Context) {
 		s.times(ctx, s.t("times_intro", s.ownerFirst()))
 		return
 	}
+	if s.link.GuestEmail != "" {
+		// The owner gave the guest's email when making the link: the page is already at the
+		// phone step, so the greeting asks for the phone, never for the email again.
+		s.add(ctx, chatItem{Role: "assistant", Kind: "text", Skip: true,
+			Text: text + " " + s.t("email_known_ask_phone", s.link.GuestEmail, s.ownerFirst())})
+		return
+	}
 	s.say(ctx, text+" "+s.t("ask_email"))
 }
 

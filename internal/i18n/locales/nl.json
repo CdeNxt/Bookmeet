@@ -178,6 +178,7 @@
   "plink_topic": "Het gaat over %s.",
   "plink_ask_email": "Voordat we beginnen: wat is het beste e-mailadres voor de uitnodiging?",
   "plink_have_email": "Ik heb nog steeds je e-mailadres %s.",
+  "plink_email_known_ask_phone": "Ik stuur de uitnodiging naar %[1]s. Wat is het beste telefoonnummer, voor het geval %[2]s je moet bereiken? Je kunt dit overslaan.",
   "plink_bad_email": "Dat lijkt geen e-mailadres. Kun je het controleren?",
   "plink_ask_phone": "Bedankt. Wat is het beste telefoonnummer, voor het geval %s je moet bereiken? Je kunt dit overslaan.",
   "plink_bad_phone": "Dat kon ik niet als telefoonnummer lezen. Probeer het opnieuw of sla het over.",

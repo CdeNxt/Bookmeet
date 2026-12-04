@@ -471,6 +471,38 @@ func TestPersonalLinkChat_aReplacementLinkDoesNotAskForDetailsAgain(t *testing.T
 	}
 }
 
+// A link made with the guest's email already known opens at the phone step, and its greeting
+// asks for the phone, not the email the page no longer has a box for (the 1.27.0 bug: the
+// greeting asked for an email above a "Phone number" box).
+func TestPersonalLinkChat_aLinkMadeWithTheEmailAsksForThePhoneNotTheEmail(t *testing.T) {
+	f := newChatFixture(t)
+	_, token, err := f.h.personalLinks().Create(context.Background(), personallink.CreateParams{
+		UserID: f.userID, EventTypeID: f.etID, GuestName: "Fasano", GuestEmail: "fasano@example.com",
+		Windows: []personallink.Window{{Start: f.at(19, 0), End: f.at(20, 0)}},
+	})
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+
+	res := f.chat(t, token, plinkChatRequest{Action: "open"})
+	if res.Stage != "phone" || len(res.Items) != 1 {
+		t.Fatalf("open = stage %q, items %v; want one greeting at the phone step", res.Stage, kinds(res.Items))
+	}
+	g := res.Items[0]
+	if strings.Contains(g.Text, "email address for the invite") {
+		t.Errorf("the greeting asks for an email the owner already gave:\n%s", g.Text)
+	}
+	if !strings.Contains(g.Text, "fasano@example.com") || !strings.Contains(g.Text, "phone number") || !g.Skip {
+		t.Errorf("greeting = %q (skip button %v); want it to name the email, ask for a phone and offer Skip", g.Text, g.Skip)
+	}
+
+	// Skipping goes straight to the times; the email is the one the owner gave.
+	res = f.chat(t, token, plinkChatRequest{Action: "skip_phone"})
+	if res.Stage != "times" {
+		t.Errorf("after skipping the phone the stage is %q; want times", res.Stage)
+	}
+}
+
 func TestPersonalLinkPage_isAPrivateShellForARealLinkOnly(t *testing.T) {
 	f := newChatFixture(t)
 	get := func(tok string) *httptest.ResponseRecorder {

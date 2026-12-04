@@ -185,6 +185,7 @@
   "plink_topic": "Es sobre %s.",
   "plink_ask_email": "Antes de empezar, ¿cuál es el mejor correo electrónico para la invitación?",
   "plink_have_email": "Sigo teniendo tu correo: %s.",
+  "plink_email_known_ask_phone": "Enviaré la invitación a %[1]s. ¿Cuál es el mejor número de teléfono, por si %[2]s necesita contactarte? Puedes omitirlo.",
   "plink_bad_email": "Eso no parece una dirección de correo. ¿Puedes revisarla?",
   "plink_ask_phone": "Gracias. ¿Cuál es el mejor número de teléfono, por si %s necesita localizarte? Puedes omitirlo.",
   "plink_bad_phone": "No pude leer eso como un número de teléfono. Inténtalo de nuevo u omítelo.",

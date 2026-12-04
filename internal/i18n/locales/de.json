@@ -178,6 +178,7 @@
   "plink_topic": "Es geht um %s.",
   "plink_ask_email": "Bevor wir anfangen: Welche E-Mail-Adresse ist die beste für die Einladung?",
   "plink_have_email": "Ich habe weiterhin Ihre E-Mail-Adresse %s.",
+  "plink_email_known_ask_phone": "Ich schicke die Einladung an %[1]s. Unter welcher Telefonnummer kann %[2]s Sie bei Bedarf erreichen? Sie können das überspringen.",
   "plink_bad_email": "Das sieht nicht nach einer E-Mail-Adresse aus. Könnten Sie sie prüfen?",
   "plink_ask_phone": "Danke. Welche Telefonnummer ist die beste, falls %s Sie erreichen muss? Sie können das überspringen.",
   "plink_bad_phone": "Das konnte ich nicht als Telefonnummer lesen. Versuchen Sie es noch einmal oder überspringen Sie es.",
