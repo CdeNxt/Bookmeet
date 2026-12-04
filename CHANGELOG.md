@@ -11,6 +11,13 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ## [Unreleased]
 
+## [Bookmeet 1.27.1] - 2026-12-04
+
+### Fixed
+- **Personal links made with the guest's email**: the guest page greeted them by asking
+  for their email above a "Phone number" box. It now says where the invite will go and
+  asks for the phone number, with Skip, which is the step the page was already on.
+
 ## [Bookmeet 1.27.0] - 2026-12-03
 
 ### Added

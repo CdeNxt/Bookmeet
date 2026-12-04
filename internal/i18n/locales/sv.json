@@ -178,6 +178,7 @@
   "plink_topic": "Det gäller %s.",
   "plink_ask_email": "Innan vi börjar: vilken e-postadress är bäst för inbjudan?",
   "plink_have_email": "Jag har kvar din e-postadress %s.",
+  "plink_email_known_ask_phone": "Jag skickar inbjudan till %[1]s. Vilket telefonnummer når %[2]s dig bäst på om det behövs? Du kan hoppa över det här.",
   "plink_bad_email": "Det där ser inte ut som en e-postadress. Kan du kontrollera den?",
   "plink_ask_phone": "Tack. Vilket telefonnummer är bäst, ifall %s behöver nå dig? Du kan hoppa över det här.",
   "plink_bad_phone": "Jag kunde inte läsa det som ett telefonnummer. Försök igen eller hoppa över.",
