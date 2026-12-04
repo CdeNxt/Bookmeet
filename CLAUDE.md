@@ -115,3 +115,9 @@ file stays under 8 KB.
 Add a handoff to the vault's `LOG.md` (format in `docs/DEVELOPING.md`, scenario E), update
 `TASKS.md`, and record any decision the owner made in `DECISIONS.md`. One writer at a time in
 the vault: write once, at the end, and do not edit vault files in the background.
+
+**`STATUS.md`, the exception (owner's rule, 2026-12-04).** Keep the vault's `STATUS.md`
+current all session: update it when you start a task, finish a step, get blocked or need
+the owner. Overwrite it, under 30 lines: date and time, task, branch/PR, done, next, waiting
+on J, and what runs on staging and production. Save testing plans as notes in the same
+folder and link them from it. No secrets.
