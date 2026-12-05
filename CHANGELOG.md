@@ -11,6 +11,12 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ## [Unreleased]
 
+## [Bookmeet 1.41.1] - 2026-12-04
+
+### Fixed
+- A meeting type that is off your public booking page now says so honestly: "Not listed ·
+  link still works". It was labelled "Hidden", though anyone with its own link can book it.
+
 ## [Bookmeet 1.41.0] - 2026-12-04
 
 ### Added

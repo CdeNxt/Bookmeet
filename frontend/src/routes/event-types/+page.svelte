@@ -236,7 +236,7 @@
 									<Badge variant="secondary" class="text-[10px]">You host</Badge>
 								{/if}
 								{#if et.is_public === false}
-									<Badge variant="outline" class="text-[10px]">Hidden from booking page</Badge>
+									<Badge variant="outline" class="text-[10px]" title="Left off your public booking page. Anyone with its own link can still book it.">Not listed · link still works</Badge>
 								{/if}
 							</div>
 							<div class="text-xs text-muted-foreground">{et.slug}</div>
