@@ -62,10 +62,21 @@ create or change a link), `mcp_assistant_book.go` (`book_for_guest`).
   request; an older-protocol app on HTTP shows as text-only and gets refusals, never tickets.
   `owner_approve` only ever runs the same paths as the Telegram taps (`createLink` with
   the exception, `bookDirect` with `OutsideRules`, `bookPersonalLinkApproved`). Calendar
-  titles are never on a card: the model can read what the card is given.
+  titles are never in a card's `content` or `structuredContent`: the model can read those.
 - **"Show my calendar" on a card** (`mcp_card_calendar.go`, app-only `show_my_calendar`):
   the days a card is about, with usual hours, busy times, the owner's Bookmeet bookings and
-  the times asked for. Busy times only, never titles, for the reason above.
+  the times asked for. `content` and `structuredContent` carry busy times only.
+- **Meeting names on the calendar card travel in `_meta` only (1.38.0).** ChatGPT shows a
+  tool's `content` and `structuredContent` to its model even when the card made the call;
+  it keeps the result's `_meta` for the card. So `show_my_calendar` puts each event's title
+  (`calendar.Service.BusyEvents`, Google only; Microsoft has no lister and keeps plain
+  stripes) under `_meta["bookmeet/calendarNames"]`, by date, with the busy time nothing
+  names. The card swaps those in for the day's stripes; a host that drops `_meta` draws
+  "Busy". Never add a title to anything else a tool returns.
+  `TestMCPCards_showMyCalendarNamesEventsForTheCardOnly` fails if a title shows up in
+  `content` or `structuredContent`; `TestMCPCards_noModelToolCarriesACalendarTitle` calls
+  the model's tools at a titled event. Titles are not stored and never reach a guest page.
+  No wider Google permission was needed: the calendar scope already reads events.
 - **Every Telegram panel action is a button on the card (J, 2026-12-04; 1.34.0).** The offer
   card (`renderOffer` in `assets/mcp-card.html`) has Meeting type, Days and times, Place,
   "Allow outside my hours" (its own tap, taken back by any change to the offer), Create link

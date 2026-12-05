@@ -9,15 +9,36 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/calnode/calnode/internal/calendar"
 	"github.com/calnode/calnode/internal/personallink"
 	"github.com/calnode/calnode/internal/slots"
 )
 
 // The card's "Show my calendar": the days a link or booking is about, drawn on the card so
-// the owner can see what is around the times before tapping. The owner's eyes only: the tool
-// is app-only (the model cannot call it, and its result goes to the card), and even so it
-// carries no calendar titles, only when the owner is busy, their usual hours and their own
-// BookMeet bookings. Titles stay where they already are: the owner's Telegram messages.
+// the owner can see what is around the times before tapping. The tool is app-only (the model
+// cannot call it) and refuses an app that draws no cards.
+//
+// What is on the owner's calendar is named on the card, each event its own block. The names
+// travel in the result's _meta only (calendarNamesMeta), never in content or
+// structuredContent: an AI app may show those two to its model even for a call the card
+// made (ChatGPT does), and keeps _meta for the card alone. So the result proper says busy
+// and free times only, exactly as before, and a host that drops _meta draws plain "Busy"
+// stripes. Nothing else in the MCP server carries a calendar title. Titles are read for the
+// card and not stored.
+
+// calendarNamesMeta is the _meta key the event names travel under. For the card only.
+const calendarNamesMeta = "bookmeet/calendarNames"
+
+// calendarNames is what the card draws in place of plain busy stripes, day by day.
+type calendarNames struct {
+	Days map[string]calendarNamedDay `json:"days"`
+}
+
+type calendarNamedDay struct {
+	Events []calendarBlock `json:"events"`  // each event, with its title
+	AllDay []string        `json:"all_day"` // all-day events that block time
+	Busy   []calendarBlock `json:"busy"`    // busy time nothing names
+}
 
 const calendarMaxDays = 7
 
@@ -101,13 +122,37 @@ func (h *Handler) mcpCalendarDays(ctx context.Context, req *mcp.CallToolRequest,
 
 	// Busy times from the owner's calendars, minus the events BookMeet put there itself:
 	// those are drawn as bookings, from BookMeet's own records.
-	var busy []slots.Interval
+	// For the card alone (_meta): the same time named, event by event, where the calendar
+	// can say (Google), and what is left over, which stays a plain "Busy" stripe.
+	var busy, unnamed []slots.Interval
+	var events, allDay []calendar.BusyEvent
 	if gc := h.getCal(); gc != nil {
 		b, err := gc.FreeBusy(ctx, o.UserID, from, to)
 		if err == nil {
 			out.Checked = true
 			own, _ := h.ownCalendarEvents(ctx, o.UserID, from.UTC().Format(time.RFC3339Nano), to.UTC().Format(time.RFC3339Nano))
 			busy = slots.SubtractIntervals(b, own)
+			var named []slots.Interval
+			for _, e := range gc.BusyEvents(ctx, o.UserID, from, to) {
+				if e.AllDay {
+					// Dates, not times: the same days in the owner's zone.
+					s, z := e.Start.UTC(), e.End.UTC()
+					e.Start = time.Date(s.Year(), s.Month(), s.Day(), 0, 0, 0, 0, o.Loc)
+					e.End = time.Date(z.Year(), z.Month(), z.Day(), 0, 0, 0, 0, o.Loc)
+				}
+				if !e.End.After(e.Start) || !e.Start.Before(to) || !e.End.After(from) || isOwnEvent(e, own) {
+					continue
+				}
+				// An all-day event that blocks time keeps its stripe down the whole day,
+				// under its name at the top: the day really is taken.
+				if e.AllDay {
+					allDay = append(allDay, e)
+					continue
+				}
+				named = append(named, slots.Interval{Start: e.Start, End: e.End})
+				events = append(events, e)
+			}
+			unnamed = slots.SubtractIntervals(busy, named)
 		}
 	}
 	bookings, err := h.ownerBookingsBetween(ctx, o.UserID, from, to)
@@ -123,6 +168,7 @@ func (h *Handler) mcpCalendarDays(ctx context.Context, req *mcp.CallToolRequest,
 	}
 	usual := &ownerSession{h: h, userID: o.UserID, prof: ownerProfile{Name: o.Name, Loc: o.Loc, H24: o.H24}}
 
+	names := calendarNames{Days: map[string]calendarNamedDay{}}
 	for _, date := range dates {
 		d0, _ := time.ParseInLocation("2006-01-02", date, o.Loc)
 		day := calendarDay{Date: date, Text: d0.Format("Mon 2 Jan"),
@@ -135,6 +181,21 @@ func (h *Handler) mcpCalendarDays(ctx context.Context, req *mcp.CallToolRequest,
 			}
 		}
 		day.Busy = clipToDay(busy, d0, o.Loc)
+		n := calendarNamedDay{Events: []calendarBlock{}, AllDay: []string{}, Busy: clipToDay(unnamed, d0, o.Loc)}
+		for _, e := range events {
+			for _, blk := range clipToDay([]slots.Interval{{Start: e.Start, End: e.End}}, d0, o.Loc) {
+				blk.Label = e.Title
+				n.Events = append(n.Events, blk)
+			}
+		}
+		for _, e := range allDay {
+			if len(clipToDay([]slots.Interval{{Start: e.Start, End: e.End}}, d0, o.Loc)) > 0 {
+				n.AllDay = append(n.AllDay, e.Title)
+			}
+		}
+		if len(n.Events)+len(n.AllDay) > 0 {
+			names.Days[date] = n
+		}
 		for _, b := range bookings {
 			for _, blk := range clipToDay([]slots.Interval{b.iv}, d0, o.Loc) {
 				blk.Label = b.label
@@ -144,7 +205,21 @@ func (h *Handler) mcpCalendarDays(ctx context.Context, req *mcp.CallToolRequest,
 		day.Asked = clipToDay(spans, d0, o.Loc)
 		out.Days = append(out.Days, day)
 	}
-	return nil, out, nil
+	if len(names.Days) == 0 {
+		return nil, out, nil
+	}
+	return &mcp.CallToolResult{Meta: mcp.Meta{calendarNamesMeta: names}}, out, nil
+}
+
+// isOwnEvent: the calendar event is one BookMeet made for a booking, which the card draws
+// from BookMeet's own records instead.
+func isOwnEvent(e calendar.BusyEvent, own []slots.Interval) bool {
+	for _, o := range own {
+		if e.Start.Equal(o.Start) && e.End.Equal(o.End) {
+			return true
+		}
+	}
+	return false
 }
 
 func dayStart(t time.Time, loc *time.Location) time.Time {

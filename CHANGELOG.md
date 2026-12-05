@@ -11,6 +11,17 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ## [Unreleased]
 
+## [Bookmeet 1.38.0] - 2026-12-04
+
+### Added
+- **The calendar card names your meetings.** On BookMeet's calendar card in Claude or
+  ChatGPT, each event on your Google calendar is now its own block with its name and time,
+  instead of a grey "Busy" stripe. Two events at once sit side by side, all-day events show
+  across the top, the card is taller, and tapping a block says it in full (useful on a
+  phone or in a week view). The names go to the card only: your assistant still receives
+  busy and free times, never what an event is, and nothing is shown to guests. Calendars
+  that cannot name events (Microsoft, for now) keep the "Busy" stripes.
+
 ## [Bookmeet 1.37.0] - 2026-12-04
 
 ### Added
