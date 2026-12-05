@@ -65,3 +65,69 @@ export function timeSpanWords(start: string, end?: string, p: UserPrefs = get(pr
 	const first = twelve && half(from) !== half(to) ? `${clock(from, twelve)} ${half(from)}` : clock(from, twelve);
 	return `${dayWords(start, now)}, ${first} – ${clock(to, twelve)}${twelve ? ` ${half(to)}` : ''}`;
 }
+
+// Which links the page shows. A link stands in one of three groups; the person switches
+// groups on and off with a chip each, and their choice is saved for them on the server.
+
+export type LinkGroup = 'open' | 'booked' | 'past';
+
+/** The groups in the order their chips are shown. */
+export const LINK_GROUPS: { key: LinkGroup; label: string }[] = [
+	{ key: 'open', label: 'Open' },
+	{ key: 'booked', label: 'Booked' },
+	{ key: 'past', label: 'Past' }
+];
+
+/** What someone who has never chosen sees: past links out of the way. */
+export const DEFAULT_VIEW: LinkGroup[] = ['open', 'booked'];
+
+/** Where a link stands. Cancelled, ran out and replaced are all past. */
+export function linkGroup(status: string): LinkGroup {
+	if (status === 'booked' || status === 'claiming') return 'booked';
+	if (status === 'open' || status === 'proposed' || status === 'followup') return 'open';
+	return 'past';
+}
+
+const inOrder = (view: LinkGroup[]) => LINK_GROUPS.map((g) => g.key).filter((k) => view.includes(k));
+
+/** What the server sent, made safe: known groups only, never none. */
+export function cleanView(view: unknown): LinkGroup[] {
+	const known = Array.isArray(view) ? inOrder(view as LinkGroup[]) : [];
+	return known.length ? known : [...DEFAULT_VIEW];
+}
+
+export const isAll = (view: LinkGroup[]) => LINK_GROUPS.every((g) => view.includes(g.key));
+
+/** A tap on one group's chip. The last one left on stays on: the page never shows nothing by choice. */
+export function toggleGroup(view: LinkGroup[], g: LinkGroup): LinkGroup[] {
+	if (!view.includes(g)) return inOrder([...view, g]);
+	return view.length > 1 ? view.filter((k) => k !== g) : view;
+}
+
+/** A tap on "All": everything on; when everything already is, back to the usual view. */
+export function toggleAll(view: LinkGroup[]): LinkGroup[] {
+	return isAll(view) ? [...DEFAULT_VIEW] : LINK_GROUPS.map((g) => g.key);
+}
+
+/** The chosen groups in words: "Open, Booked". */
+export function viewWords(view: LinkGroup[]): string {
+	return LINK_GROUPS.filter((g) => view.includes(g.key)).map((g) => g.label).join(', ');
+}
+
+type Searchable = Pick<PersonalLink, 'guest_name' | 'guest_email' | 'event_type_name' | 'topic' | 'status'>;
+
+/** Does the search find this link: by the guest's name or email, the meeting type or its topic. */
+export function matchesSearch(l: Searchable, query: string): boolean {
+	const q = query.trim().toLowerCase();
+	if (!q) return true;
+	return [l.guest_name, l.guest_email, l.event_type_name, l.topic].some((v) => (v ?? '').toLowerCase().includes(q));
+}
+
+/**
+ * The links to show: those in the chosen groups that the search finds. `everywhere` is the
+ * person's one tap to search all links when their groups hold no match.
+ */
+export function shownLinks<T extends Searchable>(links: T[], view: LinkGroup[], query: string, everywhere = false): T[] {
+	const searching = query.trim() !== '';
+	return links.filter((l) => ((searching && everywhere) || view.includes(linkGroup(l.status))) && matchesSearch(l, query));
+}

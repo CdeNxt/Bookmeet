@@ -471,6 +471,8 @@ func Routes(h *handler.Handler, cfg *config.Config) *RouteMux {
 	mux.HandleFunc("DELETE /v1/settings/assistant/telegram/link", settingsRL(h.RequireAuth(h.NotForSupport(h.DeleteTelegramLink))))
 	// The owner's personal links, for the admin app: look through, copy, cancel.
 	mux.HandleFunc("GET /v1/personal-links", h.RequireAuth(h.ListPersonalLinks))
+	// A person's saved view is theirs: a support session looks, it does not rearrange.
+	mux.HandleFunc("PUT /v1/personal-links/view", h.RequireAuth(h.NotForSupport(h.SetPersonalLinksView)))
 	// A link's address works for whoever holds it, long after a "Sign in as" hour is over.
 	mux.HandleFunc("GET /v1/personal-links/{id}/url", h.RequireAuth(h.NotForSupport(h.GetPersonalLinkURL)))
 	mux.HandleFunc("DELETE /v1/personal-links/{id}", h.RequireAuth(h.CancelPersonalLink))

@@ -12,12 +12,21 @@
 	import * as Tooltip from '$lib/components/ui/tooltip';
 	import { toast } from 'svelte-sonner';
 	import { currentUser } from '$lib/stores';
-	import { offerLine, timeSpanWords, whenWords } from '$lib/personal-links';
+	import {
+		LINK_GROUPS, cleanView, isAll, offerLine, shownLinks, timeSpanWords, toggleAll, toggleGroup, viewWords, whenWords,
+		type LinkGroup
+	} from '$lib/personal-links';
 	import LinksChat from '$lib/components/links-chat/LinksChat.svelte';
 
 	let loading = $state(true);
 	let links = $state<PersonalLink[]>([]);
 	let query = $state('');
+	// The groups of links the person chose to see. Theirs, saved on the server, so it is the
+	// same on their phone and their laptop.
+	let view = $state<LinkGroup[]>(cleanView(null));
+	// Their one tap to search every link when the chosen groups hold no match. It lasts for
+	// that search only: a new chip or an emptied search puts the chips back in charge.
+	let searchEverywhere = $state(false);
 	let cancelOpen = $state(false);
 	let pendingCancel = $state<PersonalLink | null>(null);
 
@@ -54,24 +63,26 @@
 		booked: 'bg-green-50 text-green-700'
 	};
 
-	const filtered = $derived(
-		query.trim()
-			? links.filter((l) => {
-					const q = query.toLowerCase();
-					return (
-						l.guest_name.toLowerCase().includes(q) ||
-						l.guest_email.toLowerCase().includes(q) ||
-						l.event_type_name.toLowerCase().includes(q) ||
-						l.topic.toLowerCase().includes(q) ||
-						(statusLabel[l.status] ?? l.status).toLowerCase().includes(q)
-					);
-				})
-			: links
-	);
+	const filtered = $derived(shownLinks(links, view, query, searchEverywhere));
+	$effect(() => {
+		if (!query.trim()) searchEverywhere = false;
+	});
+
+	async function chooseView(next: LinkGroup[]) {
+		view = next;
+		searchEverywhere = false;
+		try {
+			await api.put('/v1/personal-links/view', { view: next });
+		} catch {
+			// The choice still holds on this screen; it is only not remembered. A support
+			// session is refused here on purpose: it looks, it does not rearrange.
+		}
+	}
 
 	async function load() {
-		const res = await api.get<{ links: PersonalLink[] }>('/v1/personal-links');
+		const res = await api.get<{ links: PersonalLink[]; view?: string[] }>('/v1/personal-links');
 		links = res.links ?? [];
+		view = cleanView(res.view);
 	}
 
 	onMount(async () => {
@@ -193,12 +204,39 @@
 		</p>
 	</div>
 {:else}
-	<div class="mb-4">
-		<Input type="search" placeholder="Search by guest, meeting or status…" bind:value={query} class="max-w-sm" />
+	<div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+		<!-- One tap each, and more than one can be on. -->
+		<div class="flex flex-wrap gap-2" role="group" aria-label="Show links that are" data-link-chips>
+			{#each LINK_GROUPS as g (g.key)}
+				<Button
+					size="sm"
+					variant={view.includes(g.key) ? 'default' : 'outline'}
+					class="rounded-full"
+					aria-pressed={view.includes(g.key)}
+					onclick={() => chooseView(toggleGroup(view, g.key))}
+				>{g.label}</Button>
+			{/each}
+			<Button
+				size="sm"
+				variant={isAll(view) ? 'default' : 'outline'}
+				class="rounded-full"
+				aria-pressed={isAll(view)}
+				onclick={() => chooseView(toggleAll(view))}
+			>All</Button>
+		</div>
+		<Input type="search" placeholder="Search by guest, email or meeting…" bind:value={query} class="sm:max-w-xs" />
 	</div>
 	{#if filtered.length === 0}
-		<div class="rounded-lg border bg-card p-8 text-center">
-			<p class="text-sm text-muted-foreground">No links match “{query}”.</p>
+		<div class="rounded-lg border bg-card p-8 text-center" data-links-empty>
+			{#if query.trim() && !searchEverywhere && !isAll(view)}
+				<p class="text-sm text-muted-foreground">No matches in {viewWords(view)}.</p>
+				<Button variant="outline" size="sm" class="mt-3" onclick={() => (searchEverywhere = true)}>Search all</Button>
+			{:else if query.trim()}
+				<p class="text-sm text-muted-foreground">No links match “{query.trim()}”.</p>
+			{:else}
+				<p class="text-sm text-muted-foreground">No links in {viewWords(view)}.</p>
+				<Button variant="outline" size="sm" class="mt-3" onclick={() => chooseView(toggleAll(view))}>Show all</Button>
+			{/if}
 		</div>
 	{:else}
 		<div class="divide-y rounded-lg border bg-card">
@@ -243,28 +281,10 @@
 							{#if reschedulingId === l.booking_id}
 								<Button variant="outline" size="sm" onclick={() => (reschedulingId = null)}>Cancel reschedule</Button>
 							{:else}
-								<Tooltip.Provider>
-									<Tooltip.Root>
-										<Tooltip.Trigger
-											class={buttonVariants({ variant: 'ghost', size: 'icon' })}
-											aria-label="Reschedule"
-											onclick={() => (reschedulingId = l.booking_id ?? null)}
-										>
-											<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-										</Tooltip.Trigger>
-										<Tooltip.Content>Reschedule</Tooltip.Content>
-									</Tooltip.Root>
-									<Tooltip.Root>
-										<Tooltip.Trigger
-											class={buttonVariants({ variant: 'ghost', size: 'icon' })}
-											aria-label="Cancel booking"
-											onclick={() => askCancelBooking(l)}
-										>
-											<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-										</Tooltip.Trigger>
-										<Tooltip.Content>Cancel booking</Tooltip.Content>
-									</Tooltip.Root>
-								</Tooltip.Provider>
+								<!-- Words, not icons: these act on a real meeting with a real guest. Move
+								     opens the same panel as Reschedule on the Bookings page. -->
+								<Button variant="outline" size="sm" onclick={() => (reschedulingId = l.booking_id ?? null)}>Move</Button>
+								<Button variant="outline" size="sm" onclick={() => askCancelBooking(l)}>Cancel</Button>
 							{/if}
 						{:else}
 							<Tooltip.Provider>

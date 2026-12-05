@@ -138,7 +138,8 @@ func (h *Handler) ListPersonalLinks(w http.ResponseWriter, r *http.Request) {
 		}
 		out = append(out, item)
 	}
-	h.writeJSON(w, http.StatusOK, map[string]any{"links": out})
+	// view: which groups of links this person chose to see (see personal_link_view.go).
+	h.writeJSON(w, http.StatusOK, map[string]any{"links": out, "view": h.linksViewFor(r, user.ID)})
 }
 
 // GetPersonalLinkURL handles GET /v1/personal-links/{id}/url: the address to send the guest
