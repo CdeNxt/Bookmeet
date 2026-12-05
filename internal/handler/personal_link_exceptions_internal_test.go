@@ -53,17 +53,17 @@ func TestOwnerAssistant_timesOutsideUsualHoursAreConfirmedFirst(t *testing.T) {
 	f.cal.mu.Unlock()
 
 	panel := f.askFor(t, 3, "09:00", "11:00")
-	if !strings.Contains(panel, "is outside the times you take meetings") || !strings.Contains(panel, "Tap \"Allow outside my availability\" to confirm") {
+	if !strings.Contains(panel, "is outside the times you take meetings") || !strings.Contains(panel, "Tap \"Allow outside my hours\" to confirm") {
 		t.Fatalf("the panel does not flag the day and ask to confirm:\n%s", panel)
 	}
 	f.tap(t, "Create link")
 	if n := len(f.links(t)); n != 0 {
 		t.Fatalf("a link was made for times outside usual hours without confirming (%d)", n)
 	}
-	if got := f.lastNotice(); !strings.Contains(got, "Tap \"Allow outside my availability\" to confirm") {
+	if got := f.lastNotice(); !strings.Contains(got, "Tap \"Allow outside my hours\" to confirm") {
 		t.Errorf("the refusal said %q", got)
 	}
-	f.tap(t, "Allow outside my availability")
+	f.tap(t, "Allow outside my hours")
 	if !strings.Contains(f.panel(), "Confirmed: this link offers those times too") {
 		t.Fatalf("after Allow the panel says:\n%s", f.panel())
 	}
@@ -221,7 +221,7 @@ func TestOwnerAssistant_datesBeyondTheBookingWindowNeedNoException(t *testing.T)
 		t.Fatal(err)
 	}
 	panel := f.askFor(t, 20, "09:00", "10:00")
-	if strings.Contains(panel, "Heads up") || f.buttons()["Allow outside my availability"] != "" {
+	if strings.Contains(panel, "Heads up") || f.buttons()["Allow outside my hours"] != "" {
 		t.Fatalf("a day beyond the booking window drew a warning:\n%s", panel)
 	}
 	f.tap(t, "Create link")
@@ -251,7 +251,7 @@ func TestOwnerAssistant_withExceptionsOffItOnlyReports(t *testing.T) {
 	if !strings.Contains(panel, `turn on "Allow exceptions to my availability" in Settings → AI`) {
 		t.Fatalf("the panel does not say which setting to turn on:\n%s", panel)
 	}
-	if _, ok := f.buttons()["Allow outside my availability"]; ok {
+	if _, ok := f.buttons()["Allow outside my hours"]; ok {
 		t.Fatal("an Allow button is offered with exceptions off")
 	}
 	f.tap(t, "Create link")

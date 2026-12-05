@@ -520,7 +520,7 @@ func (h *Handler) askOwnerToConfirmLink(ctx context.Context, o *mcpOwner, et *ow
 			d.PlaceQuery = check.Place
 		}
 		s.analyse(ctx, d)
-		s.say(ctx, fmt.Sprintf("Your AI app asked for a link for %s with some times outside your usual hours. Tap \"Allow outside my availability\", then \"Create link\", if you want it.", name))
+		s.say(ctx, fmt.Sprintf("Your AI app asked for a link for %s with some times outside your usual hours. Tap \"Allow outside my hours\", then \"Create link\", if you want it.", name))
 		if err := s.showPanel(ctx, d); err != nil {
 			h.logger.ErrorContext(ctx, "mcp: show panel to owner", "error", err)
 		}
