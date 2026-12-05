@@ -40,4 +40,7 @@ personal link where the guest picks from all the owner's types (`personalLinkTyp
 active type, so a hidden type can be offered to one guest on a personal link or booked for
 a guest. `TestHiddenType_canBeOfferedOnAPersonalLink`. A new list a stranger can see
 filters on `is_public`; a new list only the owner sees does not.
+The admin never calls such a type "hidden" on its own: the list says "Not listed · link
+still works" (Maya's review note 15). Making it unbookable at `/book/<slug>` would reverse
+the "listed, never bookable" rule above and is the owner's decision.
 
