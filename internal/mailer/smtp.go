@@ -404,3 +404,10 @@ func base64Wrap(b []byte) string {
 	sb.WriteString(enc)
 	return sb.String()
 }
+
+// BuildRaw returns msg as a complete RFC 5322 message from the given address, for a
+// transport that takes the whole message (Gmail's send API). Same headers, quoting and
+// recipient checks as the SMTP path.
+func BuildRaw(from, fromName string, msg Message) ([]byte, error) {
+	return (&SMTP{from: from, fromName: fromName}).buildRaw(msg)
+}

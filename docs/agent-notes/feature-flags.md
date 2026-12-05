@@ -47,3 +47,8 @@ page `frontend/src/routes/settings/feature-flags`. Table: `feature_flag_override
   switch for it is ignored.
 - The install-wide switches in Settings (assistant on, notetaker on, the AI model) still
   apply; flags narrow them per person.
+
+## A flag held back from the owner
+`Def.OffForOwner` (only `send_from_gmail` today) switches off the owner's early access: for
+a feature that cannot work until something outside BookMeet is set up. It is still switched
+on per person, for everyone, or per account from the console, like any other flag.

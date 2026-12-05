@@ -8,6 +8,30 @@
 	import { toast } from 'svelte-sonner';
 	import { saveOnCmdS } from '$lib/save-shortcut';
 	import { createAsyncFlag } from '$lib/async-action.svelte';
+	import { ConfirmDialog } from '$lib/components/ui/confirm-dialog';
+	import { page } from '$app/stores';
+
+	// Send from my Gmail: shown only where the feature is switched on for this person.
+	type Gmail = { available: boolean; connected: boolean; email: string; needs_reconnect: boolean };
+	let gmail = $state<Gmail | null>(null);
+	let disconnectOpen = $state(false);
+
+	async function loadGmail() {
+		try {
+			gmail = await api.get<Gmail>('/v1/gmail/status');
+		} catch {
+			gmail = null;
+		}
+	}
+	async function disconnectGmail() {
+		try {
+			await api.del('/v1/gmail/connection');
+			toast.success('Gmail disconnected. Guest emails go from BookMeet again.');
+		} catch (e: any) {
+			toast.error(e.message ?? 'Could not disconnect');
+		}
+		await loadGmail();
+	}
 
 	const loadingFlag = createAsyncFlag(true);
 	const savingFlag = createAsyncFlag();
@@ -19,6 +43,14 @@
 	let notify_host_booking = $state(true);
 	let notify_host_cancel = $state(true);
 	let notify_host_reschedule = $state(true);
+
+	onMount(() => {
+		loadGmail();
+		const result = $page.url.searchParams.get('gmail');
+		if (result === 'connected') toast.success('Gmail connected. Guest emails now go from your address.');
+		else if (result === 'not_allowed') toast.error('Google did not get permission to send. Connect again and allow sending.');
+		else if (result === 'failed') toast.error('Could not connect Gmail. Try again.');
+	});
 
 	onMount(() => loadingFlag.run(async () => {
 		const user = await api.get<User>('/v1/users/me');
@@ -99,5 +131,44 @@
 		<Button onclick={save} disabled={savingFlag.active}>
 			{savingFlag.active ? 'Saving…' : 'Save'}
 		</Button>
+
+		{#if gmail?.available}
+			<div class="rounded-lg border bg-card p-4 sm:p-6">
+				<h2 class="mb-1 text-sm font-semibold">Send from my Gmail</h2>
+				<p class="mb-4 text-xs text-muted-foreground">
+					Confirmations, reschedules and cancellations reach your guests from your own Gmail address.
+					BookMeet only gets permission to send; it cannot read your mail. If Gmail is not available,
+					the email goes from BookMeet instead.
+				</p>
+				{#if gmail.connected}
+					<div class="flex flex-wrap items-center justify-between gap-3">
+						<div class="min-w-0">
+							<p class="truncate text-sm font-medium">{gmail.email}</p>
+							{#if gmail.needs_reconnect}
+								<p class="text-xs text-destructive">Google's permission has ended. Connect again to keep sending from this address.</p>
+							{:else}
+								<p class="text-xs text-muted-foreground">Guest emails go from this address.</p>
+							{/if}
+						</div>
+						<div class="flex shrink-0 gap-2">
+							{#if gmail.needs_reconnect}
+								<Button size="sm" onclick={() => (window.location.href = '/v1/gmail/connect')}>Connect again</Button>
+							{/if}
+							<Button variant="outline" size="sm" onclick={() => (disconnectOpen = true)}>Disconnect</Button>
+						</div>
+					</div>
+				{:else}
+					<Button variant="outline" onclick={() => (window.location.href = '/v1/gmail/connect')}>Connect Gmail</Button>
+				{/if}
+			</div>
+		{/if}
 	</div>
 {/if}
+
+<ConfirmDialog
+	bind:open={disconnectOpen}
+	title="Disconnect Gmail?"
+	description="Guest emails will go from BookMeet instead of your address."
+	confirmText="Disconnect"
+	onConfirm={disconnectGmail}
+/>

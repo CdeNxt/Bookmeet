@@ -11,6 +11,18 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ## [Unreleased]
 
+## [Bookmeet 1.33.0] - 2026-12-04
+
+### Added
+- **Send from my Gmail** (switched off; feature `send_from_gmail`). An owner can connect
+  their own Gmail under Settings, Notifications, and their guests' confirmations,
+  reschedules and cancellations then go out from their address. BookMeet asks Google for
+  the send-only permission (`gmail.send`) and reads no mail. If a send fails or the Gmail
+  is disconnected, the email goes from the organisation's ordinary sender instead. Sign-in,
+  password and approval emails, reminders and the host's own notifications never go this
+  way. Off for everyone, the owner included, until switched on: the Google app needs the
+  permission added first.
+
 ## [Bookmeet 1.32.0] - 2026-12-04
 
 ### Added

@@ -34,3 +34,14 @@ Until it is set, such an organisation sends nothing (`Noop`). **Never fall back 
 organisation's settings**, the first one's included: its owner's address would appear on
 strangers' mail (`internal/orgs/sender_test.go`). The sender goes through `BuildMailer`
 like any other configuration.
+
+## Send from my Gmail
+
+`handler/gmail_sender.go`, `gcal/gmail.go`, table `gmail_senders` (one per user), flag
+`send_from_gmail`. Only the guest's confirmation, reschedule and cancellation use it, through
+`Handler.guestMailer(ctx, hostID)`: the host's Gmail first, the organisation's mailer behind
+it (`mailer.Fallback`). **This is the one sanctioned fallback** (the owner's spec); it does not
+loosen the no-probe rule for `BuildMailer`. The consent returns through
+`/v1/calendar/callback` (state prefix `gmail`), so Google needs no new redirect address.
+Only `gmail.send` is ever requested: never a scope that reads mail. Disconnect deletes the
+row and does not revoke at Google, which would end the same person's calendar connection.

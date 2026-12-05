@@ -75,6 +75,15 @@ func (h *Handler) CalendarCallback(w http.ResponseWriter, r *http.Request) {
 	}
 	p := svc.Primary()
 	userID := raw
+	if id, ok := strings.CutPrefix(raw, gmailState+stateSep); ok {
+		// Not a calendar: the owner's Gmail, for sending (gmail_sender.go).
+		if id == "" {
+			h.writeError(w, http.StatusBadRequest, "invalid or missing state")
+			return
+		}
+		h.gmailCallback(w, r, id)
+		return
+	}
 	if i := strings.Index(raw, stateSep); i >= 0 {
 		if pr := svc.Provider(raw[:i]); pr != nil {
 			p = pr
