@@ -17,7 +17,9 @@
 		members: number;
 		users: ConsoleUser[] | null;
 		last_active: string;
+		mail: 'own' | 'bookmeet' | 'none' | '';
 	};
+	type Sender = { set: boolean; address: string };
 	type LogEntry = {
 		operator: string;
 		organisation: number;
@@ -51,6 +53,7 @@
 	let loading = $state(true);
 	let allowed = $state(true);
 	let organisations = $state<Organisation[]>([]);
+	let sender = $state<Sender | null>(null);
 	let log = $state<LogEntry[]>([]);
 	let confirmOpen = $state(false);
 	let chosen = $state<{ org: Organisation; user: ConsoleUser } | null>(null);
@@ -59,7 +62,9 @@
 
 	onMount(async () => {
 		try {
-			organisations = (await api.get<{ organisations: Organisation[] }>('/v1/console/organisations')).organisations ?? [];
+			const list = await api.get<{ organisations: Organisation[]; sender?: Sender }>('/v1/console/organisations');
+			organisations = list.organisations ?? [];
+			sender = list.sender ?? null;
 			log = (await api.get<{ log: LogEntry[] }>('/v1/console/support/log')).log ?? [];
 			flags = await api.get<Flags>('/v1/console/flags');
 		} catch {
@@ -107,6 +112,17 @@
 		<p class="text-sm font-medium">Page not found</p>
 	</div>
 {:else}
+	{#if sender && !sender.set}
+		<div class="mb-6 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100" role="status">
+			<p class="font-medium">BookMeet sender not set</p>
+			<p class="mt-1">
+				Accounts without their own email settings send nothing: no confirmations, sign-in links or
+				reminders. Set the sender's address and mail server on the server to turn email on for them.
+			</p>
+		</div>
+	{:else if sender}
+		<p class="mb-6 text-sm text-muted-foreground">BookMeet sender: {sender.address}</p>
+	{/if}
 	<h2 class="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">Accounts</h2>
 	<div class="space-y-4">
 		{#each organisations as org (org.id)}
@@ -121,7 +137,8 @@
 					</p>
 					<p class="mt-0.5 text-xs text-muted-foreground">
 						Owner: {org.owner ? `${org.owner.name} (${org.owner.email})` : 'none'} · {org.members}
-						{org.members === 1 ? 'member' : 'members'} · created {when(org.created_at)} · last active {when(org.last_active)}
+						{org.members === 1 ? 'member' : 'members'} · created {when(org.created_at)} · last active {when(org.last_active)}{#if org.mail}
+							· email: {org.mail === 'own' ? 'its own settings' : org.mail === 'bookmeet' ? 'from BookMeet' : 'not sending'}{/if}
 					</p>
 				</div>
 				<div class="divide-y">

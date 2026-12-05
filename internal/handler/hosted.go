@@ -9,6 +9,22 @@ import "net/http"
 // webhooks and adding members are closed to it for now as well (the owner's 1.28 spec,
 // part B). Menus hide these; this file is what refuses them.
 
+// SetPlatformMail gives the BookMeet sender, for when this organisation's own mail settings
+// are blank. Nil means the sender is not set: then blank settings send nothing.
+func (h *Handler) SetPlatformMail(c *SMTPConfig) { h.platformMail = c }
+
+// MailSource says where this organisation's mail goes from: "own" (its saved settings),
+// "bookmeet" (the BookMeet sender) or "none" (nothing is sent). For the operator's console.
+func (h *Handler) MailSource() string {
+	if c, err := LoadEmailSettingsFromDB(h.db, h.encKey); err == nil && c != nil {
+		return "own"
+	}
+	if h.platformMail != nil {
+		return "bookmeet"
+	}
+	return "none"
+}
+
 // SetHosted marks this organisation as a hosted account.
 func (h *Handler) SetHosted(on bool) { h.hostedAccount = on }
 

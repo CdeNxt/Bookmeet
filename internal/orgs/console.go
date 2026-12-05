@@ -97,6 +97,7 @@ type consoleOrganisation struct {
 	Members    int                   `json:"members"`
 	Users      []handler.SupportUser `json:"users"`
 	LastActive string                `json:"last_active"`
+	Mail       string                `json:"mail"` // "own", "bookmeet" or "none": where its email goes from
 }
 
 func (m *Manager) consoleOrganisations(w http.ResponseWriter, r *http.Request, _ string) {
@@ -127,6 +128,7 @@ func (m *Manager) consoleOrganisations(w http.ResponseWriter, r *http.Request, _
 			continue
 		}
 		out[i].Available, out[i].Users, out[i].Members, out[i].LastActive = true, s.Users, len(s.Users), s.LastActive
+		out[i].Mail = loaded.handler.MailSource()
 		for j := range s.Users {
 			if s.Users[j].Role == "owner" {
 				out[i].Owner = &s.Users[j]
@@ -134,7 +136,11 @@ func (m *Manager) consoleOrganisations(w http.ResponseWriter, r *http.Request, _
 			}
 		}
 	}
-	consoleJSON(w, http.StatusOK, map[string]any{"organisations": out})
+	sender := map[string]any{"set": false, "address": ""}
+	if p := m.platformMail(); p != nil {
+		sender = map[string]any{"set": true, "address": p.From}
+	}
+	consoleJSON(w, http.StatusOK, map[string]any{"organisations": out, "sender": sender})
 }
 
 func sessionHash(id string) string {

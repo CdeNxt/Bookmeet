@@ -163,10 +163,16 @@ func startManager(t *testing.T, cfg config.Config, central, first *sql.DB) *Mana
 }
 
 // newWorld is a running service with organisations 1 and 2, both seeded.
-func newWorld(t *testing.T) *world {
+func newWorld(t *testing.T) *world { return newWorldWith(t, nil) }
+
+// newWorldWith is newWorld with the server's configuration changed before it starts.
+func newWorldWith(t *testing.T, configure func(*config.Config)) *world {
 	t.Helper()
 	dir := t.TempDir()
 	cfg, first := startFirst(t, dir)
+	if configure != nil {
+		configure(&cfg)
+	}
 	l := Layout{DatabaseURL: cfg.DatabaseURL, DataDir: cfg.DataDir}
 	central, err := OpenCentral(context.Background(), l)
 	if err != nil {
