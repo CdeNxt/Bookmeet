@@ -44,6 +44,7 @@ Code: `internal/orgs` (router, manager, central database, backups), `internal/ha
 | Zoom app (environment only) | As Google |
 | `BOOKMEET_GOOGLE_PLACES_KEY` / routes key | Environment, shared; each organisation has its own daily cap |
 | Backup replica | See below |
+| `BOOKMEET_OPERATOR_EMAIL` | The one service operator, who alone sees the console (`operator-console.md`) |
 
 Not shared: AI model key, Stripe, Telegram bot, LiveKit, storage. Each organisation sets its
 own or goes without. (A shared Telegram bot and web push key come later in the plan.)

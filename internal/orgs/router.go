@@ -191,6 +191,7 @@ func (m *Manager) newRouter(cfg *config.Config) http.Handler {
 			m.serve(m.pick(r, req), w, req)
 		})
 	}
+	m.consoleRoutes(mux)
 	// Anything else gets organisation 1's own 404 or 405.
 	mux.HandleFunc("/", table.ServeHTTP)
 	return mux

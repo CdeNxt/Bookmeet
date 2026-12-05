@@ -358,7 +358,7 @@ func Routes(h *handler.Handler, cfg *config.Config) *RouteMux {
 	mux.HandleFunc("POST /v1/auth/logout", h.Logout)
 	// Sign out everywhere. Own sessions for anyone; someone else's for an admin, which
 	// is the offboarding half. Also cuts that user's MCP OAuth tokens.
-	mux.HandleFunc("POST /v1/auth/sessions/revoke-all", h.RequireAuth(h.RevokeAllSessions))
+	mux.HandleFunc("POST /v1/auth/sessions/revoke-all", h.RequireAuth(h.NotForSupport(h.RevokeAllSessions)))
 
 	// MCP server (Model Context Protocol) — Streamable HTTP transport for remote
 	// agents. One server instance reused across requests. Guarded by a bearer token:
@@ -386,25 +386,25 @@ func Routes(h *handler.Handler, cfg *config.Config) *RouteMux {
 	mux.HandleFunc("POST /oauth/token", tokenRL(h.TokenMCP))
 
 	// Password management.
-	mux.HandleFunc("POST /v1/users/me/password", h.RequireAuth(h.ChangePassword))
-	mux.HandleFunc("POST /v1/users/{id}/password", h.RequireAuth(h.AdminSetPassword))
+	mux.HandleFunc("POST /v1/users/me/password", h.RequireAuth(h.NotForSupport(h.ChangePassword)))
+	mux.HandleFunc("POST /v1/users/{id}/password", h.RequireAuth(h.NotForSupport(h.AdminSetPassword)))
 
 	// Invite management.
 	inviteRL := RateLimit(20, time.Minute)
-	mux.HandleFunc("POST /v1/invites", inviteRL(h.RequireAuth(h.CreateInvite)))
+	mux.HandleFunc("POST /v1/invites", inviteRL(h.RequireAuth(h.NotForSupport(h.CreateInvite))))
 	mux.HandleFunc("GET /v1/invites", h.RequireAuth(h.ListInvites))
 	mux.HandleFunc("DELETE /v1/invites/{id}", h.RequireAuth(h.RevokeInvite))
-	mux.HandleFunc("POST /v1/invites/{id}/resend", inviteRL(h.RequireAuth(h.ResendInvite)))
+	mux.HandleFunc("POST /v1/invites/{id}/resend", inviteRL(h.RequireAuth(h.NotForSupport(h.ResendInvite))))
 	mux.HandleFunc("GET /v1/invites/{token}", h.GetInvite)
 	mux.HandleFunc("POST /v1/invites/{token}/claim", inviteRL(h.ClaimInvite))
 
 	// Users
 	mux.HandleFunc("GET /v1/users", h.RequireAuth(h.ListUsers))
-	mux.HandleFunc("DELETE /v1/users/{id}", h.RequireAuth(h.DeleteUser))
-	mux.HandleFunc("PATCH /v1/users/{id}/role", h.RequireAuth(h.SetUserRole))
-	mux.HandleFunc("POST /v1/users/{id}/transfer-ownership", h.RequireAuth(h.TransferOwnership))
+	mux.HandleFunc("DELETE /v1/users/{id}", h.RequireAuth(h.NotForSupport(h.DeleteUser)))
+	mux.HandleFunc("PATCH /v1/users/{id}/role", h.RequireAuth(h.NotForSupport(h.SetUserRole)))
+	mux.HandleFunc("POST /v1/users/{id}/transfer-ownership", h.RequireAuth(h.NotForSupport(h.TransferOwnership)))
 	mux.HandleFunc("POST /v1/users/{id}/archive", h.RequireAuth(h.ArchiveUser))
-	mux.HandleFunc("POST /v1/users/{id}/restore", h.RequireAuth(h.RestoreUser))
+	mux.HandleFunc("POST /v1/users/{id}/restore", h.RequireAuth(h.NotForSupport(h.RestoreUser)))
 	mux.HandleFunc("GET /v1/users/{id}/upcoming-bookings", h.RequireAuth(h.ListUserUpcomingBookings))
 
 	// Teams
@@ -430,9 +430,9 @@ func Routes(h *handler.Handler, cfg *config.Config) *RouteMux {
 	// Server settings — email (SMTP) and Google OAuth
 	settingsRL := RateLimit(20, time.Minute)
 	mux.HandleFunc("GET /v1/settings/email", h.RequireAuth(h.GetEmailSettings))
-	mux.HandleFunc("PATCH /v1/settings/email", settingsRL(h.RequireAuth(h.PatchEmailSettings)))
+	mux.HandleFunc("PATCH /v1/settings/email", settingsRL(h.RequireAuth(h.NotForSupport(h.PatchEmailSettings))))
 	mux.HandleFunc("POST /v1/settings/email/test", settingsRL(h.RequireAuth(h.TestEmailConnection)))
-	mux.HandleFunc("POST /v1/settings/email/rsvp-webhook", settingsRL(h.RequireAuth(h.SetupRSVPWebhook)))
+	mux.HandleFunc("POST /v1/settings/email/rsvp-webhook", settingsRL(h.RequireAuth(h.NotForSupport(h.SetupRSVPWebhook))))
 	mux.HandleFunc("GET /v1/settings/google", h.RequireAuth(h.GetGoogleSettings))
 	mux.HandleFunc("PATCH /v1/settings/google", settingsRL(h.RequireAuth(h.PatchGoogleSettings)))
 	mux.HandleFunc("GET /v1/settings/zoom", h.RequireAuth(h.GetZoomSettings))
@@ -440,7 +440,7 @@ func Routes(h *handler.Handler, cfg *config.Config) *RouteMux {
 	mux.HandleFunc("GET /v1/settings/livekit", h.RequireAuth(h.GetLiveKitSettings))
 	mux.HandleFunc("PATCH /v1/settings/livekit", settingsRL(h.RequireAuth(h.PatchLiveKitSettings)))
 	mux.HandleFunc("GET /v1/settings/storage", h.RequireAuth(h.GetStorageSettings))
-	mux.HandleFunc("PATCH /v1/settings/storage", settingsRL(h.RequireAuth(h.PatchStorageSettings)))
+	mux.HandleFunc("PATCH /v1/settings/storage", settingsRL(h.RequireAuth(h.NotForSupport(h.PatchStorageSettings))))
 	mux.HandleFunc("GET /v1/settings/notetaker", h.RequireAuth(h.GetNotetakerSettings))
 	mux.HandleFunc("PATCH /v1/settings/notetaker", settingsRL(h.RequireAuth(h.PatchNotetakerSettings)))
 	mux.HandleFunc("GET /v1/bookings/{id}/notes", h.RequireAuth(h.GetBookingNotes))
@@ -457,8 +457,8 @@ func Routes(h *handler.Handler, cfg *config.Config) *RouteMux {
 	mux.HandleFunc("GET /v1/feature-flags", h.RequireAuth(h.GetFeatureFlags))
 	mux.HandleFunc("PUT /v1/feature-flags/{key}", settingsRL(h.RequireAuth(h.PutFeatureFlag)))
 	mux.HandleFunc("GET /v1/settings/assistant", h.RequireAuth(h.GetAssistantSettings))
-	mux.HandleFunc("PATCH /v1/settings/assistant", settingsRL(h.RequireAuth(h.PatchAssistantSettings)))
-	mux.HandleFunc("POST /v1/settings/assistant/telegram/link", settingsRL(h.RequireAuth(h.CreateTelegramLinkCode)))
+	mux.HandleFunc("PATCH /v1/settings/assistant", settingsRL(h.RequireAuth(h.NotForSupport(h.PatchAssistantSettings))))
+	mux.HandleFunc("POST /v1/settings/assistant/telegram/link", settingsRL(h.RequireAuth(h.NotForSupport(h.CreateTelegramLinkCode))))
 	mux.HandleFunc("DELETE /v1/settings/assistant/telegram/link", settingsRL(h.RequireAuth(h.DeleteTelegramLink)))
 	// The owner's personal links, for the admin app: look through, copy, cancel.
 	mux.HandleFunc("GET /v1/personal-links", h.RequireAuth(h.ListPersonalLinks))
@@ -590,16 +590,16 @@ func Routes(h *handler.Handler, cfg *config.Config) *RouteMux {
 	mux.HandleFunc("POST /approve/{token}", manageRL(h.DecideApproval))
 
 	// Webhooks
-	mux.HandleFunc("POST /v1/webhooks", h.RequireAuth(h.CreateWebhook))
+	mux.HandleFunc("POST /v1/webhooks", h.RequireAuth(h.NotForSupport(h.CreateWebhook)))
 	mux.HandleFunc("GET /v1/webhooks", h.RequireAuth(h.ListWebhooks))
-	mux.HandleFunc("PATCH /v1/webhooks/{id}", h.RequireAuth(h.PatchWebhook))
+	mux.HandleFunc("PATCH /v1/webhooks/{id}", h.RequireAuth(h.NotForSupport(h.PatchWebhook)))
 	mux.HandleFunc("DELETE /v1/webhooks/{id}", h.RequireAuth(h.DeleteWebhook))
 	mux.HandleFunc("GET /v1/webhooks/{id}/deliveries", h.RequireAuth(h.ListWebhookDeliveries))
 
 	// Google Calendar — connect/callback/status/disconnect
 	mux.HandleFunc("GET /v1/calendar/connect", h.RequireAuth(h.ConnectCalendar))
 	mux.HandleFunc("GET /v1/calendar/callback", h.CalendarCallback)
-	mux.HandleFunc("POST /v1/calendar/caldav/connect", h.RequireAuth(h.ConnectCalDAV))
+	mux.HandleFunc("POST /v1/calendar/caldav/connect", h.RequireAuth(h.NotForSupport(h.ConnectCalDAV)))
 	mux.HandleFunc("GET /v1/calendar/status", h.RequireAuth(h.CalendarStatus))
 	mux.HandleFunc("POST /v1/calendar/connections/{id}/destination", h.RequireAuth(h.SetCalendarDestination))
 	mux.HandleFunc("GET /v1/calendar/connections/{id}/calendars", h.RequireAuth(h.GetConnectionCalendars))
@@ -622,7 +622,7 @@ func Routes(h *handler.Handler, cfg *config.Config) *RouteMux {
 
 	// API keys
 	mux.HandleFunc("GET /v1/api-keys", h.RequireAuth(h.ListAPIKeys))
-	mux.HandleFunc("POST /v1/api-keys", h.RequireAuth(h.CreateAPIKey))
+	mux.HandleFunc("POST /v1/api-keys", h.RequireAuth(h.NotForSupport(h.CreateAPIKey)))
 	mux.HandleFunc("DELETE /v1/api-keys/{id}", h.RequireAuth(h.DeleteAPIKey))
 
 	// Connected apps — MCP OAuth grants the user can review and revoke.

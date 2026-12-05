@@ -21,6 +21,10 @@ export type User = {
 	notify_host_booking: boolean;
 	notify_host_cancel: boolean;
 	notify_host_reschedule: boolean;
+	/** Set while the service operator is signed in as this person ("Sign in as"). */
+	support?: { by: string; organisation: string };
+	/** True for the service operator in their own session: shows the Console. */
+	operator?: boolean;
 };
 
 export type EventType = {
