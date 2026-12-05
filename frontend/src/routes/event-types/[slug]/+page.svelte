@@ -4,6 +4,7 @@
 	import { goto } from '$app/navigation';
 	import { base } from '$app/paths';
 	import { api, type EventType, type EventTypeHost, type TeamMember, type Team, type CalendarStatus, type ZoomStatus } from '$lib/api';
+	import { locationValueAfterTypeChange } from '$lib/event-type-location';
 	import { currentUser } from '$lib/stores';
 	import { Button, buttonVariants } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
@@ -115,6 +116,13 @@
 
 	// Price is edited in major units (e.g. dollars); stored as integer cents.
 	let priceMajor = $state('0');
+
+	// Choosing a different kind of place empties the field (see locationValueAfterTypeChange).
+	function locationTypeChanged(next: string) {
+		if (!next || next === form.location_type) return;
+		form.location_type = next;
+		form.location_value = locationValueAfterTypeChange(next, et);
+	}
 
 	// True when the connected calendar will auto-generate the chosen platform's link.
 	const meetAutoGen = $derived(
@@ -414,7 +422,9 @@
 				allow_in_person: allowInPerson,
 				in_person_video: hasVideo && inPersonVideo,
 				location_type: form.location_type,
-				location_value: form.location_value.trim() || null,
+				// An empty string, never null: to the server null means "leave it as it is", and
+				// the old kind's value (a phone number) would stay and fail as a Meet link.
+				location_value: form.location_value.trim(),
 				buffer_before_minutes: Number(form.buffer_before_minutes),
 				buffer_after_minutes: Number(form.buffer_after_minutes),
 				in_person_before_minutes: Number(form.in_person_before_minutes) || 0,
@@ -756,7 +766,7 @@
 			<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
 				<div class="space-y-1.5">
 					<Label for="et-loc">Type</Label>
-					<Select.Root type="single" bind:value={form.location_type}>
+					<Select.Root type="single" value={form.location_type} onValueChange={locationTypeChanged}>
 						<Select.Trigger id="et-loc" class="w-full">
 							{LOCATION_TYPES.find((lt) => lt.value === form.location_type)?.label ?? 'Select…'}
 						</Select.Trigger>
@@ -778,6 +788,11 @@
 						{:else if meetAutoGen}
 							<p class="rounded-md border border-green-600/20 bg-green-50 px-3 py-2 text-sm text-green-700">
 								A {platform} link is generated automatically for each booking from your connected calendar.{#if form.location_type === 'teams'} Personal Microsoft accounts can't generate Teams links — add one below as a fallback.{/if}
+							</p>
+						{:else if form.location_type === 'google_meet' && !calStatus?.connected}
+							<p class="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200" data-connect-google-for-meet>
+								<a href="{base}/calendar" class="font-medium underline">Connect Google Calendar to add Meet links</a>.
+								Or paste one link below and every booking uses it.
 							</p>
 						{:else}
 							<p class="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">

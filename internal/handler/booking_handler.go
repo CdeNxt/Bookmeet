@@ -198,7 +198,7 @@ func (h *Handler) validateLocation(ctx context.Context, ownerID, locType string,
 		if locType == "teams" {
 			return fmt.Errorf("connect a Microsoft 365 work account to auto-generate Teams links, or enter a Teams link")
 		}
-		return fmt.Errorf("connect a Google calendar to auto-generate Meet links, or enter a Google Meet link")
+		return fmt.Errorf("Connect Google Calendar to add Meet links, or enter a Google Meet link")
 	case "zoom":
 		if link != "" {
 			if !validVideoURL(locType, link) {

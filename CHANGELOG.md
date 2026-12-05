@@ -11,6 +11,26 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ## [Unreleased]
 
+## [Bookmeet 1.46.0] - 2026-12-05
+
+### Changed
+- **Google Meet links, added automatically (part E2).** A meeting type set to Google Meet
+  gets its link from the host's Google Calendar on every booking: it is on the calendar
+  event, in the guest's confirmation and in the invite. It stays the same when the meeting
+  is moved and goes when it is cancelled. This was already in Calnode; this release proves
+  it with tests and changes the words. It uses the calendar permission already given.
+- Without a Google Calendar connected, choosing Google Meet now says **"Connect Google
+  Calendar to add Meet links"**, with a link to the Calendar page, on the page and in the
+  error when saving. A link you paste still works. Simpler: one sentence that names the next
+  step, where there were two about what could not be done.
+
+### Fixed
+- **A meeting type could not be switched to Google Meet from the page** when it already had
+  a phone number or a link: the old value stayed in the field, and even when emptied it was
+  kept, so saving failed with "enter a valid Google Meet link". Choosing a different kind of
+  location now empties the field (going back brings the saved value back), and an empty
+  field is saved as empty.
+
 ## [Bookmeet 1.45.0] - 2026-12-05
 
 ### Changed
