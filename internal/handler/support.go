@@ -214,6 +214,25 @@ func (h *Handler) IsSupportSession(ctx context.Context, sessionID string) bool {
 		`SELECT 1 FROM sessions WHERE id = ? AND support_by != ''`, sessionID).Scan(&one) == nil
 }
 
+// OperatorsSettings refuses a route to everyone but the workspace owner, in the organisation
+// that holds the service operator. It guards the settings an admin could use to become the
+// operator or to take what BookMeet holds for every account: where mail is sent from (a
+// sign-in link for the operator goes through it), scripts on public pages (they run in the
+// operator's own browser session), and the stored keys for the AI model, Google, Zoom,
+// LiveKit, storage and payments. An install with no operator keeps "an admin may change
+// settings". It goes inside RequireAuth. (Review note 17.1.)
+func (h *Handler) OperatorsSettings(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if h.operatorEmail != "" {
+			if u, ok := userFromContext(r.Context()); !ok || !u.IsOwner {
+				h.writeError(w, http.StatusForbidden, "only the workspace owner can change this")
+				return
+			}
+		}
+		next(w, r)
+	}
+}
+
 // NotForSupport refuses a route to a "Sign in as" session. It guards everything that would
 // outlive the session or reach beyond the web admin: API keys, AI-app connections, the
 // Telegram link, passwords, ownership. The operator sees and fixes; they never leave

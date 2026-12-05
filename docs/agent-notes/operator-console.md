@@ -33,6 +33,9 @@ The console never opens an organisation's database. It asks the organisation's h
 - The operator's own session id is kept in the `bookmeet_operator` cookie meanwhile.
   `POST /v1/console/support/end` deletes the support session, writes the end to the log and
   puts the operator's session back, after checking it still is the operator's.
+- **Only the owner of organisation 1 is the operator, and no admin there can become them.**
+  `OperatorsSettings` keeps the settings that could be used for it (the mail server, scripts
+  on public pages, stored keys) to the owner. See `organisations.md`.
 - **Web admin only.** `NotForSupport` refuses a support session everything that would
   outlive it or leave the web admin: API keys, passwords, the Telegram link, ownership,
   deleting a user, revoking sessions, invitations, roles, restoring a user, creating or
