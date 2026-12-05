@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strings"
@@ -17,6 +18,28 @@ import (
 type personalLinkWindowJSON struct {
 	Start string `json:"start"`
 	End   string `json:"end"`
+	// OutsideHours: some of this window is outside the owner's weekly hours and date
+	// overrides for the link's meeting type, as those stand now.
+	OutsideHours bool `json:"outside_hours,omitempty"`
+}
+
+// linkWindowsOutsideHours says, for each of a link's windows, whether any of it lies outside
+// the owner's hours: the same rule the booking core applies to a time (withinHostHours), on
+// the schedule as it is now. It reads the owner's rules only, never their calendar. A
+// schedule that cannot be read marks nothing, so the list still loads.
+func (h *Handler) linkWindowsOutsideHours(ctx context.Context, l *personallink.Link) []bool {
+	out := make([]bool, len(l.Windows))
+	hostLoc, rules, overrides, err := h.loadHostSchedule(ctx, l.UserID, l.EventTypeID)
+	if err != nil {
+		h.logger.WarnContext(ctx, "personal links: read hours", "error", err)
+		return out
+	}
+	for i, w := range l.Windows {
+		if inside, err := withinHostHours(hostLoc, rules, overrides, w.Start, w.End); err == nil {
+			out[i] = !inside
+		}
+	}
+	return out
 }
 
 type personalLinkJSON struct {
@@ -30,10 +53,12 @@ type personalLinkJSON struct {
 	Windows       []personalLinkWindowJSON `json:"windows"`
 	Status        string                   `json:"status"`
 	// Active: the guest can still use it, so it can be copied and cancelled.
-	Active              bool   `json:"active"`
-	OutsideAvailability bool   `json:"outside_availability"`
-	BookingID           string `json:"booking_id,omitempty"`
-	BookedStart         string `json:"booked_start,omitempty"`
+	Active              bool `json:"active"`
+	OutsideAvailability bool `json:"outside_availability"`
+	// OutsideHours: at least one window is outside the owner's hours (see the windows).
+	OutsideHours bool   `json:"outside_hours"`
+	BookingID    string `json:"booking_id,omitempty"`
+	BookedStart  string `json:"booked_start,omitempty"`
 	// The booking made through the link, for the row and its Reschedule and Cancel: when
 	// the meeting ends, when the guest booked it, who booked (the guest may have changed
 	// the name the link was made for), and the meeting type the times are looked up by.
@@ -95,8 +120,10 @@ func (h *Handler) ListPersonalLinks(w http.ResponseWriter, r *http.Request) {
 		if l.Status == personallink.StatusClaiming {
 			item.Status = personallink.StatusBooked
 		}
-		for _, win := range l.Windows {
-			item.Windows = append(item.Windows, personalLinkWindowJSON{Start: rfc3339OrEmpty(win.Start), End: rfc3339OrEmpty(win.End)})
+		outside := h.linkWindowsOutsideHours(ctx, l)
+		for i, win := range l.Windows {
+			item.Windows = append(item.Windows, personalLinkWindowJSON{Start: rfc3339OrEmpty(win.Start), End: rfc3339OrEmpty(win.End), OutsideHours: outside[i]})
+			item.OutsideHours = item.OutsideHours || outside[i]
 		}
 		if l.BookingID != "" {
 			if b, err := h.bookingSvc.Get(ctx, l.BookingID); err == nil {

@@ -4,7 +4,6 @@
 	import { pushState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { api, type PersonalLink } from '$lib/api';
-	import { fmtDateTime } from '$lib/prefs';
 	import { Button, buttonVariants } from '$lib/components/ui/button';
 	import BookingReschedule from '$lib/components/bookings/BookingReschedule.svelte';
 	import BookingCancelDialog from '$lib/components/bookings/BookingCancelDialog.svelte';
@@ -13,7 +12,7 @@
 	import * as Tooltip from '$lib/components/ui/tooltip';
 	import { toast } from 'svelte-sonner';
 	import { currentUser } from '$lib/stores';
-	import { offerLine, bookedWhen } from '$lib/personal-links';
+	import { offerLine, timeSpanWords, whenWords } from '$lib/personal-links';
 	import LinksChat from '$lib/components/links-chat/LinksChat.svelte';
 
 	let loading = $state(true);
@@ -91,14 +90,10 @@
 	function offered(l: PersonalLink): string[] {
 		const parts = [offerLine(l)];
 		if (l.place) parts.push(l.place);
-		// The flag is a permission on the whole link, not a fact about each window: it was
-		// made while exceptions were allowed, or you allowed this one with a tap. It does not
-		// say the times offered are outside your hours, so the words must not either.
-		if (l.outside_availability) parts.push('allowed outside your hours');
 		if (l.status === 'booked' && l.booked_start && l.booked_at) {
 			const by = (l.booked_by_name ?? '').trim();
 			const someoneElse = by && by.toLowerCase() !== l.guest_name.trim().toLowerCase();
-			parts.push(`booked ${someoneElse ? `by ${by} ` : ''}on ${fmtDateTime(l.booked_at)}`);
+			parts.push(`booked ${someoneElse ? `by ${by} ` : ''}on ${whenWords(l.booked_at)}`);
 		}
 		return parts.filter(Boolean);
 	}
@@ -106,7 +101,7 @@
 	// How the link is going, and how to reach the guest.
 	function progress(l: PersonalLink): string[] {
 		const parts: string[] = [];
-		if (l.status !== 'booked') parts.push(l.last_opened_at ? `Last opened ${fmtDateTime(l.last_opened_at)}` : 'Not opened yet');
+		if (l.status !== 'booked') parts.push(l.last_opened_at ? `Last opened ${whenWords(l.last_opened_at)}` : 'Not opened yet');
 		else if (!l.booked_start) parts.push('Booked');
 		if (l.guest_email) parts.push(l.guest_email);
 		if (l.guest_phone) parts.push(l.guest_phone);
@@ -220,11 +215,19 @@
 								<span
 									class="mt-1.5 block w-fit rounded-full bg-green-100 px-2.5 py-0.5 text-xs font-medium whitespace-nowrap text-green-800 sm:mt-0 sm:ml-1.5 sm:inline-block sm:align-middle dark:bg-green-900 dark:text-green-100"
 									data-booked-pill
-								>{bookedWhen(l.booked_start, l.booked_end)}</span>
+								>{timeSpanWords(l.booked_start, l.booked_end)}</span>
 							{/if}
 						</p>
 						<p class="mt-1 text-xs text-muted-foreground sm:mt-0.5">
 							{#each offered(l) as part, i}<span class="block sm:inline">{#if i > 0}<span class="hidden sm:inline">{' · '}</span>{/if}{part}</span>{/each}
+							{#if l.outside_hours}
+								<!-- Only when one of the link's windows really is outside the owner's hours
+								     (worked out on the server, window by window). -->
+								<span
+									class="mt-1 block w-fit rounded-full bg-amber-100 px-2 py-0.5 font-medium whitespace-nowrap text-amber-800 sm:mt-0 sm:ml-1 sm:inline-block dark:bg-amber-900 dark:text-amber-100"
+									data-outside-hours
+								>Outside your usual hours</span>
+							{/if}
 						</p>
 						{#if progress(l).length}
 						<p class="mt-1 text-xs text-muted-foreground sm:mt-0.5">

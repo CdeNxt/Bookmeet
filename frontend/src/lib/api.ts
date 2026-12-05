@@ -282,12 +282,15 @@ export type PersonalLink = {
 	event_type_name: string;
 	topic: string;
 	place: string;
-	windows: { start: string; end: string }[];
+	/** outside_hours: some of the window is outside the owner's hours as they are now. */
+	windows: { start: string; end: string; outside_hours?: boolean }[];
 	/** open, proposed, followup, booked, expired, cancelled or replaced. */
 	status: string;
 	/** the guest can still use it, so it can be copied and cancelled. */
 	active: boolean;
 	outside_availability: boolean;
+	/** At least one window is outside the owner's hours. The row's amber tag. */
+	outside_hours: boolean;
 	booking_id?: string;
 	booked_start?: string;
 	/** The booking made through the link: its end, when the guest booked it, who booked. */

@@ -484,7 +484,12 @@ func (h *Handler) hostAvailableAt(ctx context.Context, userID, eventTypeID strin
 	if err != nil {
 		return false, err
 	}
+	return withinHostHours(hostLoc, rules, overrides, startAt, endAt)
+}
 
+// withinHostHours is hostAvailableAt's rule on a schedule already loaded, for a caller that
+// asks about several times at once (the Personal links list, one link's windows).
+func withinHostHours(hostLoc *time.Location, rules []slots.AvailabilityRule, overrides []slots.AvailabilityOverride, startAt, endAt time.Time) (bool, error) {
 	startUTCDay := startAt.UTC().Truncate(24 * time.Hour)
 	for _, d := range []time.Time{startUTCDay.AddDate(0, 0, -1), startUTCDay, startUTCDay.AddDate(0, 0, 1)} {
 		windows, err := slots.ResolveDayWindows(hostLoc, d, rules, overrides)
