@@ -404,6 +404,9 @@ func (h *Handler) redirectAuthError(w http.ResponseWriter, r *http.Request, ar a
 
 // sessionUser resolves the current admin session cookie to a user (id, email). It
 // mirrors RequireAuth's session branch but is usable outside that middleware.
+//
+// A "Sign in as" session (support.go) is not this person's own browser: it never connects
+// an AI app, a calendar or Zoom, so it does not count here.
 func (h *Handler) sessionUser(r *http.Request) (userID, email string, ok bool) {
 	c, err := r.Cookie(sessionCookieName)
 	if err != nil || c.Value == "" {
@@ -412,7 +415,7 @@ func (h *Handler) sessionUser(r *http.Request) (userID, email string, ok bool) {
 	now := time.Now().UTC().Format(time.RFC3339)
 	err = h.db.QueryRowContext(r.Context(), `
 		SELECT u.id, u.email FROM sessions s JOIN users u ON u.id = s.user_id
-		WHERE s.id = ? AND s.expires_at > ? AND u.archived_at IS NULL`, c.Value, now).Scan(&userID, &email)
+		WHERE s.id = ? AND s.expires_at > ? AND s.support_by = '' AND u.archived_at IS NULL`, c.Value, now).Scan(&userID, &email)
 	if err != nil {
 		return "", "", false
 	}

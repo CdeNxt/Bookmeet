@@ -109,6 +109,7 @@ func (h *Handler) RevokeAllSessions(w http.ResponseWriter, r *http.Request) {
 
 	// One transaction: a caller told "revoked" must not have kept an MCP token because
 	// the second statement failed after the first committed.
+	support := h.supportSessionsOf(r.Context(), targetID)
 	tx, err := h.db.BeginTx(r.Context(), nil)
 	if err != nil {
 		h.logger.ErrorContext(r.Context(), "revoke sessions: begin tx", "error", err)
@@ -161,6 +162,7 @@ func (h *Handler) RevokeAllSessions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	h.noteSupportEnded(r.Context(), support)
 	sessions, _ := sessionRes.RowsAffected()
 	tokens, _ := tokenRes.RowsAffected()
 	h.logger.InfoContext(r.Context(), "sessions revoked",

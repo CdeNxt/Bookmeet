@@ -12,6 +12,7 @@
 	import * as Dialog from '$lib/components/ui/dialog';
 	import * as Sheet from '$lib/components/ui/sheet';
 	import DemoBanner from '$lib/components/demo-banner.svelte';
+	import SupportBanner from '$lib/components/support-banner.svelte';
 	import BookingLinkBar from '$lib/components/booking-link-bar.svelte';
 	import type { Snippet } from 'svelte';
 
@@ -130,6 +131,14 @@
 		},
 		{
 			section: null,
+			href: `${base}/console`,
+			label: 'Console',
+			adminOnly: false,
+			operatorOnly: true,
+			icon: `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>`
+		},
+		{
+			section: null,
 			href: `${base}/settings`,
 			label: 'Settings',
 			adminOnly: false,
@@ -141,6 +150,7 @@
 		navItems.filter(
 			(item) =>
 				(!item.adminOnly || $currentUser?.is_admin) &&
+				(!item.operatorOnly || $currentUser?.operator) &&
 				!($authStatus.demo_mode && item.label === 'Calendar') &&
 				(item.requiresFeature !== 'recordings' || recordingsConfigured) &&
 				(item.requiresFeature !== 'assistant' || assistantOn)
@@ -298,6 +308,9 @@
 	<div class="flex h-full flex-col">
 	{#if $authStatus.demo_mode}
 		<DemoBanner />
+	{/if}
+	{#if $currentUser?.support}
+		<SupportBanner user={$currentUser.name} organisation={$currentUser.support.organisation} />
 	{/if}
 	<div class="flex flex-1 overflow-hidden">
 		<!-- Sidebar: a fixed column from `md` up; on a phone it is the drawer below. -->
