@@ -1005,7 +1005,7 @@ func (s *ownerSession) renderPanel(d *ownerDraft) (string, telegram.Markup) {
 		case !s.exceptions:
 			b.WriteString("\n" + exceptionsOffHint)
 		default:
-			b.WriteString("\nYou asked for these outside your usual hours. Tap \"Allow outside my availability\" to confirm you want to offer them.")
+			b.WriteString("\nYou asked for these outside your usual hours. Tap \"Allow outside my hours\" to confirm you want to offer them.")
 		}
 	}
 
@@ -1162,13 +1162,13 @@ func (s *ownerSession) usualWeek(ctx context.Context, etID string) string {
 // so the owner learns it before a guest meets a link with nothing on it.
 const exceptionsOffHint = "These times are not offered while exceptions are off. To offer them, turn on \"Allow exceptions to my availability\" in Settings → AI, then tap the button again. Links you have already sent pick it up too."
 
-// allowRow is the "Allow outside my availability" button: shown only when something on the
+// allowRow is the "Allow outside my hours" button: shown only when something on the
 // panel is outside it, and only when the owner has exceptions switched on.
 func (s *ownerSession) allowRow(d *ownerDraft, cb func(string) string) telegram.Markup {
 	if len(d.Outside) == 0 || !s.exceptions {
 		return nil
 	}
-	label := "Allow outside my availability"
+	label := "Allow outside my hours"
 	if d.OutsideOK {
 		label = "✓ " + label
 	}
@@ -1402,14 +1402,14 @@ func (s *ownerSession) tapDraft(ctx context.Context, d *ownerDraft, op, arg stri
 		// an exception: there would be nothing to offer, or nothing that books.
 		if s.exceptions && len(d.Outside) > 0 && !d.OutsideOK {
 			s.refreshPanel(ctx, d)
-			return "Some of these times are outside your usual hours. Tap \"Allow outside my availability\" to confirm, or change them."
+			return "Some of these times are outside your usual hours. Tap \"Allow outside my hours\" to confirm, or change them."
 		}
 		if d.OutsideAll && !d.OutsideOK {
 			if !s.exceptions {
 				s.say(ctx, "Nothing was made: those times are outside your availability, so the link would offer nothing. "+exceptionsOffHint)
 				return "Outside your availability. No link made."
 			}
-			return "That's outside your availability. Tap \"Allow outside my availability\", or change the times."
+			return "That's outside your availability. Tap \"Allow outside my hours\", or change the times."
 		}
 		// Count again at the tap: the calendar may have filled since the panel was drawn.
 		s.analyse(ctx, d)

@@ -11,6 +11,19 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ## [Unreleased]
 
+## [Bookmeet 1.35.0] - 2026-12-04
+
+### Added
+- **Back to links on the card.** A link opened from the list of personal links in Claude or
+  ChatGPT has a "Back to links" button, also after changing or cancelling it; the list
+  shows the change.
+- **The assistant knows which link is open.** Opening a link on the card tells the
+  assistant which one, so "cancel this link" in the chat means the link on screen.
+
+### Changed
+- One name for one button: Telegram's "Allow outside my availability" is now "Allow
+  outside my hours", the same as on the card and in what the assistant is told.
+
 ## [Bookmeet 1.34.0] - 2026-12-04
 
 ### Added

@@ -483,7 +483,7 @@ func TestMCPAssistant_timesOutsideUsualHoursNeedTheOwnersTap(t *testing.T) {
 	if n := f.count(t, `SELECT COUNT(*) FROM personal_links`); n != 0 {
 		t.Fatalf("%d links before the owner tapped", n)
 	}
-	f.tap(t, "Allow outside my availability")
+	f.tap(t, "Allow outside my hours")
 	f.tap(t, "Create link")
 	if n := f.count(t, `SELECT COUNT(*) FROM personal_links`); n != 1 {
 		t.Fatalf("%d links after the owner's taps; want 1", n)

@@ -78,6 +78,12 @@ create or change a link), `mcp_assistant_book.go` (`book_for_guest`).
   feeds the Meeting type picker. After each tap the card tells the model what happened
   (`ui/update-model-context`). To click through it locally against the real tools:
   `CARDLAB_PORT=3078 go test -tags cardlab -run TestCardLab -timeout 0 ./internal/handler/`.
+- **Back to links, and "this link" (1.35.0).** A card reached from the links list
+  (`listState` in the card) has "Back to links": the list comes back as it was, or is read
+  again when a link on it was cancelled or changed. Opening a link from the list tells the
+  model which one (`ui/update-model-context`, with its `link_id`), and going back tells it
+  none is open; the instructions say "this link" then means that one. A link the model
+  opened itself (`get_personal_link`) has no Back: there is no list behind it.
 - **One tap, not a conversation, for an approval.** Agents are told to call the tool that
   makes the thing (the result carries the Allow card) instead of asking the owner to approve
   in words first, and that the tap can come after their reply. Copy buttons use

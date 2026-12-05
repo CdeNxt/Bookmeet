@@ -107,6 +107,9 @@ button.picked { border-color: var(--accent); }
   // the owner changed with the card's buttons. allowed is the owner's own "Allow outside my
   // hours" tap, for this offer only: any change to the offer takes it back.
   var draft = null, allowed = false, lastOffer = null, typesCache = null;
+  // The list the owner came from, so a link opened from it has a way back. stale means
+  // something on it changed (a link cancelled or changed), so Back reads it again.
+  var listState = null;
 
   function send(msg) { window.parent.postMessage(msg, "*"); }
   function request(method, params) {
@@ -126,7 +129,7 @@ button.picked { border-color: var(--accent); }
     }
     // A result from the assistant's own call starts the card afresh: nothing the owner
     // edited on an earlier card carries over.
-    if (m.method === "ui/notifications/tool-input") { toolArgs = (m.params && m.params.arguments) || {}; draft = null; allowed = false; }
+    if (m.method === "ui/notifications/tool-input") { toolArgs = (m.params && m.params.arguments) || {}; draft = null; allowed = false; listState = null; }
     else if (m.method === "ui/notifications/tool-result") { draft = null; allowed = false; safely(function () { render(toolName, m.params || {}); }); }
     else if (m.method === "ui/notifications/tool-cancelled") card("", "Cancelled", "", '<p class="muted">Nothing was done.</p>');
     else if (m.method === "ui/notifications/host-context-changed") theme(m.params || {});
@@ -164,6 +167,7 @@ button.picked { border-color: var(--accent); }
     return request("tools/call", { name: name, arguments: args || {} }).then(function (res) {
       safely(function () { render(name, res || {}); });
       if (name === "owner_approve") tellModel(res || {});
+      if ((name === "cancel_personal_link" || name === "owner_approve") && res && !res.isError && listState) listState.stale = true;
       if (name === "cancel_personal_link" && res && !res.isError) tell("The owner tapped Cancel link on the BookMeet card. " + (((res.structuredContent || {}).guest_name || "The guest") + "'s link is cancelled and can no longer be used to book."));
       return res;
     }).catch(function (err) {
@@ -331,7 +335,10 @@ button.picked { border-color: var(--accent); }
     }
     if (name === "check_personal_link_offer" || s.windows && s.can_create !== undefined) return renderOffer(s);
     if (name === "create_personal_link" || s.url && s.link_id && s.offer) return renderLink(s, guestName());
-    if (name === "cancel_personal_link") return card("", "Link cancelled", "", '<p>' + esc((s.guest_name ? s.guest_name + "'s link" : "The link") + " can no longer be used to book.") + '</p>');
+    if (name === "cancel_personal_link") {
+      card("", "Link cancelled", "", '<p>' + esc((s.guest_name ? s.guest_name + "'s link" : "The link") + " can no longer be used to book.") + '</p>' + backRow());
+      return wireBack();
+    }
     if (name === "book_for_guest" || s.booking_id && s.when) return renderBooked(s);
     if (name === "list_personal_links" || s.links) return renderLinks(s);
     if (name === "get_personal_link") return renderOneLink(s);
@@ -443,7 +450,8 @@ button.picked { border-color: var(--accent); }
     on("allow-outside", function () { keepName(); allowed = true; renderOffer(s); });
     on("discard", function () {
       var who = guestName();
-      card("", "Discarded", "", '<p class="muted">' + (changing ? "The link is as it was." : "No link was made.") + '</p>');
+      card("", "Discarded", "", '<p class="muted">' + (changing ? "The link is as it was." : "No link was made.") + '</p>' + backRow());
+      wireBack();
       tell("The owner tapped Discard on the BookMeet card" + (who ? " for " + who + "'s link" : "") + ". " + (changing ? "The link was left as it was." : "No link was made.") + " Do not make it unless they ask again.");
       draft = null; allowed = false;
     });
@@ -464,6 +472,7 @@ button.picked { border-color: var(--accent); }
           return callTool("owner_approve", { ticket: sc.approval.ticket, key: key });
         }
         if (res && res.isError) return renderOffer(s, textOf(res) || "That could not be done.");
+        if (sc && sc.url && listState) listState.stale = true;
         safely(function () { render("create_personal_link", res || {}); });
         if (sc && sc.url) tell("The owner tapped " + goLabel + " on the BookMeet card. " + (sc.replaced ? "The link for " : "A link for ") + draft.guest_name +
           (sc.replaced ? " now offers " : " was made, offering ") + offerWords(sc.offer || s) + ". Its address: " + sc.url + ". The owner sends it; you do not.");
@@ -603,8 +612,9 @@ button.picked { border-color: var(--accent); }
     h += '<div class="url"><input id="url-box" readonly value="' + esc(s.url) + '"><button id="copy-url" data-copy-label="Copy link">Copy link</button></div>';
     h += '<div class="actions"><button class="primary" id="copy-msg" data-copy-label="Copy message">Copy message</button>' +
       (s.link_id ? '<button id="change">Change</button><button id="cancel-link">Cancel link</button>' : "") + '</div>';
-    h += '<p class="muted">Send it to ' + esc(guest || "your guest") + ' yourself; BookMeet does not send it.</p>';
+    h += '<p class="muted">Send it to ' + esc(guest || "your guest") + ' yourself; BookMeet does not send it.</p>' + backRow();
     card("ok", "Link ready" + (guest ? " for " + guest : ""), "", h);
+    wireBack();
     on("copy-url", function (b) { copy(s.url, b); });
     on("copy-msg", function (b) { copy(s.message_to_send, b); });
     on("change", function (b) { changeLinkById(s.link_id, b); });
@@ -627,6 +637,7 @@ button.picked { border-color: var(--accent); }
   }
 
   function renderLinks(s) {
+    listState = { s: s, args: listState ? listState.args : toolArgs };
     var h = '<div class="list">';
     (s.links || []).forEach(function (l) {
       h += linkRow(l, l.usable ? '<div class="actions"><button data-open="' + esc(l.link_id) + '">Open</button></div>' : "");
@@ -637,12 +648,32 @@ button.picked { border-color: var(--accent); }
     bindOpen();
   }
 
+  // Opening a link from the list tells the assistant which one, so "this link" in the chat
+  // means the one on screen. The assistant never sees the card otherwise.
   function bindOpen() {
     Array.prototype.forEach.call(document.querySelectorAll("[data-open]"), function (b) {
       b.addEventListener("click", function () {
         toolArgs = { link_id: b.getAttribute("data-open") };
-        callTool("get_personal_link", toolArgs, b);
+        callTool("get_personal_link", toolArgs, b).then(function (res) {
+          var l = res && !res.isError && res.structuredContent;
+          if (!l || !l.link_id) return;
+          tell("The owner opened a personal link on the BookMeet card: " + (l.guest_name || "a guest") + "'s link (link_id " + l.link_id + "), " +
+            (l.meeting || "") + ", " + (l.status_text || "") + ". If they say \"this link\", or ask to change or cancel it without naming one, they mean this link.");
+        });
       });
+    });
+  }
+
+  // Back to links: only on a card reached from the list. The list comes back as it was,
+  // or is read again when something on it changed.
+  function backRow() { return listState ? '<div class="actions"><button id="back-links">Back to links</button></div>' : ""; }
+  function wireBack() {
+    on("back-links", function (btn) {
+      draft = null; allowed = false;
+      tell("The owner went back to the list of personal links on the BookMeet card. No single link is open now.");
+      if (listState.stale) { toolArgs = listState.args; return callTool("list_personal_links", listState.args, btn); }
+      toolArgs = listState.args;
+      renderLinks(listState.s);
     });
   }
 
@@ -654,7 +685,9 @@ button.picked { border-color: var(--accent); }
     h += '</ul>';
     if (s.url) h += '<div class="url"><input id="url-box" readonly value="' + esc(s.url) + '"><button id="copy-url" data-copy-label="Copy link">Copy link</button></div>';
     if (s.usable) h += '<div class="actions"><button id="change">Change</button><button id="cancel-link">Cancel link</button></div>';
+    h += backRow();
     card("", s.guest_name || "Personal link", "", h);
+    wireBack();
     on("copy-url", function (b) { copy(s.url, b); });
     on("change", function (b) { changeLink(s, b); });
     on("cancel-link", function () { confirmCancel(s.link_id, s.guest_name, function () { renderOneLink(s); }); });
