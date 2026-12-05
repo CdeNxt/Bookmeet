@@ -172,40 +172,103 @@ func TestMCPCards_aTapApprovesADirectBookingOutsideHours(t *testing.T) {
 	}
 }
 
-// Show my calendar: the card's own call draws the busy times on the days asked about, and
-// carries no calendar title. Text apps (and so models acting on their own) cannot call it.
-func TestMCPCards_showMyCalendarShowsBusyTimesWithoutTitles(t *testing.T) {
+// Show my calendar: the card's own call draws the days asked about and names what is on the
+// owner's calendar, each event its own block. The names are in the result's _meta and
+// nowhere else: an AI app may show content and structuredContent to its model, even for a
+// call the card made, and keeps _meta for the card. A text app cannot call the tool at all.
+func TestMCPCards_showMyCalendarNamesEventsForTheCardOnly(t *testing.T) {
 	f := newChatFixture(t)
 	clash := f.at(21, 0)
+	day := dayStart(clash, time.UTC)
 	f.cal.mu.Lock()
-	f.cal.busy = []slots.Interval{{Start: clash.Add(-30 * time.Minute), End: clash.Add(30 * time.Minute)}}
-	f.cal.titled = []calendar.BusyEvent{{Title: "Dentist", Start: clash.Add(-30 * time.Minute), End: clash.Add(30 * time.Minute)}}
+	// Free/busy says two stretches; the calendar names the first, and an all-day event on
+	// the day after.
+	f.cal.busy = []slots.Interval{
+		{Start: clash.Add(-30 * time.Minute), End: clash.Add(30 * time.Minute)},
+		{Start: clash.Add(2 * time.Hour), End: clash.Add(3 * time.Hour)},
+	}
+	f.cal.titled = []calendar.BusyEvent{
+		{Title: "Dentist", Start: clash.Add(-30 * time.Minute), End: clash.Add(30 * time.Minute)},
+		{Title: "Conference", Start: day.AddDate(0, 0, 1), End: day.AddDate(0, 0, 2), AllDay: true},
+		{Title: "Next month", Start: clash.AddDate(0, 1, 0), End: clash.AddDate(0, 1, 0).Add(time.Hour)},
+	}
 	f.cal.mu.Unlock()
-	args := map[string]any{"spans": []map[string]any{{"start": clash.UTC().Format(time.RFC3339), "end": clash.Add(time.Hour).UTC().Format(time.RFC3339)}}}
+	args := map[string]any{"dates": []string{day.AddDate(0, 0, 1).Format("2006-01-02")},
+		"spans": []map[string]any{{"start": clash.UTC().Format(time.RFC3339), "end": clash.Add(time.Hour).UTC().Format(time.RFC3339)}}}
 
 	cs := connectCardApp(t, f.h)
 	res := callRaw(t, cs, "show_my_calendar", args)
 	blob, _ := json.Marshal(res)
-	if res.IsError || strings.Contains(string(blob), "Dentist") {
+	if res.IsError || strings.Contains(string(blob), "Next month") {
 		t.Fatalf("show_my_calendar: %s", blob)
 	}
+	// What a model could be shown: times only.
+	forModel, _ := json.Marshal(map[string]any{"content": res.Content, "structuredContent": res.StructuredContent})
+	if len(res.Content) == 0 || strings.Contains(string(forModel), "Dentist") || strings.Contains(string(forModel), "Conference") {
+		t.Fatalf("a calendar title is in content or structuredContent: %s", forModel)
+	}
 	var out calendarDaysOut
-	sc, _ := json.Marshal(res.StructuredContent)
-	if err := json.Unmarshal(sc, &out); err != nil || len(out.Days) == 0 {
-		t.Fatalf("days: %v %s", err, sc)
+	structured(t, res, &out)
+	if !out.Checked || len(out.Days) != 2 {
+		t.Fatalf("days: %s", blob)
 	}
-	busy, asked := 0, 0
-	for _, d := range out.Days {
-		busy += len(d.Busy)
-		asked += len(d.Asked)
+	d := out.Days[0]
+	if len(d.Busy) != 2 || len(d.Asked) != 1 {
+		t.Errorf("busy and asked, as times: %+v", d)
 	}
-	if !out.Checked || busy == 0 || asked == 0 {
-		t.Fatalf("want the busy time and the asked time drawn: %s", sc)
+	// What the card alone gets.
+	var names calendarNames
+	raw, _ := json.Marshal(res.Meta[calendarNamesMeta])
+	if err := json.Unmarshal(raw, &names); err != nil || len(names.Days) != 2 {
+		t.Fatalf("names in _meta: %v %s", err, raw)
+	}
+	n := names.Days[d.Date]
+	if len(n.Events) != 1 || n.Events[0].Label != "Dentist" || n.Events[0].To-n.Events[0].From != 60 || len(n.AllDay) != 0 {
+		t.Errorf("the named event: %+v", n)
+	}
+	// The stretch nothing names stays a plain busy stripe; the named one is not drawn twice.
+	if len(n.Busy) != 1 || n.Busy[0].To-n.Busy[0].From != 60 || n.Busy[0].From == n.Events[0].From {
+		t.Errorf("busy stripes beside the names: %+v", n.Busy)
+	}
+	if next := names.Days[out.Days[1].Date]; len(next.AllDay) != 1 || next.AllDay[0] != "Conference" {
+		t.Errorf("the all-day event: %+v", next)
 	}
 
 	text := connectMCPInternal(t, f.h)
-	if msg := toolError(t, text, "show_my_calendar", args); !strings.Contains(msg, "card") {
+	if msg := toolError(t, text, "show_my_calendar", args); !strings.Contains(msg, "card") || strings.Contains(msg, "Dentist") {
 		t.Errorf("show_my_calendar from a text app: %s", msg)
+	}
+}
+
+// Every tool a model can call, in a card app and in a text app, with a named event on the
+// calendar: no reply carries the event's title. The names are the card's alone.
+func TestMCPCards_noModelToolCarriesACalendarTitle(t *testing.T) {
+	f := newOwnerFixture(t)
+	d2, _ := time.Parse("2006-01-02", date(2))
+	f.cal.mu.Lock()
+	f.cal.busy = []slots.Interval{{Start: d2.Add(10 * time.Hour), End: d2.Add(11 * time.Hour)}}
+	f.cal.titled = []calendar.BusyEvent{{Title: "Xylophone lesson", Start: d2.Add(10 * time.Hour), End: d2.Add(11 * time.Hour)}}
+	f.cal.mu.Unlock()
+	calls := []struct {
+		tool string
+		args map[string]any
+	}{
+		{"show_calendar", map[string]any{"date": date(2), "days": 2}},
+		{"get_available_slots", map[string]any{"event_type_id": "intro", "date_from": date(2), "date_to": date(3)}},
+		{"check_personal_link_offer", map[string]any{"guest_name": "Ann", "windows": []map[string]any{{"date": date(2), "start": "09:00", "end": "12:00"}}}},
+		{"list_bookings", map[string]any{}},
+	}
+	for _, cs := range []*mcp.ClientSession{connectCardApp(t, f.h), connectMCPInternal(t, f.h)} {
+		for _, c := range calls {
+			res := callRaw(t, cs, c.tool, c.args)
+			blob, _ := json.Marshal(res)
+			if res.IsError {
+				t.Errorf("%s: %s", c.tool, blob)
+			}
+			if strings.Contains(string(blob), "Xylophone") {
+				t.Errorf("%s carries a calendar title: %s", c.tool, blob)
+			}
+		}
 	}
 }
 

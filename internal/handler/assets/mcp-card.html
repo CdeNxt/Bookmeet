@@ -84,12 +84,24 @@ button.picked { border-color: var(--accent); }
 .cal .axis span { position: absolute; right: 4px; transform: translateY(-50%); white-space: nowrap; }
 .cal .col { flex: 1; min-width: 0; }
 .cal .axis-col { flex: none; width: 44px; }
-.cal .head { font-size: 12px; font-weight: 600; text-align: center; height: 20px; }
+.cal .head { font-size: 12px; font-weight: 600; text-align: center; height: 20px; white-space: nowrap; overflow: hidden; }
 .cal .day { position: relative; border: 1px solid var(--line); border-radius: 8px; background: var(--soft); overflow: hidden; }
 .cal .line { position: absolute; left: 0; right: 0; border-top: 1px dashed var(--line); }
 .cal .blk { position: absolute; left: 3px; right: 3px; border-radius: 5px; font-size: 11px; line-height: 1.25; padding: 1px 4px; overflow: hidden; }
 .cal .hours { left: 0; right: 0; border-radius: 0; background: var(--bg); }
 .cal .busy { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--muted) 35%, transparent) 0 4px, color-mix(in srgb, var(--muted) 20%, transparent) 4px 8px); color: var(--fg); }
+.cal .event { background: color-mix(in srgb, var(--muted) 20%, var(--bg)); color: var(--fg); border-left: 3px solid var(--muted); }
+.cal .event, .cal .booking { cursor: pointer; }
+.cal .blk b { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal .blk span { display: block; color: var(--muted); white-space: nowrap; overflow: hidden; }
+.cal .tight { gap: 3px; }
+.cal .tight .head { font-size: 10.5px; }
+.cal .tight .blk { padding: 1px 2px; }
+.cal .blk.short { white-space: nowrap; }
+.cal .blk.short b, .cal .blk.short span { display: inline; margin-right: 5px; }
+.cal .allday { min-height: 18px; margin-bottom: 3px; display: flex; flex-direction: column; gap: 2px; }
+.cal .allday span { font-size: 11px; line-height: 1.3; padding: 1px 4px; border-radius: 5px; background: color-mix(in srgb, var(--muted) 20%, var(--bg)); border-left: 3px solid var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.cal .say { min-height: 1.3em; margin: 6px 0 0; }
 .cal .booking { background: color-mix(in srgb, var(--accent) 22%, var(--bg)); color: var(--fg); border-left: 3px solid var(--accent); }
 .cal .asked { background: transparent; border: 2px solid var(--warn); left: 1px; right: 1px; z-index: 2; }
 .cal .legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: 12px; color: var(--muted); margin-top: 8px; }
@@ -263,7 +275,7 @@ button.picked { border-color: var(--accent); }
       request("tools/call", { name: "show_my_calendar", arguments: args }).then(function (res) {
         btn.disabled = false;
         if (!res || res.isError) { btn.textContent = "Show my calendar"; box.innerHTML = '<div class="note bad">' + esc(textOf(res) || "Your calendar could not be shown.") + '</div>'; }
-        else { safely(function () { box.innerHTML = drawCalendar(res.structuredContent || {}); }); box.dataset.open = "1"; btn.textContent = "Hide my calendar"; }
+        else { safely(function () { box.innerHTML = drawCalendar(res.structuredContent || {}, (res._meta || {})["bookmeet/calendarNames"]); }); box.dataset.open = "1"; btn.textContent = "Hide my calendar"; }
         requestAnimationFrame(reportSize);
       }).catch(function (err) {
         btn.disabled = false; btn.textContent = "Show my calendar";
@@ -278,46 +290,95 @@ button.picked { border-color: var(--accent); }
     var ap = h < 12 ? "am" : "pm", h12 = h % 12 || 12;
     return h12 + (m ? ":" + mm : "") + ap;
   }
-  function drawCalendar(c) {
-    var days = c.days || [];
+  // The owner's days. Each calendar event and each BookMeet booking is its own block with
+  // its name and time; two that overlap sit side by side. A busy time nothing names is a
+  // plain stripe. Tapping a block says it in full underneath, for narrow columns and phones.
+  // names: what the server sent for the card alone (the result's _meta), by date. Where a
+  // day has them they replace its plain busy stripes; without them the stripes stay.
+  function drawCalendar(c, names) {
+    var byDate = (names && names.days) || {};
+    var days = (c.days || []).map(function (d) {
+      var n = byDate[d.date];
+      return n ? Object.assign({}, d, { events: n.events || [], all_day: n.all_day || [], busy: n.busy || [] }) : d;
+    });
     if (!days.length) return '<p class="muted">Nothing to show.</p>';
     // The hours shown: everything that happens on these days, with a little room either side.
     var lo = 24 * 60, hi = 0;
     days.forEach(function (d) {
-      [].concat(d.hours || [], d.asked || [], d.bookings || [], d.busy || []).forEach(function (b) { lo = Math.min(lo, b.from); hi = Math.max(hi, b.to); });
+      [].concat(d.hours || [], d.asked || [], d.bookings || [], d.busy || [], d.events || []).forEach(function (b) { lo = Math.min(lo, b.from); hi = Math.max(hi, b.to); });
     });
     if (lo >= hi) { lo = 8 * 60; hi = 18 * 60; }
     lo = Math.max(0, Math.floor(lo / 60) * 60 - 60); hi = Math.min(24 * 60, Math.ceil(hi / 60) * 60 + 60);
-    var span = hi - lo, px = Math.max(220, Math.min(420, span / 60 * 26));
+    var span = hi - lo, px = Math.max(300, Math.min(760, span / 60 * 46));
     function top(m) { return ((Math.max(lo, Math.min(hi, m)) - lo) / span * 100).toFixed(2) + "%"; }
     function height(b) { return ((Math.min(hi, b.to) - Math.max(lo, b.from)) / span * 100).toFixed(2) + "%"; }
+    function when(b) { return clockOf(b.from, c.h24) + "–" + clockOf(b.to, c.h24); }
     function blocks(list, cls, label) {
       return (list || []).map(function (b) {
         if (b.to <= lo || b.from >= hi) return "";
-        var text = label === undefined ? (b.label || "") : label;
-        var title = clockOf(b.from, c.h24) + "–" + clockOf(b.to, c.h24) + (text ? " " + text : "");
-        return '<div class="blk ' + cls + '" style="top:' + top(b.from) + ';height:' + height(b) + '" title="' + esc(title) + '">' + esc(text) + '</div>';
+        var title = when(b) + (label ? " " + label : "");
+        return '<div class="blk ' + cls + '" style="top:' + top(b.from) + ';height:' + height(b) + '" title="' + esc(title) + '">' + esc(label) + '</div>';
       }).join("");
     }
-    var step = span > 10 * 60 ? 120 : 60, axis = "", lines = "";
+    // Named things: events and bookings together, so that two at once share the width.
+    function named(d) {
+      var list = (d.events || []).map(function (b) { return { from: b.from, to: b.to, label: b.label || "", cls: "event" }; })
+        .concat((d.bookings || []).map(function (b) { return { from: b.from, to: b.to, label: b.label || "", cls: "booking" }; }))
+        .filter(function (b) { return b.to > lo && b.from < hi; })
+        .sort(function (x, y) { return x.from - y.from || y.to - x.to; });
+      var out = "", group = [], end = -1;
+      function flush() {
+        var cols = [];
+        group.forEach(function (b) {
+          var i = 0;
+          while (i < cols.length && cols[i] > b.from) i++;
+          cols[i] = b.to; b.col = i;
+        });
+        group.forEach(function (b) {
+          var w = 100 / cols.length, say = when(b) + " " + b.label;
+          var short = (Math.min(hi, b.to) - Math.max(lo, b.from)) / span * px < 32;
+          out += '<div class="blk ' + b.cls + (short ? " short" : "") + '" data-say="' + esc(say) + '" title="' + esc(say) + '" style="top:' + top(b.from) + ';height:' + height(b) +
+            ';left:calc(' + (b.col * w).toFixed(2) + '% + 2px);right:auto;width:calc(' + w.toFixed(2) + '% - 4px)"><b>' + esc(b.label) + '</b><span>' + esc(when(b)) + '</span></div>';
+        });
+        group = [];
+      }
+      list.forEach(function (b) {
+        if (group.length && b.from >= end) flush();
+        group.push(b); end = Math.max(group.length > 1 ? end : -1, b.to);
+      });
+      if (group.length) flush();
+      return out;
+    }
+    var step = span > 14 * 60 ? 120 : 60, axis = "", lines = "";
     for (var m = lo; m <= hi; m += step) {
       axis += '<span style="top:' + top(m) + '">' + esc(clockOf(m, c.h24)) + '</span>';
       lines += '<div class="line" style="top:' + top(m) + '"></div>';
     }
-    var h = '<div class="grid"><div class="col axis-col"><div class="head"></div><div class="axis" style="height:' + px + 'px">' + axis + '</div></div>';
+    var anyAllDay = days.some(function (d) { return (d.all_day || []).length; });
+    var h = '<div class="grid' + (days.length > 3 ? " tight" : "") + '"><div class="col axis-col"><div class="head"></div>' + (anyAllDay ? '<div class="allday"></div>' : "") + '<div class="axis" style="height:' + px + 'px">' + axis + '</div></div>';
     days.forEach(function (d) {
-      h += '<div class="col"><div class="head">' + esc(d.text) + '</div><div class="day" style="height:' + px + 'px">' + lines +
-        blocks(d.hours, "hours", "") + blocks(d.busy, "busy", "Busy") + blocks(d.bookings, "booking") + blocks(d.asked, "asked", "") + '</div></div>';
+      // A week of columns has no room for the month: "Mon 7", the full day on hover.
+      h += '<div class="col"><div class="head" title="' + esc(d.text) + '">' + esc(days.length > 3 ? String(d.text || "").split(" ").slice(0, 2).join(" ") : d.text) + '</div>';
+      if (anyAllDay) h += '<div class="allday">' + (d.all_day || []).map(function (t) { return '<span data-say="' + esc("All day " + t) + '" title="' + esc(t) + '">' + esc(t) + '</span>'; }).join("") + '</div>';
+      h += '<div class="day" style="height:' + px + 'px">' + lines +
+        blocks(d.hours, "hours", "") + blocks(d.busy, "busy", "Busy") + named(d) + blocks(d.asked, "asked", "") + '</div></div>';
     });
-    h += '</div>';
+    h += '</div><p class="say muted" id="calsay" aria-live="polite"></p>';
+    var some = function (k) { return days.some(function (d) { return (d[k] || []).length; }); };
     h += '<div class="legend"><span><i style="background:var(--bg);border:1px solid var(--line)"></i>Your hours</span>' +
-      '<span><i class="busy" style="background:color-mix(in srgb, var(--muted) 35%, transparent)"></i>Busy</span>' +
+      (some("events") || some("all_day") ? '<span><i class="event"></i>On your calendar</span>' : "") +
+      (some("busy") || !some("events") ? '<span><i class="busy" style="background:color-mix(in srgb, var(--muted) 35%, transparent)"></i>Busy</span>' : "") +
       '<span><i style="background:color-mix(in srgb, var(--accent) 22%, var(--bg));border-left:3px solid var(--accent)"></i>BookMeet booking</span>' +
-      (days.some(function (d) { return (d.asked || []).length; }) ? '<span><i style="border:2px solid var(--warn)"></i>Asked for</span>' : "") + '</div>';
+      (some("asked") ? '<span><i style="border:2px solid var(--warn)"></i>Asked for</span>' : "") + '</div>';
     if (!c.calendar_checked) h += '<p class="muted">Your calendar could not be read just now, so busy times are missing.</p>';
+    if (some("events") || some("all_day")) h += '<p class="muted">Names are shown to you only, here on the card. Your assistant sees busy and free times.</p>';
     if (c.zone) h += '<p class="muted">Times in ' + esc(c.zone) + '.</p>';
     return h;
   }
+  document.addEventListener("click", function (e) {
+    var t = e.target && e.target.closest ? e.target.closest("[data-say]") : null, say = document.getElementById("calsay");
+    if (t && say) say.textContent = t.getAttribute("data-say");
+  });
 
   // "Show my calendar" asked in the chat: the days in words straight away (what the
   // assistant was given), then the picture, which the card fetches itself so that the
@@ -328,12 +389,12 @@ button.picked { border-color: var(--accent); }
     days.forEach(function (d) { h += '<div class="item">' + esc(d.summary) + '</div>'; });
     h += '</div>' + (s.owner_timezone ? '<p class="muted">Times in ' + esc(s.owner_timezone) + '.</p>' : "") + '</div>';
     if (!s.calendar_checked) h += '<p class="muted">Your calendar could not be read just now, so busy times may be missing.</p>';
-    var title = days.length === 1 ? "Your calendar, " + days[0].text : "Your calendar";
+    var title = days.length === 1 ? "Your calendar, " + days[0].text : days.length ? "Your calendar, " + days[0].text + " to " + days[days.length - 1].text : "Your calendar";
     card("", title, (s.meeting ? "Open times are for " + s.meeting + (s.duration_minutes ? " (" + s.duration_minutes + " min)" : "") + "." : ""), h);
     request("tools/call", { name: "show_my_calendar", arguments: { event_type: s.event_type || "", dates: s.dates || [] } }).then(function (res) {
       if (!res || res.isError) return; // the words stay
       var box = document.getElementById("cal");
-      if (box) safely(function () { box.innerHTML = drawCalendar(res.structuredContent || {}); });
+      if (box) safely(function () { box.innerHTML = drawCalendar(res.structuredContent || {}, (res._meta || {})["bookmeet/calendarNames"]); });
       requestAnimationFrame(reportSize);
     }).catch(function () {});
   }

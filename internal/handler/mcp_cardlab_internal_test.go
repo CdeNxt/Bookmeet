@@ -20,6 +20,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/calnode/calnode/internal/calendar"
 	"github.com/calnode/calnode/internal/slots"
 )
 
@@ -47,7 +48,16 @@ func TestCardLab(t *testing.T) {
 	// Something on the calendar on day 2, and a normal working week, for the calendar card.
 	d2, _ := time.Parse("2006-01-02", date(2))
 	f.cal.mu.Lock()
-	f.cal.busy = []slots.Interval{{Start: d2.Add(14 * time.Hour), End: d2.Add(15*time.Hour + 30*time.Minute)}}
+	at := func(h, m int) time.Time { return d2.Add(time.Duration(h)*time.Hour + time.Duration(m)*time.Minute) }
+	f.cal.busy = []slots.Interval{{Start: at(9, 0), End: at(10, 0)}, {Start: at(11, 30), End: at(13, 0)}, {Start: at(14, 0), End: at(15, 30)}, {Start: at(16, 0), End: at(16, 30)}}
+	// Named events, two of them at once, an all-day one, and a busy time nothing names (4pm).
+	f.cal.titled = []calendar.BusyEvent{
+		{Title: "Stand-up", Start: at(9, 0), End: at(9, 30)},
+		{Title: "Dentist", Start: at(11, 30), End: at(12, 30)},
+		{Title: "Lunch with Sam", Start: at(12, 0), End: at(13, 0)},
+		{Title: "Quarterly planning review", Start: at(14, 0), End: at(15, 30)},
+		{Title: "School holiday", Start: d2, End: d2.AddDate(0, 0, 1), AllDay: true},
+	}
 	f.cal.mu.Unlock()
 	if _, err := f.h.db.Exec(`UPDATE availability_rules SET start_time = '09:00', end_time = '17:00' WHERE start_time = '00:00'`); err != nil {
 		t.Fatal(err)

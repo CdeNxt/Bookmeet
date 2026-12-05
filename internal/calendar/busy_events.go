@@ -9,12 +9,16 @@ import (
 // an interval, with its title.
 //
 // A title is the one piece of calendar content this program ever reads, and it has exactly
-// one reader: the host themselves, when they are asked whether to book over it. It must not
-// be shown to a guest, sent to a model, or stored.
+// one reader: the host themselves, when they are asked whether to book over it or when
+// they look at their own calendar on BookMeet's card. It must not be shown to a guest, sent
+// to a model, or stored.
 type BusyEvent struct {
 	Title string
 	Start time.Time
 	End   time.Time
+	// AllDay: the event has dates, not times. Start and End are then midnight UTC of its
+	// first day and of the day after its last, whatever zone the host is in.
+	AllDay bool
 }
 
 // BusyEventLister is implemented by providers that can name what makes a time busy. It is

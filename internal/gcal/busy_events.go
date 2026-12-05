@@ -43,8 +43,10 @@ func (c *Client) BusyEvents(ctx context.Context, userID string, from, to time.Ti
 				"timeMax":      {to.UTC().Format(time.RFC3339)},
 				"singleEvents": {"true"},
 				"orderBy":      {"startTime"},
-				"maxResults":   {"10"},
-				"fields":       {"items(summary,status,transparency,start,end)"},
+				// Enough for a busy week on one calendar: the owner's calendar card asks
+				// for up to seven days at once.
+				"maxResults": {"250"},
+				"fields":     {"items(summary,status,transparency,start,end)"},
 			}
 			req, err := http.NewRequestWithContext(ctx, http.MethodGet,
 				c.apiBase+"/calendars/"+url.PathEscape(calID)+"/events?"+q.Encode(), nil)
@@ -78,7 +80,7 @@ func (c *Client) BusyEvents(ctx context.Context, userID string, from, to time.Ti
 				if title == "" {
 					title = "(no title)"
 				}
-				out = append(out, calendar.BusyEvent{Title: title, Start: start, End: end})
+				out = append(out, calendar.BusyEvent{Title: title, Start: start, End: end, AllDay: it.Start.DateTime == ""})
 			}
 		}
 	}
