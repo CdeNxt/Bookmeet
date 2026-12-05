@@ -39,9 +39,12 @@ The console never opens an organisation's database. It asks the organisation's h
 - **Web admin only.** `NotForSupport` refuses a support session everything that would
   outlive it or leave the web admin: API keys, passwords, the Telegram link, ownership,
   deleting a user, revoking sessions, invitations, roles, restoring a user, creating or
-  changing a webhook, the mail, storage and assistant (bot token) settings, and a CalDAV
-  calendar. Signing out, or anyone revoking the person's sessions, ends the session and
-  writes the end to the log (`OnSupportEnd`). `sessionUser` does not accept a support session, so
+  changing a webhook, the mail, storage and assistant (bot token) settings, a CalDAV
+  calendar, a personal link's address (it outlives the hour), and disconnecting an AI app
+  or Telegram. Signing out, or anything that deletes the person's sessions (revoking them,
+  a password change, an admin setting the password, a password reset), ends the session and
+  writes the end to the log (`OnSupportEnd`): **code that deletes `sessions` rows collects
+  `supportSessionsOf` first and calls `noteSupportEnded` after** (review note 17.6). `sessionUser` does not accept a support session, so
   connecting an AI app, a calendar or Zoom, joining a room as host and approving by email
   all ask for the person's own browser. **A new route that mints a credential, or acts as
   the person outside the admin, gets `NotForSupport`.**
