@@ -66,6 +66,16 @@ h2 { font-size: 13px; color: var(--muted); font-weight: 600; margin: 14px 0 4px;
 .quote { border-left: 3px solid var(--line); padding: 2px 10px; color: var(--fg); font-style: italic; margin: 6px 0; overflow-wrap: anywhere; }
 .muted { color: var(--muted); }
 .empty { color: var(--muted); padding: 8px 0; }
+.field { display: grid; gap: 4px; margin: 8px 0; }
+.field span { color: var(--muted); font-size: 13px; }
+.field input, .win input { font: inherit; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--soft); color: var(--fg); min-width: 0; }
+.win { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px 10px; border-radius: 10px; background: var(--soft); margin: 6px 0; }
+.win input { background: var(--bg); }
+.win .to { color: var(--muted); }
+.win button { margin-left: auto; padding: 6px 10px; background: var(--bg); }
+.actions.edit button { padding: 7px 12px; font-size: 13px; }
+button.danger { background: var(--bad-soft); border-color: color-mix(in srgb, var(--bad) 40%, var(--line)); color: var(--bad); font-weight: 600; }
+button.picked { border-color: var(--accent); }
 .manual { width: 100%; font: inherit; font-size: 13px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--accent); background: var(--soft); color: var(--fg); resize: none; margin-top: 6px; }
 /* Show my calendar: the days side by side, the hours down the left. */
 .cal { margin-top: 12px; }
@@ -93,6 +103,10 @@ h2 { font-size: 13px; color: var(--muted); font-weight: 600; margin: 14px 0 4px;
   "use strict";
   // ── the app connection (MCP Apps, JSON-RPC over postMessage) ──────────────────────
   var nextId = 1, pending = {}, toolName = "", toolArgs = {}, root = document.getElementById("root");
+  // The offer as the owner has it on the card: what the assistant asked for, then whatever
+  // the owner changed with the card's buttons. allowed is the owner's own "Allow outside my
+  // hours" tap, for this offer only: any change to the offer takes it back.
+  var draft = null, allowed = false, lastOffer = null, typesCache = null;
 
   function send(msg) { window.parent.postMessage(msg, "*"); }
   function request(method, params) {
@@ -110,8 +124,10 @@ h2 { font-size: 13px; color: var(--muted); font-weight: 600; margin: 14px 0 4px;
       if (m.error) p.reject(new Error(m.error.message || "The app refused that.")); else p.resolve(m.result);
       return;
     }
-    if (m.method === "ui/notifications/tool-input") toolArgs = (m.params && m.params.arguments) || {};
-    else if (m.method === "ui/notifications/tool-result") safely(function () { render(toolName, m.params || {}); });
+    // A result from the assistant's own call starts the card afresh: nothing the owner
+    // edited on an earlier card carries over.
+    if (m.method === "ui/notifications/tool-input") { toolArgs = (m.params && m.params.arguments) || {}; draft = null; allowed = false; }
+    else if (m.method === "ui/notifications/tool-result") { draft = null; allowed = false; safely(function () { render(toolName, m.params || {}); }); }
     else if (m.method === "ui/notifications/tool-cancelled") card("", "Cancelled", "", '<p class="muted">Nothing was done.</p>');
     else if (m.method === "ui/notifications/host-context-changed") theme(m.params || {});
   });
@@ -148,6 +164,7 @@ h2 { font-size: 13px; color: var(--muted); font-weight: 600; margin: 14px 0 4px;
     return request("tools/call", { name: name, arguments: args || {} }).then(function (res) {
       safely(function () { render(name, res || {}); });
       if (name === "owner_approve") tellModel(res || {});
+      if (name === "cancel_personal_link" && res && !res.isError) tell("The owner tapped Cancel link on the BookMeet card. " + (((res.structuredContent || {}).guest_name || "The guest") + "'s link is cancelled and can no longer be used to book."));
       return res;
     }).catch(function (err) {
       if (button) { button.disabled = false; button.textContent = button.dataset.label; }
@@ -160,7 +177,10 @@ h2 { font-size: 13px; color: var(--muted); font-weight: 600; margin: 14px 0 4px;
   function tellModel(res) {
     var s = res.structuredContent || {};
     var said = res.isError ? "Nothing was done: " + textOf(res) : (s.result || textOf(res));
-    request("ui/update-model-context", { content: [{ type: "text", text: "The owner tapped the approval button on the BookMeet card. " + said }] }).catch(function () {});
+    tell("The owner tapped the approval button on the BookMeet card. " + said);
+  }
+  function tell(text) {
+    request("ui/update-model-context", { content: [{ type: "text", text: text }] }).catch(function () {});
   }
 
   // ── drawing ──────────────────────────────────────────────────────────────────────
@@ -305,12 +325,13 @@ h2 { font-size: 13px; color: var(--muted); font-weight: 600; margin: 14px 0 4px;
     if (res.isError) return showError(textOf(res) || "That could not be done.");
     if (s.approval) return renderApproval(s.approval, (res._meta || {})["bookmeet/approvalKey"]);
     if (name === "owner_approve") {
-      if (s.link) return renderLink(s.link, toolArgs.guest_name);
+      if (s.link) return renderLink(s.link, guestName());
       if (s.booked) return renderBooked(s.booked);
       return card("ok", s.result || "Done", "", "");
     }
     if (name === "check_personal_link_offer" || s.windows && s.can_create !== undefined) return renderOffer(s);
-    if (name === "create_personal_link" || s.url && s.link_id && s.offer) return renderLink(s, toolArgs.guest_name);
+    if (name === "create_personal_link" || s.url && s.link_id && s.offer) return renderLink(s, guestName());
+    if (name === "cancel_personal_link") return card("", "Link cancelled", "", '<p>' + esc((s.guest_name ? s.guest_name + "'s link" : "The link") + " can no longer be used to book.") + '</p>');
     if (name === "book_for_guest" || s.booking_id && s.when) return renderBooked(s);
     if (name === "list_personal_links" || s.links) return renderLinks(s);
     if (name === "get_personal_link") return renderOneLink(s);
@@ -331,39 +352,235 @@ h2 { font-size: 13px; color: var(--muted); font-weight: 600; margin: 14px 0 4px;
     return '<span class="badge ' + cls + '">' + esc(label) + '</span>';
   }
 
-  // The offer: Telegram's details panel.
-  function renderOffer(s) {
-    var guest = toolArgs.guest_name || "";
-    var h = rows([["Guest", guest], ["Meeting", s.meeting + (s.duration_minutes ? " · " + s.duration_minutes + " min" : "")], ["Place", s.place]]);
+  // ── the offer: Telegram's details panel, every action a button ───────────────────
+  function guestName() { return (draft && draft.guest_name) || toolArgs.guest_name || ""; }
+  function draftFrom(a) {
+    return { guest_name: a.guest_name || "", guest_email: a.guest_email || "", topic: a.topic || "", event_type: a.event_type || "",
+      windows: (a.windows || []).map(function (w) { return { date: w.date, start: w.start || "", end: w.end || "" }; }),
+      place_query: a.place_query || "", place: a.place || "", replaces_link_id: a.replaces_link_id || "" };
+  }
+  function offerArgs() {
+    var a = { windows: draft.windows.map(function (w) { var o = { date: w.date }; if (w.start && w.end) { o.start = w.start; o.end = w.end; } return o; }) };
+    ["event_type", "place_query", "place", "replaces_link_id"].forEach(function (k) { if (draft[k]) a[k] = draft[k]; });
+    return a;
+  }
+  function createArgs() {
+    var a = offerArgs();
+    ["guest_name", "guest_email", "topic"].forEach(function (k) { if (draft[k]) a[k] = draft[k]; });
+    return a;
+  }
+  // The offer in words, for the assistant: the server's own text for each stretch.
+  function offerWords(s) {
+    var w = (s.windows || []).map(function (x) { return x.text; }).join("; ");
+    return (s.meeting || "") + (w ? ", " + w : "") + (s.place ? ", at " + s.place : "");
+  }
+  // recheck runs the same check the assistant runs, on the offer as the owner now has it.
+  // If the change cannot be checked, the offer goes back to how it was and says why.
+  function recheck(button, before, opening) {
+    if (button) { button.disabled = true; button.textContent = "Working…"; }
+    allowed = false;
+    return request("tools/call", { name: "check_personal_link_offer", arguments: offerArgs() }).then(function (res) {
+      if (!res || res.isError) throw new Error(textOf(res) || "That could not be checked.");
+      var s = res.structuredContent || {};
+      safely(function () { renderOffer(s); });
+      if (!opening) tell("The owner changed this offer on the BookMeet card" + (draft.guest_name ? " (for " + draft.guest_name + ")" : "") + ". It is now: " + offerWords(s) +
+        ". No link is made or changed yet: the owner does that with the card's button.");
+    }).catch(function (err) {
+      if (before) draft = before;
+      if (lastOffer) safely(function () { renderOffer(lastOffer, err.message); }); else showError(err.message);
+    });
+  }
+  function snapshot() { return JSON.parse(JSON.stringify(draft)); }
+
+  function renderOffer(s, problem) {
+    if (!draft) draft = draftFrom(toolArgs);
+    lastOffer = s;
+    // The editor starts from the stretches as the server wrote them, in the owner's zone.
+    var ws = s.windows || [];
+    if (ws.length && ws.every(function (w) { return w.date && w.from && w.to; })) {
+      draft.windows = ws.map(function (w) { return { date: w.date, start: w.from, end: w.to }; });
+    }
+    var guest = draft.guest_name, changing = !!draft.replaces_link_id;
+    var h = "";
+    if (problem) h += '<div class="note bad">' + esc(problem) + '</div>';
+    if (!guest) {
+      h += '<label class="field"><span>Who is the link for?</span><input id="guest-name" autocomplete="off" maxlength="200" placeholder="Their name"></label>' +
+        '<label class="field"><span>Their email (optional)</span><input id="guest-email" type="email" autocomplete="off" placeholder="name@example.com"></label>';
+    }
+    h += rows([["Guest", guest], ["Meeting", s.meeting + (s.duration_minutes ? " · " + s.duration_minutes + " min" : "")], ["Place", s.place]]);
     h += '<ul class="windows">';
-    (s.windows || []).forEach(function (w) { h += '<li><span>' + esc(w.text) + '</span>' + verdictBadge(w) + '</li>'; });
+    ws.forEach(function (w) { h += '<li><span>' + esc(w.text) + '</span>' + verdictBadge(w) + '</li>'; });
     h += '</ul>';
     if (s.skipped_days && s.skipped_days.length) h += '<p class="muted">Left out (not a working day): ' + esc(s.skipped_days.join(", ")) + '</p>';
-    if (s.needs_owner_approval) h += '<div class="note warn">Some of these times are outside your usual booking rules. Allow them to include them in the link.</div>';
-    else if (!s.can_create) h += '<div class="note bad">' + esc(s.advice) + '</div>';
+    var options = !s.place && s.place_options && s.place_options.length ? s.place_options : [];
+    if (options.length) {
+      h += '<h2>Which place?</h2><div class="list">';
+      options.forEach(function (p, i) { h += '<button data-place="' + i + '">' + esc(p) + '</button>'; });
+      h += '</div>';
+    } else if (draft.place_query && !s.place) h += '<div class="note warn">No place was found for “' + esc(draft.place_query) + '”. Tap Place to try other words.</div>';
     var canGo = s.can_create || (s.needs_owner_approval && s.times_offered > 0);
-    var label = s.needs_owner_approval ? "Allow and create link" : "Create link";
-    var spans = (s.windows || []).filter(function (w) { return w.start && w.end; });
-    if (canGo && guest) h += '<div class="actions"><button class="primary" id="go">' + esc(label) + '</button>' + calendarButton(spans) + '</div>';
-    else {
-      if (canGo) h += '<p class="muted">Tell your assistant who the link is for, and it will make it.</p>';
-      if (spans.length) h += '<div class="actions">' + calendarButton(spans) + '</div>';
-    }
-    card("", guest ? "Personal link for " + guest : "Personal link", s.owner_timezone ? "Times in " + s.owner_timezone : "", h);
-    wireCalendar(toolArgs.event_type, spans);
+    var needsAllow = s.needs_owner_approval && !allowed;
+    if (s.needs_owner_approval && allowed) h += '<div class="note ok">Allowed. The link will include the times outside your usual booking rules.</div>';
+    else if (s.needs_owner_approval && canGo) h += '<div class="note warn">Some of these times are outside your usual booking rules. Tap “Allow outside my hours” to include them, or change the times.</div>';
+    else if (!s.can_create) h += '<div class="note bad">' + esc(s.advice) + '</div>';
+    h += '<div class="actions edit"><button id="ed-type">Meeting type</button><button id="ed-times">Days and times</button>' +
+      (s.can_have_place ? '<button id="ed-place">Place</button>' : "") + '</div>';
+    var spans = ws.filter(function (w) { return w.start && w.end; });
+    var goLabel = changing ? "Save changes" : "Create link";
+    h += '<div class="actions">';
+    if (canGo && needsAllow) h += '<button class="primary" id="allow-outside">Allow outside my hours</button>';
+    else if (canGo) h += '<button class="primary" id="go">' + goLabel + '</button>';
+    h += calendarButton(spans) + '<button id="discard">Discard</button></div>';
+    var title = changing ? "Change " + (guest ? guest + "'s link" : "link") : (guest ? "Personal link for " + guest : "Personal link");
+    card("", title, s.owner_timezone ? "Times in " + s.owner_timezone : "", h);
+    wireCalendar(draft.event_type, spans);
+    on("ed-type", function (btn) { keepName(); renderTypes(btn); });
+    on("ed-times", function () { keepName(); renderTimes(s); });
+    on("ed-place", function () { keepName(); renderPlace(); });
+    Array.prototype.forEach.call(document.querySelectorAll("[data-place]"), function (b) {
+      b.addEventListener("click", function () { keepName(); var before = snapshot(); draft.place = options[+b.getAttribute("data-place")]; recheck(b, before); });
+    });
+    on("allow-outside", function () { keepName(); allowed = true; renderOffer(s); });
+    on("discard", function () {
+      var who = guestName();
+      card("", "Discarded", "", '<p class="muted">' + (changing ? "The link is as it was." : "No link was made.") + '</p>');
+      tell("The owner tapped Discard on the BookMeet card" + (who ? " for " + who + "'s link" : "") + ". " + (changing ? "The link was left as it was." : "No link was made.") + " Do not make it unless they ask again.");
+      draft = null; allowed = false;
+    });
     on("go", function (btn) {
-      // One tap: make the link. If it needs the owner's approval, this same tap (on a button
-      // that said "Allow") is it, so go straight on without showing a second Allow.
+      keepName();
+      if (!draft.guest_name) {
+        var box = document.getElementById("guest-name");
+        if (box) { box.focus(); box.style.borderColor = "var(--bad)"; box.placeholder = "Type their name first"; }
+        return;
+      }
+      // The owner's tap makes the link. Times outside their rules were allowed with their
+      // own tap just before (allowed), so the approval the server asks for is given here.
       btn.disabled = true; btn.textContent = "Working…";
-      request("tools/call", { name: "create_personal_link", arguments: toolArgs }).then(function (res) {
+      request("tools/call", { name: "create_personal_link", arguments: createArgs() }).then(function (res) {
         var sc = res && res.structuredContent;
         var key = res && res._meta && res._meta["bookmeet/approvalKey"];
-        if (sc && sc.approval && key && s.needs_owner_approval && !res.isError) {
+        if (sc && sc.approval && key && allowed && !res.isError) {
           return callTool("owner_approve", { ticket: sc.approval.ticket, key: key });
         }
+        if (res && res.isError) return renderOffer(s, textOf(res) || "That could not be done.");
         safely(function () { render("create_personal_link", res || {}); });
-      }).catch(function (err) { showError(err.message); });
+        if (sc && sc.url) tell("The owner tapped " + goLabel + " on the BookMeet card. " + (sc.replaced ? "The link for " : "A link for ") + draft.guest_name +
+          (sc.replaced ? " now offers " : " was made, offering ") + offerWords(sc.offer || s) + ". Its address: " + sc.url + ". The owner sends it; you do not.");
+      }).catch(function (err) { renderOffer(s, err.message); });
     });
+  }
+  // The name box's contents survive a trip to another view.
+  function keepName() {
+    var n = document.getElementById("guest-name"), e = document.getElementById("guest-email");
+    if (n && n.value.trim()) draft.guest_name = n.value.trim();
+    if (e && e.value.trim()) draft.guest_email = e.value.trim();
+  }
+
+  // Meeting type: the owner's types, from a tool only this card calls.
+  function renderTypes(btn) {
+    function draw(types) {
+      var h = '<div class="list"><button data-type=""' + (draft.event_type ? "" : ' class="picked"') + '>Any meeting type (your guest picks)</button>';
+      types.forEach(function (t) {
+        h += '<button data-type="' + esc(t.slug) + '"' + (draft.event_type === t.slug ? ' class="picked"' : "") + '>' + esc(t.name) + ' · ' + esc(t.minutes) + ' min' + (t.in_person ? ' · in person' : '') + '</button>';
+      });
+      h += '</div><div class="actions"><button id="back">Back</button></div>';
+      card("", "Meeting type", "", h);
+      on("back", function () { renderOffer(lastOffer); });
+      Array.prototype.forEach.call(document.querySelectorAll("[data-type]"), function (b) {
+        b.addEventListener("click", function () {
+          var before = snapshot(); draft.event_type = b.getAttribute("data-type");
+          recheck(b, before);
+        });
+      });
+    }
+    if (typesCache) return draw(typesCache);
+    if (btn) { btn.disabled = true; btn.textContent = "Loading…"; }
+    request("tools/call", { name: "card_meeting_types", arguments: {} }).then(function (res) {
+      if (!res || res.isError) throw new Error(textOf(res) || "Your meeting types could not be read.");
+      typesCache = (res.structuredContent || {}).types || [];
+      safely(function () { draw(typesCache); });
+    }).catch(function (err) { renderOffer(lastOffer, err.message); });
+  }
+
+  // Days and times: one row per day and stretch, in the owner's own zone. Nothing here does
+  // time arithmetic: the rows go back to the server as typed, and it checks them.
+  function renderTimes(s) {
+    var ws = draft.windows.map(function (w) { return { date: w.date, start: w.start, end: w.end }; });
+    function read() {
+      Array.prototype.forEach.call(document.querySelectorAll(".win"), function (row, i) {
+        var f = row.querySelectorAll("input");
+        ws[i] = { date: f[0].value, start: f[1].value, end: f[2].value };
+      });
+    }
+    function draw(problem) {
+      var h = problem ? '<div class="note bad">' + esc(problem) + '</div>' : "";
+      ws.forEach(function (w, i) {
+        h += '<div class="win"><input type="date" aria-label="Day" value="' + esc(w.date) + '"' + (s.today ? ' min="' + esc(s.today) + '"' : "") + '>' +
+          '<input type="time" aria-label="From" value="' + esc(w.start) + '"><span class="to">to</span><input type="time" aria-label="To" value="' + esc(w.end) + '">' +
+          '<button data-rm="' + i + '">Remove</button></div>';
+      });
+      if (!ws.length) h += '<p class="empty">No days yet.</p>';
+      h += '<p class="muted">Leave both times empty to offer your usual hours that day.</p>';
+      h += '<div class="actions"><button id="add-day">Add a day</button><button class="primary" id="done">Done</button><button id="back">Back</button></div>';
+      card("", "Days and times", s.owner_timezone ? "Times in " + s.owner_timezone : "", h);
+      on("add-day", function () { read(); var last = ws[ws.length - 1]; ws.push({ date: "", start: last ? last.start : "", end: last ? last.end : "" }); draw(); });
+      on("back", function () { renderOffer(lastOffer); });
+      Array.prototype.forEach.call(document.querySelectorAll("[data-rm]"), function (b) {
+        b.addEventListener("click", function () { read(); ws.splice(+b.getAttribute("data-rm"), 1); draw(); });
+      });
+      on("done", function (btn) {
+        read();
+        if (!ws.length) return draw("Add at least one day.");
+        for (var i = 0; i < ws.length; i++) {
+          if (!ws[i].date) return draw("Pick a day for each row, or remove the row.");
+          if (!ws[i].start !== !ws[i].end) return draw("Give both a start and an end time, or leave both empty.");
+          if (ws[i].start && ws[i].start >= ws[i].end) return draw("Each end time has to be after its start time.");
+        }
+        var before = snapshot(); draft.windows = ws;
+        recheck(btn, before);
+      });
+    }
+    draw();
+  }
+
+  // Place: the owner types it, BookMeet looks it up, the owner picks one of the results.
+  function renderPlace() {
+    var h = '<label class="field"><span>Where will you meet?</span><input id="place-q" maxlength="200" placeholder="A café, an office, an address" value="' + esc(draft.place_query) + '"></label>';
+    h += '<div class="actions"><button class="primary" id="find">Find place</button>' + (draft.place_query ? '<button id="no-place">Remove place</button>' : "") + '<button id="back">Back</button></div>';
+    card("", "Place", "For a meeting in person.", h);
+    on("back", function () { renderOffer(lastOffer); });
+    on("find", function (btn) {
+      var q = document.getElementById("place-q").value.trim();
+      if (!q) return document.getElementById("place-q").focus();
+      var before = snapshot(); draft.place_query = q; draft.place = "";
+      recheck(btn, before);
+    });
+    on("no-place", function (btn) { var before = snapshot(); draft.place_query = ""; draft.place = ""; recheck(btn, before); });
+  }
+
+  // Change a made link: the same panel, on the link's own offer. It keeps its address.
+  function changeLink(l, button) {
+    draft = { guest_name: l.guest_name || guestName(), guest_email: l.guest_email || (draft && draft.guest_email) || "", topic: l.topic || (draft && draft.topic) || "",
+      event_type: l.event_type || "", place_query: l.place || "", place: l.place || "", replaces_link_id: l.link_id,
+      windows: (l.windows || []).map(function (w) { return { date: w.date, start: w.from, end: w.to }; }) };
+    lastOffer = null;
+    recheck(button, null, true);
+  }
+  // A made link is changed from what BookMeet holds for it, read again at the tap.
+  function changeLinkById(linkId, button) {
+    if (button) { button.disabled = true; button.textContent = "Working…"; }
+    request("tools/call", { name: "get_personal_link", arguments: { link_id: linkId } }).then(function (res) {
+      if (!res || res.isError) throw new Error(textOf(res) || "That link could not be read.");
+      changeLink(res.structuredContent || {}, button);
+    }).catch(function (err) { showError(err.message); });
+  }
+  // Cancel link asks once, in the button's own words, like the Telegram panel.
+  function confirmCancel(linkId, guest, back) {
+    card("warn", "Cancel " + (guest ? guest + "'s link" : "this link") + "?", "", '<p>' + esc(guest || "Your guest") + ' will no longer be able to book with it. A meeting already booked stays booked.</p>' +
+      '<div class="actions"><button class="danger" id="yes-cancel">Cancel link</button><button id="keep">Keep it</button></div>');
+    on("keep", back);
+    on("yes-cancel", function (btn) { callTool("cancel_personal_link", { link_id: linkId }, btn); });
   }
 
   // An approval only the owner's tap can give.
@@ -384,11 +601,14 @@ h2 { font-size: 13px; color: var(--muted); font-weight: 600; margin: 14px 0 4px;
   function renderLink(s, guest) {
     var h = '<p>' + (s.replaced ? "It is the same address as before. " : "") + 'It takes one booking, and expires ' + esc(s.expires && s.expires.text) + '.</p>';
     h += '<div class="url"><input id="url-box" readonly value="' + esc(s.url) + '"><button id="copy-url" data-copy-label="Copy link">Copy link</button></div>';
-    h += '<div class="actions"><button class="primary" id="copy-msg" data-copy-label="Copy message">Copy message</button></div>';
+    h += '<div class="actions"><button class="primary" id="copy-msg" data-copy-label="Copy message">Copy message</button>' +
+      (s.link_id ? '<button id="change">Change</button><button id="cancel-link">Cancel link</button>' : "") + '</div>';
     h += '<p class="muted">Send it to ' + esc(guest || "your guest") + ' yourself; BookMeet does not send it.</p>';
     card("ok", "Link ready" + (guest ? " for " + guest : ""), "", h);
     on("copy-url", function (b) { copy(s.url, b); });
     on("copy-msg", function (b) { copy(s.message_to_send, b); });
+    on("change", function (b) { changeLinkById(s.link_id, b); });
+    on("cancel-link", function () { confirmCancel(s.link_id, guest, function () { renderLink(s, guest); }); });
   }
 
   function renderBooked(b) {
@@ -433,8 +653,11 @@ h2 { font-size: 13px; color: var(--muted); font-weight: 600; margin: 14px 0 4px;
     (s.windows || []).forEach(function (w) { h += '<li><span>' + esc(w.text) + '</span></li>'; });
     h += '</ul>';
     if (s.url) h += '<div class="url"><input id="url-box" readonly value="' + esc(s.url) + '"><button id="copy-url" data-copy-label="Copy link">Copy link</button></div>';
+    if (s.usable) h += '<div class="actions"><button id="change">Change</button><button id="cancel-link">Cancel link</button></div>';
     card("", s.guest_name || "Personal link", "", h);
     on("copy-url", function (b) { copy(s.url, b); });
+    on("change", function (b) { changeLink(s, b); });
+    on("cancel-link", function () { confirmCancel(s.link_id, s.guest_name, function () { renderOneLink(s); }); });
   }
 })();
 </script>

@@ -66,6 +66,18 @@ create or change a link), `mcp_assistant_book.go` (`book_for_guest`).
 - **"Show my calendar" on a card** (`mcp_card_calendar.go`, app-only `show_my_calendar`):
   the days a card is about, with usual hours, busy times, the owner's Bookmeet bookings and
   the times asked for. Busy times only, never titles, for the reason above.
+- **Every Telegram panel action is a button on the card (J, 2026-12-04; 1.34.0).** The offer
+  card (`renderOffer` in `assets/mcp-card.html`) has Meeting type, Days and times, Place,
+  "Allow outside my hours" (its own tap, taken back by any change to the offer), Create link
+  or Save changes, and Discard, plus a name box when the assistant gave no guest. A made link
+  and an opened link have Change (same address, `replaces_link_id`) and Cancel link (asks
+  once). The card holds no booking logic: every edit re-runs `check_personal_link_offer`, and
+  create is `create_personal_link`, then `owner_approve` with the ticket when the owner had
+  tapped Allow. The card does no time arithmetic: `mcpTimeSpan` carries `date`/`from`/`to`
+  in the owner's zone to pass straight back as windows. `card_meeting_types` (app-only)
+  feeds the Meeting type picker. After each tap the card tells the model what happened
+  (`ui/update-model-context`). To click through it locally against the real tools:
+  `CARDLAB_PORT=3078 go test -tags cardlab -run TestCardLab -timeout 0 ./internal/handler/`.
 - **One tap, not a conversation, for an approval.** Agents are told to call the tool that
   makes the thing (the result carries the Allow card) instead of asking the owner to approve
   in words first, and that the tap can come after their reply. Copy buttons use

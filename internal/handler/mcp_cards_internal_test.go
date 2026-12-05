@@ -328,3 +328,85 @@ func realBookingClock(t *testing.T) {
 	bookingNow = time.Now
 	t.Cleanup(func() { bookingNow = pinned })
 }
+
+// The card's buttons work from what the server hands it, so nobody converts a time zone:
+// every stretch comes back as a window to pass straight back, a made link says which
+// meeting type it is for, and the card's own tool lists the types to choose from.
+func TestMCPCards_theCardGetsWhatItsButtonsNeed(t *testing.T) {
+	f := newOwnerFixture(t)
+	cs := connectCardApp(t, f.h)
+	window := []map[string]any{{"date": date(2), "start": "10:00", "end": "12:00"}}
+
+	var check mcpOfferCheck
+	structured(t, callRaw(t, cs, "check_personal_link_offer", map[string]any{"event_type": "intro", "windows": window}), &check)
+	if len(check.Windows) != 1 || check.Windows[0].Date != date(2) || check.Windows[0].From != "10:00" || check.Windows[0].To != "12:00" {
+		t.Fatalf("the window does not come back as it went in: %+v", check.Windows)
+	}
+
+	// The card's Days and times editor sends the windows back as they came.
+	back := []map[string]any{{"date": check.Windows[0].Date, "start": check.Windows[0].From, "end": check.Windows[0].To}}
+	var made createPersonalLinkOut
+	structured(t, callRaw(t, cs, "create_personal_link", map[string]any{"event_type": "intro", "guest_name": "Ann Agent", "windows": back}), &made)
+	if made.LinkID == "" || made.EventType != "intro" {
+		t.Fatalf("made link: %+v", made)
+	}
+	var one getPersonalLinkOut
+	structured(t, callRaw(t, cs, "get_personal_link", map[string]any{"link_id": made.LinkID}), &one)
+	if one.EventType != "intro" || len(one.Windows) != 1 || one.Windows[0].Date != date(2) || one.Windows[0].From != "10:00" || one.Windows[0].To != "12:00" {
+		t.Fatalf("one link: %+v", one)
+	}
+
+	// Change on the card: the same address, new times, no second link.
+	changed := []map[string]any{{"date": date(2), "start": "13:00", "end": "15:00"}}
+	var again createPersonalLinkOut
+	structured(t, callRaw(t, cs, "create_personal_link", map[string]any{"event_type": one.EventType, "guest_name": one.GuestName, "windows": changed, "replaces_link_id": made.LinkID}), &again)
+	if !again.Replaced || again.URL != made.URL {
+		t.Fatalf("change: %+v", again)
+	}
+	if n := f.count(t, `SELECT COUNT(*) FROM personal_links`); n != 1 {
+		t.Fatalf("%d links after a change; want 1", n)
+	}
+
+	var types cardMeetingTypesOut
+	structured(t, callRaw(t, cs, "card_meeting_types", map[string]any{}), &types)
+	found := false
+	for _, ty := range types.Types {
+		found = found || (ty.Slug == "intro" && ty.Minutes > 0 && ty.Name != "")
+	}
+	if !found {
+		t.Fatalf("meeting types: %+v", types)
+	}
+}
+
+// Another user's meeting types never reach the card.
+func TestMCPCards_meetingTypesAreTheOwnersOwn(t *testing.T) {
+	f := newOwnerFixture(t)
+	if _, err := f.h.db.Exec(`INSERT INTO users (id, email, name) VALUES ('other-user', 'other@example.com', 'Other')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.h.db.Exec(`INSERT INTO event_types (id, user_id, slug, name, duration_minutes) VALUES ('et-other', 'other-user', 'not-yours', 'Not yours', 30)`); err != nil {
+		t.Fatal(err)
+	}
+	var types cardMeetingTypesOut
+	structured(t, callRaw(t, connectCardApp(t, f.h), "card_meeting_types", map[string]any{}), &types)
+	for _, ty := range types.Types {
+		if ty.Slug == "not-yours" {
+			t.Fatalf("another user's meeting type reached the card: %+v", types)
+		}
+	}
+	if len(types.Types) == 0 {
+		t.Fatal("the owner's own types are missing")
+	}
+}
+
+func structured(t *testing.T, res *mcp.CallToolResult, into any) {
+	t.Helper()
+	blob, _ := json.Marshal(res.StructuredContent)
+	if res.IsError {
+		c, _ := json.Marshal(res.Content)
+		t.Fatalf("tool error: %s", c)
+	}
+	if err := json.Unmarshal(blob, into); err != nil {
+		t.Fatalf("structured content: %v %s", err, blob)
+	}
+}

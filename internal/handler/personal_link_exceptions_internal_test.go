@@ -53,14 +53,14 @@ func TestOwnerAssistant_timesOutsideUsualHoursAreConfirmedFirst(t *testing.T) {
 	f.cal.mu.Unlock()
 
 	panel := f.askFor(t, 3, "09:00", "11:00")
-	if !strings.Contains(panel, "is outside the times you take meetings") || !strings.Contains(panel, "Tap Allow to confirm") {
+	if !strings.Contains(panel, "is outside the times you take meetings") || !strings.Contains(panel, "Tap \"Allow outside my availability\" to confirm") {
 		t.Fatalf("the panel does not flag the day and ask to confirm:\n%s", panel)
 	}
 	f.tap(t, "Create link")
 	if n := len(f.links(t)); n != 0 {
 		t.Fatalf("a link was made for times outside usual hours without confirming (%d)", n)
 	}
-	if got := f.lastNotice(); !strings.Contains(got, "Tap Allow to confirm") {
+	if got := f.lastNotice(); !strings.Contains(got, "Tap \"Allow outside my availability\" to confirm") {
 		t.Errorf("the refusal said %q", got)
 	}
 	f.tap(t, "Allow outside my availability")

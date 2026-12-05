@@ -275,6 +275,7 @@ func toolCases(v *tenant) map[string]map[string]any {
 		"cancel_personal_link":      {"link_id": v.linkID},
 		"owner_approve":             {"ticket": "forged", "key": "forged"},
 		"show_my_calendar":          {"event_type": v.slug, "spans": span},
+		"card_meeting_types":        {},
 	}
 }
 

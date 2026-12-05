@@ -11,6 +11,19 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ## [Unreleased]
 
+## [Bookmeet 1.34.0] - 2026-12-04
+
+### Added
+- **Every action on the link card is a button.** In Claude and ChatGPT, the personal link
+  card now has what the Telegram panel has: Meeting type, Days and times, Place, "Allow
+  outside my hours" as its own tap, Create link and Discard, and a name box when the
+  assistant did not give the guest's name. A made link has Change (it keeps its address)
+  and Cancel link. Chat still works alongside; the assistant is told what was tapped.
+
+### Changed
+- Telegram's messages name the button as it is written ("Allow outside my availability")
+  instead of "Tap Allow".
+
 ## [Bookmeet 1.33.0] - 2026-12-04
 
 ### Added
