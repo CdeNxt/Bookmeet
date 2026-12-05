@@ -178,5 +178,13 @@
   "directory_members": "Team members",
   "directory_person_subtitle": "Book time with %s",
   "directory_team_subtitle": "Book time with the %s team",
-  "day_format": "%[1]s %[2]d %[3]s"
+  "day_format": "%[1]s %[2]d %[3]s",
+
+  "personal_link_booked_title": "This link has already been used to book",
+  "personal_link_booked_text": "To change or cancel the meeting, use the link in your confirmation email.",
+  "personal_link_closed_title": "This link is no longer active",
+  "personal_link_changed_title": "This link has changed",
+  "personal_link_ask_owner": "Ask %s for a new one.",
+  "personal_link_move_ask_owner": "The times offered on this link have passed. To move the meeting, ask %s. You can still cancel it here.",
+  "all_meeting_types": "All meeting types"
 }

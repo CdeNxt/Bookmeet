@@ -148,6 +148,9 @@ func init() {
 	// Links sent to people.
 	add(from(path("token", handler.CredManage)),
 		"GET /manage/{token}", "POST /manage/{token}/reschedule", "POST /manage/{token}/cancel")
+	add(from(path("token", handler.CredPersonalLink)),
+		"GET /i/{token}", "GET /i/{token}/t/{slug}", "GET /i/{token}/t/{slug}/slots", "POST /i/{token}/book",
+		"GET /i/{token}/k/{key}", "GET /i/{token}/k/{key}/slots")
 	add(from(path("token", handler.CredApproval)), "GET /approve/{token}", "POST /approve/{token}")
 
 	// The video room.

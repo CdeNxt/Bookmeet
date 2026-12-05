@@ -88,7 +88,13 @@ type bookPageData struct {
 	PriceCents     int    // raw price for the dataLayer conversion value (0 = free)
 	Currency       string // ISO 4217, lowercase
 	MaxFutureDays  int
-	Questions      []bookQuestion
+	// SlotsURL and BookURL are where the page asks for times and posts the booking;
+	// PrefillName and PrefillEmail fill the form. A personal link sets all four.
+	SlotsURL     string
+	BookURL      string
+	PrefillName  string
+	PrefillEmail string
+	Questions    []bookQuestion
 	// AssistantEnabled shows the conversational-booking chat panel when the LLM layer is on.
 	AssistantEnabled bool
 	// AssistantDisclosure is the persistent AI-disclosure notice on the chat panel (Art. 50(1)).
@@ -469,7 +475,24 @@ func (h *Handler) PublicEventType(w http.ResponseWriter, r *http.Request) {
 
 // BookPage renders the public booking page for a given event type slug.
 func (h *Handler) BookPage(w http.ResponseWriter, r *http.Request) {
-	slug := r.PathValue("slug")
+	h.renderBookPage(w, r, r.PathValue("slug"), nil)
+}
+
+// bookPageLink turns the booking page into a personal link's page: the same page, asking
+// the link for its times and booking through it.
+type bookPageLink struct {
+	SlotsURL      string
+	BookURL       string
+	BackURL       string // the link's type picker, when it offers more than one type
+	GuestName     string
+	GuestEmail    string
+	Place         string // the place the owner confirmed for the meeting, if any
+	MaxFutureDays int
+}
+
+// renderBookPage draws the booking page for a meeting type. link is nil for the public
+// page at /book/{slug}.
+func (h *Handler) renderBookPage(w http.ResponseWriter, r *http.Request, slug string, link *bookPageLink) {
 
 	var (
 		etID           string
@@ -615,6 +638,22 @@ func (h *Handler) BookPage(w http.ResponseWriter, r *http.Request) {
 		PrivacyURL:    brand.PrivacyURL,
 		TermsURL:      brand.TermsURL,
 		DemoMode:      h.demoMode,
+	}
+
+	data.SlotsURL, data.BookURL = "/v1/event-types/"+url.PathEscape(slug)+"/slots", "/v1/bookings"
+	if link != nil {
+		// The link decides the times, the place and who the guest is. The page keeps its
+		// look, the type's questions and its confirmation; it loses the choices a link
+		// already made and the book-by-chat panel, which knows nothing of the link.
+		data.SlotsURL, data.BookURL, data.DirectoryURL = link.SlotsURL, link.BookURL, link.BackURL
+		data.PrefillName, data.PrefillEmail = link.GuestName, link.GuestEmail
+		data.MaxFutureDays = link.MaxFutureDays
+		data.MinNoticeLabel = ""
+		data.InPersonChoice, data.PlacesSearch, data.PhoneChoice, data.AssistantEnabled = false, false, false, false
+		allowInPerson = false
+		if link.Place != "" {
+			data.LocationLabel = link.Place
+		}
 	}
 
 	policy := publicCSP(track)

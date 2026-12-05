@@ -171,5 +171,13 @@
   "directory_members": "Membres de l'équipe",
   "directory_person_subtitle": "Réservez du temps avec %s",
   "directory_team_subtitle": "Réservez du temps avec l'équipe %s",
-  "day_format": "%[1]s %[2]d %[3]s"
+  "day_format": "%[1]s %[2]d %[3]s",
+
+  "personal_link_booked_title": "Ce lien a déjà servi à réserver",
+  "personal_link_booked_text": "Pour modifier ou annuler le rendez-vous, utilisez le lien de votre e-mail de confirmation.",
+  "personal_link_closed_title": "Ce lien n’est plus actif",
+  "personal_link_changed_title": "Ce lien a changé",
+  "personal_link_ask_owner": "Demandez-en un nouveau à %s.",
+  "personal_link_move_ask_owner": "Les horaires proposés par ce lien sont passés. Pour déplacer le rendez-vous, contactez %s. Vous pouvez toujours l’annuler ici.",
+  "all_meeting_types": "Tous les types de rendez-vous"
 }

@@ -71,7 +71,7 @@ Changes: call show_details again with the full updated details. The owner can al
 
 Existing links: list_links, resend_link, cancel_link and change_link work on links the owner made earlier, found by the guest's name. A guest's email, once they gave it on their link, is shown with that link under Recent links below and in list_links (name <email>), even if they did not book: give it when the owner asks, and use it as guest_email for a direct booking.
 
-You cannot message the guest, and nothing the owner says is passed on to the guest. If asked to tell the guest something, say so and offer what you can do: change the offer and give the owner a new link to send, or leave it with them.
+You cannot message the guest, and nothing the owner says is passed on to the guest. If asked to tell the guest something, say so and offer what you can do: change the offer on the link the guest already has, or leave it with them.
 
 You know nothing about what is in the owner's calendar. Never invent availability, people or past events.
 
@@ -91,6 +91,9 @@ type ownerEventType struct {
 	LocationType  string
 	AllowInPerson bool
 	MaxFutureDays int // how far ahead the owner takes bookings; 0 = no limit
+	// AllTypes: no type was named for a personal link, so the guest picks one. The fields
+	// above are then the owner's shortest type, which the offer is checked against.
+	AllTypes bool
 }
 
 // draftWindow is one offered stretch, in the owner's own zone: a date and minutes after
@@ -147,7 +150,9 @@ type ownerDraft struct {
 	Checked   bool `json:"checked,omitempty"`
 
 	ReplacesLinkID string `json:"replaces_link_id,omitempty"`
-	View           string `json:"view,omitempty"` // "", "type", "days", "times", "place"
+	// AllTypes: the link lets the guest pick the meeting type (see personallink.Link).
+	AllTypes bool   `json:"all_types,omitempty"`
+	View     string `json:"view,omitempty"` // "", "type", "days", "times", "place"
 }
 
 var timePresets = []struct {
@@ -612,7 +617,7 @@ func ownerTools() []llm.Tool {
 		{Type: "function", Function: llm.ToolFunction{Name: "list_links", Description: "Show the owner their personal links with each one's status."}},
 		{Type: "function", Function: llm.ToolFunction{Name: "resend_link", Description: "Send the owner a guest's existing link again.", Parameters: byGuest}},
 		{Type: "function", Function: llm.ToolFunction{Name: "cancel_link", Description: "Ask the owner to confirm cancelling a guest's link.", Parameters: byGuest}},
-		{Type: "function", Function: llm.ToolFunction{Name: "change_link", Description: "Open a guest's existing link in the details panel so the owner can change the offer and get a new link.", Parameters: byGuest}},
+		{Type: "function", Function: llm.ToolFunction{Name: "change_link", Description: "Open a guest's existing link in the details panel so the owner can change the offer. The link keeps its address.", Parameters: byGuest}},
 	}
 }
 
@@ -980,7 +985,7 @@ func (s *ownerSession) renderPanel(d *ownerDraft) (string, telegram.Markup) {
 			fmt.Fprintf(&b, "  %s  %s to %s\n", s.day(w.Date), s.clock(w.Start), s.clock(w.End))
 		}
 		last := d.Windows[len(d.Windows)-1]
-		fmt.Fprintf(&b, "Link: single use, expires %s %s", s.day(last.Date), s.clock(last.End))
+		fmt.Fprintf(&b, "Link: one booking, expires %s %s", s.day(last.Date), s.clock(last.End))
 	}
 
 	if len(d.Outside)+len(d.Busy) > 0 {
@@ -1091,7 +1096,7 @@ func (s *ownerSession) renderPanel(d *ownerDraft) (string, telegram.Markup) {
 	rows = append(rows, s.allowRow(d, cb)...)
 	create := "Create link"
 	if d.ReplacesLinkID != "" {
-		create = "Create new link"
+		create = "Save changes"
 	}
 	rows = append(rows, []telegram.Button{{Text: create, Data: cb("go")}, {Text: "Discard", Data: cb("x")}})
 	return b.String(), rows
@@ -1465,7 +1470,7 @@ func (s *ownerSession) createLink(ctx context.Context, d *ownerDraft) string {
 	}
 	placeName, placeAddr := s.placeParts(d)
 	params := personallink.CreateParams{
-		UserID: s.userID, EventTypeID: et.ID, GuestName: d.GuestName, GuestEmail: d.GuestEmail,
+		UserID: s.userID, EventTypeID: et.ID, AllTypes: d.AllTypes, GuestName: d.GuestName, GuestEmail: d.GuestEmail,
 		PlaceName: placeName, PlaceAddress: placeAddr, Topic: d.Topic, Windows: windows,
 		// The link's windows are the hours for this meeting, when the owner allows that.
 		OutsideAvailability: s.exceptions,
@@ -1475,13 +1480,13 @@ func (s *ownerSession) createLink(ctx context.Context, d *ownerDraft) string {
 	var token string
 	var err error
 	if d.ReplacesLinkID != "" {
-		l, token, err = links.Replace(ctx, s.userID, d.ReplacesLinkID, params)
+		l, token, err = s.h.changeLink(ctx, s.userID, d.ReplacesLinkID, params)
 	} else {
 		l, token, err = links.Create(ctx, params)
 	}
 	switch {
 	case errors.Is(err, personallink.ErrNotBookable):
-		return "That link has already been used, so it can't be changed."
+		return "That link is closed, so it can't be changed."
 	case errors.Is(err, personallink.ErrInvalid):
 		s.h.logger.WarnContext(ctx, "assistant: create link refused", "error", err)
 		return "Those times can't be offered (they may have passed). Tell me the times again."
@@ -1493,7 +1498,7 @@ func (s *ownerSession) createLink(ctx context.Context, d *ownerDraft) string {
 	replaced := d.ReplacesLinkID != ""
 	outcome := "Link created."
 	if replaced {
-		outcome = "New link created. The old one no longer works."
+		outcome = "Link changed. It keeps its address."
 	}
 	s.retirePanelAs(ctx, d, "done", outcome)
 	s.sendLink(ctx, l, token, replaced)
@@ -1515,7 +1520,7 @@ func (s *ownerSession) sendLink(ctx context.Context, l *personallink.Link, token
 	url := s.linkURL(token)
 	lead := fmt.Sprintf("Here is %s's link.", firstName(l.GuestName))
 	if replaced {
-		lead = fmt.Sprintf("Here is %s's new link. The old one no longer works.", firstName(l.GuestName))
+		lead = fmt.Sprintf("%s's link now offers the new times. It is the same address, so there is nothing new to send:", firstName(l.GuestName))
 	}
 	exp := l.ExpiresAt.In(s.prof.Loc)
 	text := fmt.Sprintf("%s It works once and expires %s %s.\n\n%s\n\nReady to paste:\nHere's a link to grab a time with me: %s",
@@ -1756,7 +1761,8 @@ func (s *ownerSession) tapCancelLink(ctx context.Context, linkID string, message
 	return ""
 }
 
-// toolChangeLink opens an existing link in the panel, so creating from it replaces the link.
+// toolChangeLink opens an existing link in the panel, so creating from it changes the link
+// in place: same address, new offer.
 func (s *ownerSession) toolChangeLink(ctx context.Context, l *personallink.Link) string {
 	if l.Status == personallink.StatusBooked || l.Status == personallink.StatusClaiming {
 		return fmt.Sprintf("error: %s's link has been used to book, so it can't be changed. The meeting is managed from its invitation.", l.GuestName)
@@ -1764,7 +1770,7 @@ func (s *ownerSession) toolChangeLink(ctx context.Context, l *personallink.Link)
 	if old := s.openDraft(ctx); old != nil {
 		s.retirePanel(ctx, old, "Replaced by a newer panel.")
 	}
-	d := &ownerDraft{GuestName: l.GuestName, GuestEmail: l.GuestEmail, EventTypeID: l.EventTypeID, Topic: l.Topic, Place: l.PlaceAddress, ReplacesLinkID: l.ID}
+	d := &ownerDraft{GuestName: l.GuestName, GuestEmail: l.GuestEmail, EventTypeID: l.EventTypeID, AllTypes: l.AllTypes, Topic: l.Topic, Place: l.PlaceAddress, ReplacesLinkID: l.ID}
 	if d.Place != "" {
 		d.PlaceQuery = l.PlaceName
 	}
@@ -1790,5 +1796,5 @@ func (s *ownerSession) toolChangeLink(ctx context.Context, l *personallink.Link)
 	if err := s.showPanel(ctx, d); err != nil {
 		return "error: the panel could not be shown."
 	}
-	return "The panel is on screen with the link's current offer:\n" + s.draftSummary(d) + "\nAsk the owner what to change, or tell them to tap Create new link."
+	return "The panel is on screen with the link's current offer:\n" + s.draftSummary(d) + "\nAsk the owner what to change, or tell them to tap Save changes."
 }

@@ -382,7 +382,7 @@ h2 { font-size: 13px; color: var(--muted); font-weight: 600; margin: 14px 0 4px;
   }
 
   function renderLink(s, guest) {
-    var h = '<p>' + (s.replaced ? "The old link no longer works. " : "") + 'It works once, and expires ' + esc(s.expires && s.expires.text) + '.</p>';
+    var h = '<p>' + (s.replaced ? "It is the same address as before. " : "") + 'It takes one booking, and expires ' + esc(s.expires && s.expires.text) + '.</p>';
     h += '<div class="url"><input id="url-box" readonly value="' + esc(s.url) + '"><button id="copy-url" data-copy-label="Copy link">Copy link</button></div>';
     h += '<div class="actions"><button class="primary" id="copy-msg" data-copy-label="Copy message">Copy message</button></div>';
     h += '<p class="muted">Send it to ' + esc(guest || "your guest") + ' yourself; BookMeet does not send it.</p>';

@@ -83,14 +83,16 @@ body {
     {{range .Members}}<li>{{if .Handle}}<a href="/u/{{.Handle}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</li>{{end}}
   </ul>
   {{end}}
-  {{if .Items}}
+  {{if .Notice}}
+  <p class="dir-empty">{{.Notice}}</p>
+  {{else if .Items}}
   <ul class="dir-list">
     {{range .Items}}<li class="dir-item">
       <div class="dir-item-main">
-        <p class="dir-item-name"><a href="/book/{{.Slug}}">{{.Name}}</a></p>
+        <p class="dir-item-name"><a href="{{.Href}}">{{.Name}}</a></p>
         <p class="dir-item-meta">{{.Meta}}</p>
       </div>
-      <a class="dir-book" href="/book/{{.Slug}}">{{call $.T "directory_book"}}</a>
+      <a class="dir-book" href="{{.Href}}">{{call $.T "directory_book"}}</a>
     </li>{{end}}
   </ul>
   {{else}}

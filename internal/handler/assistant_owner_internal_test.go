@@ -288,7 +288,7 @@ func TestOwnerAssistant_thePanelComesFirstAndTheTapCreatesTheLink(t *testing.T) 
 			panel = s
 		}
 	}
-	for _, want := range []string{"Guest: Bill Mathers", "Topic: the contract", "9:00 AM to 12:00 PM", "1:00 PM to 4:00 PM", "single use"} {
+	for _, want := range []string{"Guest: Bill Mathers", "Topic: the contract", "9:00 AM to 12:00 PM", "1:00 PM to 4:00 PM", "one booking"} {
 		if !strings.Contains(panel, want) {
 			t.Errorf("panel is missing %q:\n%s", want, panel)
 		}
@@ -594,16 +594,16 @@ func TestOwnerAssistant_existingLinksCanBeListedResentCancelledAndChanged(t *tes
 		t.Errorf("resending made %d links", n)
 	}
 
-	// Changing the offer makes a new link and retires the old one.
+	// Changing the offer keeps the link and its address.
 	f.model.calls("change_link", map[string]any{"guest_name": "Bill Mathers"})
 	f.message(t, "change Bill's offer")
-	f.tap(t, "Create new link")
+	f.tap(t, "Save changes")
 	links := f.links(t)
-	if len(links) != 2 {
-		t.Fatalf("%d links after changing; want the old and the new", len(links))
+	if len(links) != 1 || links[0].ID != first.ID || links[0].Status != personallink.StatusOpen {
+		t.Fatalf("after changing: %d links, first %+v; want the same link, still open", len(links), links[0])
 	}
-	if links[0].ReplacesID != first.ID || links[1].Status != personallink.StatusReplaced {
-		t.Errorf("new link replaces %q, old link is %q; want the old one replaced", links[0].ReplacesID, links[1].Status)
+	if again, err := f.h.personalLinks().Token(context.Background(), f.userID, first.ID); err != nil || again != token {
+		t.Errorf("the link's address changed with its offer (%v)", err)
 	}
 
 	// Cancelling waits for a tap; the model asking is not enough.

@@ -171,5 +171,13 @@
   "directory_members": "Teammedlemmar",
   "directory_person_subtitle": "Boka tid med %s",
   "directory_team_subtitle": "Boka tid med %s-teamet",
-  "day_format": "%[1]s %[2]d %[3]s"
+  "day_format": "%[1]s %[2]d %[3]s",
+
+  "personal_link_booked_title": "Den här länken har redan använts för att boka",
+  "personal_link_booked_text": "Använd länken i ditt bekräftelsemejl för att ändra eller avboka mötet.",
+  "personal_link_closed_title": "Den här länken är inte längre aktiv",
+  "personal_link_changed_title": "Den här länken har ändrats",
+  "personal_link_ask_owner": "Be %s om en ny.",
+  "personal_link_move_ask_owner": "Tiderna som länken erbjöd har passerat. Kontakta %s för att flytta mötet. Du kan fortfarande avboka det här.",
+  "all_meeting_types": "Alla mötestyper"
 }

@@ -175,11 +175,14 @@ type mcpApprovalOut struct {
 
 // approvalResult is a tool result that asks the owner to tap: the key goes in _meta, for
 // the card alone, and the text for the model says nothing is done until the tap.
-func approvalResult(a *ownerApproval) *mcp.CallToolResult {
+//
+// button is the label on the card's button, so the assistant names the button the owner
+// actually sees ("Book anyway", "Allow and create link") instead of a word of its own.
+func approvalResult(a *ownerApproval, button string) *mcp.CallToolResult {
 	return &mcp.CallToolResult{
 		Meta: mcp.Meta{approvalKeyMeta: a.key},
-		Content: []mcp.Content{&mcp.TextContent{Text: "Not done yet: this needs the owner's own approval. A BookMeet card with an Allow button is showing in this chat, " +
-			"right with this reply. This chat is the only place to approve it: never offer Telegram or any other messaging app. Only the owner's tap on it approves; you cannot. Tell the owner, in one short line, to tap Allow on the card. " +
+		Content: []mcp.Content{&mcp.TextContent{Text: "Not done yet: this needs the owner's own approval. A BookMeet card with a button labelled \"" + button + "\" is showing in this chat, " +
+			"right with this reply. This chat is the only place to approve it: never offer Telegram or any other messaging app. Only the owner's tap on it approves; you cannot. Tell the owner, in one short line, to tap \"" + button + "\" on the card, in those exact words. " +
 			"The tap may come after your reply, and the card then shows the result itself, so do not tell the owner later that nothing was done without checking first " +
 			"(get_personal_link, list_personal_links or list_bookings)."}},
 	}
@@ -238,13 +241,13 @@ func (h *Handler) approveLinkNow(ctx context.Context, o *mcpOwner, a *ownerAppro
 		return nil, ownerApproveOut{}, errors.New("that approval is not valid. Ask for it again")
 	}
 	if replaces != "" {
-		l, token, err = links.Replace(ctx, o.UserID, replaces, p)
+		l, token, err = h.changeLink(ctx, o.UserID, replaces, p)
 	} else {
 		l, token, err = links.Create(ctx, p)
 	}
 	switch {
 	case errors.Is(err, personallink.ErrNotBookable):
-		return nil, ownerApproveOut{}, errors.New("the link being changed was already used or closed, so nothing was made")
+		return nil, ownerApproveOut{}, errors.New("the link being changed is closed, so nothing was changed")
 	case errors.Is(err, personallink.ErrInvalid):
 		return nil, ownerApproveOut{}, errors.New("those times can no longer be offered (they may have passed). Nothing was made")
 	case err != nil:

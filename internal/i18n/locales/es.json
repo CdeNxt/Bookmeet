@@ -178,5 +178,13 @@
   "directory_members": "Miembros del equipo",
   "directory_person_subtitle": "Reserva tiempo con %s",
   "directory_team_subtitle": "Reserva tiempo con el equipo %s",
-  "day_format": "%[1]s %[2]d %[3]s"
+  "day_format": "%[1]s %[2]d %[3]s",
+
+  "personal_link_booked_title": "Este enlace ya se ha usado para reservar",
+  "personal_link_booked_text": "Para cambiar o cancelar la reunión, usa el enlace de tu correo de confirmación.",
+  "personal_link_closed_title": "Este enlace ya no está activo",
+  "personal_link_changed_title": "Este enlace ha cambiado",
+  "personal_link_ask_owner": "Pide uno nuevo a %s.",
+  "personal_link_move_ask_owner": "Los horarios ofrecidos en este enlace ya han pasado. Para mover la reunión, habla con %s. Aún puedes cancelarla aquí.",
+  "all_meeting_types": "Todos los tipos de reunión"
 }

@@ -171,5 +171,13 @@
   "directory_members": "Membri del team",
   "directory_person_subtitle": "Prenota del tempo con %s",
   "directory_team_subtitle": "Prenota del tempo con il team %s",
-  "day_format": "%[1]s %[2]d %[3]s"
+  "day_format": "%[1]s %[2]d %[3]s",
+
+  "personal_link_booked_title": "Questo link è già stato usato per prenotare",
+  "personal_link_booked_text": "Per modificare o annullare l’incontro, usa il link nell’email di conferma.",
+  "personal_link_closed_title": "Questo link non è più attivo",
+  "personal_link_changed_title": "Questo link è cambiato",
+  "personal_link_ask_owner": "Chiedine uno nuovo a %s.",
+  "personal_link_move_ask_owner": "Gli orari offerti da questo link sono passati. Per spostare l’incontro, contatta %s. Puoi ancora annullarlo qui.",
+  "all_meeting_types": "Tutti i tipi di incontro"
 }

@@ -370,3 +370,78 @@ func TestList_isTheOwnersLogNewestFirst(t *testing.T) {
 		t.Errorf("another user sees %d of the owner's links", len(theirs))
 	}
 }
+
+// Change rewrites the offer in place: same link, same token, new windows. Only the owner
+// can, a cancelled link cannot be changed, and a used link stays tied to its booking.
+func TestChange_keepsTheLinkAndItsAddress(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	l, token := e.create(t, "Bill", win(0, 9, 10))
+	if err := e.svc.SaveGuestDetails(ctx, l.ID, "bill@example.com", ""); err != nil {
+		t.Fatal(err)
+	}
+	next := personallink.CreateParams{EventTypeID: etOwn, AllTypes: true, GuestName: "Bill", Windows: []personallink.Window{win(2, 13, 15)}}
+
+	if _, err := e.svc.Change(ctx, other, l.ID, next); !errors.Is(err, personallink.ErrNotFound) {
+		t.Fatalf("another user changing the link: %v; want not found", err)
+	}
+	got, err := e.svc.Change(ctx, owner, l.ID, next)
+	if err != nil {
+		t.Fatalf("change: %v", err)
+	}
+	if got.ID != l.ID || !got.AllTypes || got.GuestEmail != "bill@example.com" || len(got.Windows) != 1 || !got.Windows[0].Start.Equal(at(2, 13)) || !got.ExpiresAt.Equal(at(2, 15)) {
+		t.Errorf("changed link = %+v", got)
+	}
+	if again, err := e.svc.Token(ctx, owner, l.ID); err != nil || again != token {
+		t.Errorf("the token changed with the offer (%v)", err)
+	}
+
+	// Used: the change keeps it booked, and it can be found by its booking.
+	if _, err := e.db.Exec(`INSERT INTO bookings (id, event_type_id, host_id, start_at, end_at, status)
+		VALUES ('booking-1', ?, ?, ?, ?, 'confirmed')`, etOwn, owner, at(0, 9).Format(time.RFC3339), at(0, 9).Add(30*time.Minute).Format(time.RFC3339)); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.Claim(ctx, l.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.MarkBooked(ctx, l.ID, "booking-1"); err != nil {
+		t.Fatal(err)
+	}
+	if got, err = e.svc.Change(ctx, owner, l.ID, next); err != nil || got.Status != personallink.StatusBooked || got.BookingID != "booking-1" {
+		t.Fatalf("changing a used link: %+v, %v; want it still booked", got, err)
+	}
+	if by, err := e.svc.ByBooking(ctx, "booking-1"); err != nil || by.ID != l.ID {
+		t.Errorf("ByBooking: %v", err)
+	}
+
+	// Reopened after its booking was cancelled, it takes a booking again and forgets the old one.
+	if err := e.svc.Reopen(ctx, l.ID, "another-booking"); !errors.Is(err, personallink.ErrNotBookable) {
+		t.Errorf("reopening for a booking that is not the link's: %v", err)
+	}
+	if err := e.svc.Reopen(ctx, l.ID, "booking-1"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ = e.svc.Get(ctx, owner, l.ID); got.Status != personallink.StatusOpen || got.BookingID != "" {
+		t.Errorf("after reopening: %q, booking %q", got.Status, got.BookingID)
+	}
+	if _, err := e.svc.ByBooking(ctx, "booking-1"); !errors.Is(err, personallink.ErrNotFound) {
+		t.Errorf("the old booking still finds the link: %v", err)
+	}
+
+	// A link that ran out comes back with new times, at the same address.
+	e.now = at(3, 0)
+	if got, _ = e.svc.Get(ctx, owner, l.ID); got.Status != personallink.StatusExpired {
+		t.Fatalf("past its window the link is %q", got.Status)
+	}
+	next.Windows = []personallink.Window{win(4, 9, 10)}
+	if got, err = e.svc.Change(ctx, owner, l.ID, next); err != nil || got.Status != personallink.StatusOpen {
+		t.Fatalf("new times on a link that ran out: %+v, %v; want it open", got, err)
+	}
+
+	if err := e.svc.Cancel(ctx, owner, l.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.Change(ctx, owner, l.ID, next); !errors.Is(err, personallink.ErrNotBookable) {
+		t.Errorf("changing a cancelled link: %v; want not bookable", err)
+	}
+}

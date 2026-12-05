@@ -88,6 +88,9 @@ type Link struct {
 	// OutsideAvailability is an exception the owner allowed for this link: it offers times
 	// inside its windows even outside their hours, notice or booking horizon.
 	OutsideAvailability bool
+	// AllTypes: the guest may pick any of the owner's active meeting types, each where it
+	// fits the windows. Off, the link is for EventTypeID alone.
+	AllTypes bool
 	// DetailsDone: the guest has been through the email and phone step.
 	DetailsDone   bool
 	GuestTimezone string // the zone the guest's browser reported; empty until they open the link
@@ -113,6 +116,12 @@ type Link struct {
 // Active reports whether the guest can still use the link.
 func (l *Link) Active() bool {
 	return l.Status == StatusOpen || l.Status == StatusProposed || l.Status == StatusFollowUp
+}
+
+// ClaimAbandoned reports a claim nobody finished: a booking attempt took the link and
+// neither booked nor released it within the stale-claim time. Claim takes such a link again.
+func (l *Link) ClaimAbandoned(now time.Time) bool {
+	return l.Status == StatusClaiming && l.UpdatedAt.Before(now.Add(-staleClaim))
 }
 
 // Covers reports whether a meeting from start to end sits entirely inside one window.
@@ -151,7 +160,9 @@ type CreateParams struct {
 	DetailsDone bool
 	// OutsideAvailability: see Link.
 	OutsideAvailability bool
-	Windows             []Window
+	// AllTypes: see Link.
+	AllTypes bool
+	Windows  []Window
 }
 
 // Create makes a link and returns it with its token. The token is the secret in the URL;
@@ -223,29 +234,9 @@ func (s *Service) Replace(ctx context.Context, userID, oldID string, p CreatePar
 
 func (s *Service) insert(ctx context.Context, tx *sql.Tx, p CreateParams, replacesID string) (*Link, string, error) {
 	now := s.now().UTC()
-	name := strings.TrimSpace(p.GuestName)
-	switch {
-	case name == "" || len(name) > maxNameLen || hasControl(name):
-		return nil, "", fmt.Errorf("%w: guest name", ErrInvalid)
-	case len(p.PlaceName) > maxPlaceLen || len(p.PlaceAddress) > maxPlaceLen || hasControl(p.PlaceName) || hasControl(p.PlaceAddress):
-		return nil, "", fmt.Errorf("%w: place", ErrInvalid)
-	case len(p.Topic) > maxTopicLen || hasControl(p.Topic):
-		return nil, "", fmt.Errorf("%w: topic", ErrInvalid)
-	case p.PlaceName != "" && p.PlaceAddress == "":
-		// A place is only usable with an address the owner confirmed.
-		return nil, "", fmt.Errorf("%w: place has no address", ErrInvalid)
-	}
-	windows, err := normalizeWindows(p.Windows, now)
+	name, windows, err := s.checked(ctx, tx, p, now)
 	if err != nil {
 		return nil, "", err
-	}
-	var owned int
-	if err := tx.QueryRowContext(ctx,
-		`SELECT COUNT(*) FROM event_types WHERE id = ? AND user_id = ?`, p.EventTypeID, p.UserID).Scan(&owned); err != nil {
-		return nil, "", fmt.Errorf("personal link: event type: %w", err)
-	}
-	if owned == 0 {
-		return nil, "", fmt.Errorf("%w: event type", ErrInvalid)
 	}
 
 	token, err := newToken()
@@ -261,8 +252,8 @@ func (s *Service) insert(ctx context.Context, tx *sql.Tx, p CreateParams, replac
 		GuestName: name, GuestEmail: strings.TrimSpace(p.GuestEmail), GuestPhone: strings.TrimSpace(p.GuestPhone),
 		PlaceName: strings.TrimSpace(p.PlaceName), PlaceAddress: strings.TrimSpace(p.PlaceAddress),
 		Topic: strings.TrimSpace(p.Topic), DetailsDone: p.DetailsDone && strings.TrimSpace(p.GuestEmail) != "",
-		OutsideAvailability: p.OutsideAvailability,
-		Status:              StatusOpen, ReplacesID: replacesID,
+		OutsideAvailability: p.OutsideAvailability, AllTypes: p.AllTypes,
+		Status: StatusOpen, ReplacesID: replacesID,
 		ExpiresAt: windows[len(windows)-1].End, CreatedAt: now, UpdatedAt: now, Windows: windows,
 	}
 	for _, w := range windows {
@@ -273,10 +264,10 @@ func (s *Service) insert(ctx context.Context, tx *sql.Tx, p CreateParams, replac
 	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO personal_links
 		  (id, user_id, event_type_id, token_hash, token_enc, guest_name, guest_email, guest_phone,
-		   place_name, place_address, topic, details_done, outside_availability, status, replaces_id, expires_at, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		   place_name, place_address, topic, details_done, outside_availability, all_types, status, replaces_id, expires_at, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		l.ID, l.UserID, l.EventTypeID, hashToken(token), enc, l.GuestName, l.GuestEmail, l.GuestPhone,
-		l.PlaceName, l.PlaceAddress, l.Topic, l.DetailsDone, l.OutsideAvailability, l.Status, nullable(replacesID), stamp(l.ExpiresAt), stamp(now), stamp(now)); err != nil {
+		l.PlaceName, l.PlaceAddress, l.Topic, l.DetailsDone, l.OutsideAvailability, l.AllTypes, l.Status, nullable(replacesID), stamp(l.ExpiresAt), stamp(now), stamp(now)); err != nil {
 		return nil, "", fmt.Errorf("personal link: insert: %w", err)
 	}
 	for _, w := range windows {
@@ -287,6 +278,129 @@ func (s *Service) insert(ctx context.Context, tx *sql.Tx, p CreateParams, replac
 		}
 	}
 	return l, token, nil
+}
+
+// checked validates what a link is to carry, for a new link and for a change to one alike,
+// and returns the guest's name trimmed and the windows normalised.
+func (s *Service) checked(ctx context.Context, tx *sql.Tx, p CreateParams, now time.Time) (string, []Window, error) {
+	name := strings.TrimSpace(p.GuestName)
+	switch {
+	case name == "" || len(name) > maxNameLen || hasControl(name):
+		return "", nil, fmt.Errorf("%w: guest name", ErrInvalid)
+	case len(p.PlaceName) > maxPlaceLen || len(p.PlaceAddress) > maxPlaceLen || hasControl(p.PlaceName) || hasControl(p.PlaceAddress):
+		return "", nil, fmt.Errorf("%w: place", ErrInvalid)
+	case len(p.Topic) > maxTopicLen || hasControl(p.Topic):
+		return "", nil, fmt.Errorf("%w: topic", ErrInvalid)
+	case p.PlaceName != "" && p.PlaceAddress == "":
+		// A place is only usable with an address the owner confirmed.
+		return "", nil, fmt.Errorf("%w: place has no address", ErrInvalid)
+	}
+	windows, err := normalizeWindows(p.Windows, now)
+	if err != nil {
+		return "", nil, err
+	}
+	var owned int
+	if err := tx.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM event_types WHERE id = ? AND user_id = ?`, p.EventTypeID, p.UserID).Scan(&owned); err != nil {
+		return "", nil, fmt.Errorf("personal link: event type: %w", err)
+	}
+	if owned == 0 {
+		return "", nil, fmt.Errorf("%w: event type", ErrInvalid)
+	}
+	return name, windows, nil
+}
+
+// Change rewrites what a link offers and keeps its address: the URL the guest was sent goes
+// on working, with the new times. It works on a link that is open, has run out, or has been
+// used to book (the booking stands; its guest can then move it within the new times). A
+// link the owner cancelled or an older one already replaced cannot be changed.
+//
+// What the guest already told us (email, phone) is kept when the change is for the same
+// person and p does not say otherwise.
+func (s *Service) Change(ctx context.Context, userID, id string, p CreateParams) (*Link, error) {
+	old, err := s.Get(ctx, userID, id)
+	if err != nil {
+		return nil, err
+	}
+	p.UserID = userID
+	if strings.EqualFold(strings.TrimSpace(p.GuestName), old.GuestName) {
+		if p.GuestEmail == "" {
+			p.GuestEmail = old.GuestEmail
+		}
+		if p.GuestPhone == "" {
+			p.GuestPhone = old.GuestPhone
+		}
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, fmt.Errorf("personal link: begin: %w", err)
+	}
+	defer tx.Rollback() //nolint:errcheck // no-op after Commit
+	now := s.now().UTC()
+	name, windows, err := s.checked(ctx, tx, p, now)
+	if err != nil {
+		return nil, err
+	}
+	expires := windows[len(windows)-1].End
+	for _, w := range windows {
+		if w.End.After(expires) {
+			expires = w.End
+		}
+	}
+	// A used link stays used; anything else that can be changed is open again. Guarded on
+	// status so a booking attempt in flight is not rewritten from under itself.
+	res, err := tx.ExecContext(ctx, `
+		UPDATE personal_links
+		SET event_type_id = ?, all_types = ?, guest_name = ?, guest_email = ?, guest_phone = ?,
+		    place_name = ?, place_address = ?, topic = ?, outside_availability = ?,
+		    status = CASE WHEN status = ? THEN status ELSE ? END,
+		    expires_at = ?, expiry_told_at = '', empty_told_at = '', updated_at = ?
+		WHERE id = ? AND user_id = ? AND status IN (?, ?, ?, ?, ?)`,
+		p.EventTypeID, p.AllTypes, name, strings.TrimSpace(p.GuestEmail), strings.TrimSpace(p.GuestPhone),
+		strings.TrimSpace(p.PlaceName), strings.TrimSpace(p.PlaceAddress), strings.TrimSpace(p.Topic), p.OutsideAvailability,
+		StatusBooked, StatusOpen,
+		stamp(expires), stamp(now),
+		id, userID, StatusOpen, StatusProposed, StatusFollowUp, StatusExpired, StatusBooked)
+	if err != nil {
+		return nil, fmt.Errorf("personal link: change: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return nil, fmt.Errorf("%w: the link is closed", ErrNotBookable)
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM personal_link_windows WHERE link_id = ?`, id); err != nil {
+		return nil, fmt.Errorf("personal link: change windows: %w", err)
+	}
+	for _, w := range windows {
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO personal_link_windows (id, link_id, start_at, end_at) VALUES (?, ?, ?, ?)`,
+			uid.New(), id, stamp(w.Start), stamp(w.End)); err != nil {
+			return nil, fmt.Errorf("personal link: change windows: %w", err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("personal link: commit: %w", err)
+	}
+	return s.Get(ctx, userID, id)
+}
+
+// ByBooking finds the link a booking was made through. ErrNotFound when it was not made
+// through one, or the link has since been reopened for another booking.
+func (s *Service) ByBooking(ctx context.Context, bookingID string) (*Link, error) {
+	if bookingID == "" {
+		return nil, ErrNotFound
+	}
+	return s.load(ctx, `SELECT `+linkColumns+` FROM personal_links WHERE booking_id = ?`, bookingID)
+}
+
+// Reopen gives a used link back after its booking was cancelled, so the guest can book
+// again while it lasts. Past its last window it becomes expired instead.
+func (s *Service) Reopen(ctx context.Context, id, bookingID string) error {
+	now := s.now().UTC()
+	return s.transition(ctx, `
+		UPDATE personal_links
+		SET status = CASE WHEN expires_at > ? THEN ? ELSE ? END, booking_id = NULL, updated_at = ?
+		WHERE id = ? AND status = ? AND booking_id = ?`,
+		stamp(now), StatusOpen, StatusExpired, stamp(now), id, StatusBooked, bookingID)
 }
 
 // normalizeWindows validates the offered windows, sorts them and merges any that touch or
@@ -320,7 +434,7 @@ func normalizeWindows(in []Window, now time.Time) ([]Window, error) {
 	return out, nil
 }
 
-const linkColumns = `id, user_id, event_type_id, guest_name, guest_email, guest_phone, place_name, place_address, topic, details_done, outside_availability, guest_timezone, guest_locale,
+const linkColumns = `id, user_id, event_type_id, guest_name, guest_email, guest_phone, place_name, place_address, topic, details_done, outside_availability, all_types, guest_timezone, guest_locale,
 	chat_mode, chat_active_at, chat_left_at, chat_reported_at, expiry_told_at, empty_told_at,
 	status, COALESCE(booking_id, ''), COALESCE(replaces_id, ''), expires_at, COALESCE(last_opened_at, ''), created_at, updated_at`
 
@@ -379,7 +493,7 @@ func (s *Service) load(ctx context.Context, query string, args ...any) (*Link, e
 	var l Link
 	var expires, opened, created, updated, active, left, reported, told, empty string
 	err := s.db.QueryRowContext(ctx, query, args...).Scan(
-		&l.ID, &l.UserID, &l.EventTypeID, &l.GuestName, &l.GuestEmail, &l.GuestPhone, &l.PlaceName, &l.PlaceAddress, &l.Topic, &l.DetailsDone, &l.OutsideAvailability, &l.GuestTimezone, &l.GuestLocale,
+		&l.ID, &l.UserID, &l.EventTypeID, &l.GuestName, &l.GuestEmail, &l.GuestPhone, &l.PlaceName, &l.PlaceAddress, &l.Topic, &l.DetailsDone, &l.OutsideAvailability, &l.AllTypes, &l.GuestTimezone, &l.GuestLocale,
 		&l.ChatMode, &active, &left, &reported, &told, &empty,
 		&l.Status, &l.BookingID, &l.ReplacesID, &expires, &opened, &created, &updated)
 	if errors.Is(err, sql.ErrNoRows) {

@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -44,12 +45,23 @@ func (h *Handler) personalLinkEventType(ctx context.Context, l *personallink.Lin
 // It asks for none of the optional outputs: like every agent-facing caller, the assistant
 // that presents these is handed bookable times only (see slotsWanted).
 func (h *Handler) personalLinkSlots(ctx context.Context, l *personallink.Link, tzName string) (slotsResult, error) {
-	if !l.Active() || len(l.Windows) == 0 {
+	if !l.Active() {
 		return slotsResult{Slots: []slotJSON{}, Hosts: map[string]map[string]string{}}, nil
 	}
 	slug, _, err := h.personalLinkEventType(ctx, l)
 	if err != nil {
 		return slotsResult{}, err
+	}
+	return h.linkSlotsFor(ctx, l, slug, tzName)
+}
+
+// linkSlotsFor is the one place a link's windows meet the scheduling engine: the times the
+// meeting type slug can start inside the link's windows, in tzName. It does not ask whether
+// the link is still open, because a guest moving the booking they made through it is
+// offered the same times.
+func (h *Handler) linkSlotsFor(ctx context.Context, l *personallink.Link, slug, tzName string) (slotsResult, error) {
+	if len(l.Windows) == 0 {
+		return slotsResult{Slots: []slotJSON{}, Hosts: map[string]map[string]string{}}, nil
 	}
 	// Ask the engine for a day either side of the windows and filter exactly afterwards.
 	// The range is in dates and the windows are instants; a day of slack keeps a window
@@ -321,6 +333,12 @@ func (h *Handler) bookPersonalLinkWith(ctx context.Context, l *personallink.Link
 	if err != nil {
 		return nil, err
 	}
+	return h.bookLinkType(ctx, l, slug, minutes, startAt, organizer, nil, outsideWindows, ownerApproved)
+}
+
+// bookLinkType books one meeting type through the link, once. Every way of booking a
+// personal link ends here: the guest on the link's page, and the owner's own tap.
+func (h *Handler) bookLinkType(ctx context.Context, l *personallink.Link, slug string, minutes int, startAt time.Time, organizer booking.Attendee, answers []booking.Answer, outsideWindows, ownerApproved bool) (*booking.Booking, error) {
 	startAt = startAt.UTC()
 	if !outsideWindows && !l.Covers(startAt, startAt.Add(time.Duration(minutes)*time.Minute)) {
 		return nil, errOutsidePersonalLinkWindows
@@ -336,25 +354,102 @@ func (h *Handler) bookPersonalLinkWith(ctx context.Context, l *personallink.Link
 	if err := links.Claim(ctx, l.ID); err != nil {
 		return nil, err
 	}
-	b, err := h.createBookingForSlugWith(ctx, slug, startAt, organizer, nil, bookingExtras{
+	b, err := h.createBookingForSlugWith(ctx, slug, startAt, organizer, answers, bookingExtras{
 		PhysicalLocation: l.PlaceAddress,
+		PersonalLinkID:   l.ID,
 		OwnerInvited:     true,                    // the owner made this link for this guest
 		OutsideRules:     h.linkException(ctx, l), // the link's windows are the hours for this meeting
 		OwnerApproved:    ownerApproved,
 		OverBookings:     ownerApproved,
 	})
+	// The link's own bookkeeping must finish even when the guest's request is gone (a
+	// dropped connection cancels ctx): a link left claimed would refuse the guest, and a
+	// booking the link does not point at would escape the link's times.
+	done, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
 	if err != nil {
-		if relErr := links.Release(ctx, l.ID); relErr != nil {
+		if relErr := links.Release(done, l.ID); relErr != nil {
 			// The link stays claimed until the stale-claim timeout frees it. Not fatal, but
 			// it means a guest who retries in the next two minutes is told the link is busy.
 			h.logger.ErrorContext(ctx, "personal link: release after failed booking", "link", l.ID, "error", relErr)
 		}
 		return nil, err
 	}
-	if err := links.MarkBooked(ctx, l.ID, b.ID); err != nil {
+	if err := links.MarkBooked(done, l.ID, b.ID); err != nil {
 		// The booking exists and stands. The link is left claimed, which still refuses a
 		// second booking; what is lost is the pointer from the link to its booking.
 		h.logger.ErrorContext(ctx, "personal link: mark booked", "link", l.ID, "booking", b.ID, "error", err)
 	}
 	return b, nil
+}
+
+// anyMeetingType is what the owner is shown for a link the guest picks the type on.
+const anyMeetingType = "Any meeting type"
+
+// linkMeetingName is the meeting a link is for, in the owner's words.
+func linkMeetingName(l *personallink.Link, typeName string) string {
+	if l.AllTypes {
+		return anyMeetingType
+	}
+	return typeName
+}
+
+// changeLink changes what a link offers and keeps its address, returning the token the
+// guest already has.
+func (h *Handler) changeLink(ctx context.Context, userID, id string, p personallink.CreateParams) (*personallink.Link, string, error) {
+	links := h.personalLinks()
+	l, err := links.Change(ctx, userID, id, p)
+	if err != nil {
+		return nil, "", err
+	}
+	token, err := links.Token(ctx, userID, id)
+	if err != nil {
+		return nil, "", err
+	}
+	return l, token, nil
+}
+
+// linkType is one meeting type a guest can book through a link.
+type linkType struct {
+	ID      string
+	Slug    string
+	Name    string
+	Minutes int
+}
+
+// personalLinkTypes lists the meeting types the link offers. One named: that type, while it
+// is active. None named: every active, public, free type of the owner's (and, for a link
+// that carries a place, only those that can be held in person). Empty means the link can no
+// longer be read as the owner meant it.
+func (h *Handler) personalLinkTypes(ctx context.Context, l *personallink.Link) ([]linkType, error) {
+	query, args := `SELECT id, slug, name, duration_minutes FROM event_types WHERE id = ? AND user_id = ? AND is_active = 1 AND price_cents = 0`, []any{l.EventTypeID, l.UserID}
+	if l.AllTypes {
+		query = `SELECT id, slug, name, duration_minutes FROM event_types
+			WHERE user_id = ? AND is_active = 1 AND is_public = 1 AND price_cents = 0`
+		args = []any{l.UserID}
+		if l.PlaceAddress != "" {
+			query += ` AND allow_in_person = 1`
+		}
+		query += ` ORDER BY display_order, name, slug`
+	}
+	rows, err := h.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("personal link types: %w", err)
+	}
+	defer rows.Close()
+	var out []linkType
+	for rows.Next() {
+		var t linkType
+		if err := rows.Scan(&t.ID, &t.Slug, &t.Name, &t.Minutes); err != nil {
+			return nil, fmt.Errorf("personal link types: %w", err)
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+// personalLinksAllowed is the one entitlement check for personal links. In the beta every
+// account may make and use them; when plans exist, the plan is asked here and nowhere else.
+func (h *Handler) personalLinksAllowed(_ context.Context, _ string) bool {
+	return true
 }

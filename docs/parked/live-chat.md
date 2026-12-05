@@ -28,8 +28,8 @@ when it fits the owner's rules; spec `SPEC-flags-and-agent-first` part 3, never 
 
 - Git tag `live-chat-1.27.1` and branch `parked/live-chat`: the last version with all of it,
   working, with tests and notes.
-- The removal is one commit on `bookmeet` (the squash of the pull request "Park Live Chat
-  and Waiting on you").
+- The removal is one commit on `bookmeet`, `fef099a` (pull request 21, "Park Live Chat",
+  merged with a merge commit so the single commit can be reverted).
 
 Files removed: `internal/handler/personal_link_chat.go`, `owner_inbox.go`,
 `templates/plink.html`, `frontend/src/routes/waiting/`, their tests, the `plink_*` strings
@@ -75,7 +75,7 @@ in time to answer.
 ## How to restore
 
 1. Cut a branch from `origin/bookmeet`.
-2. `git revert <the removal commit>`.
+2. `git revert fef099a`.
 3. Fix what has changed since: the personal link booking page now owns `GET /i/{token}`, so
    the chat needs another address or a switch between the two; migrations need no change.
 4. Re-add the routes to `internal/orgs/router.go` and the isolation suite, and the tools to

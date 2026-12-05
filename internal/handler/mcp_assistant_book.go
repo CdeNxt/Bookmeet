@@ -123,7 +123,7 @@ func (h *Handler) directApproval(o *mcpOwner, meeting string, minutes int, ap *o
 	if d.Shown.Clash {
 		why += " Anything already there stays on your calendar; moving it is up to you."
 	}
-	return approvalResult(ap), &mcpApprovalOut{
+	return approvalResult(ap, "Book anyway"), &mcpApprovalOut{
 		Ticket: ap.Ticket, Title: "Book " + d.Name + " anyway?",
 		Lines: []string{meeting, o.when(d.Start), d.Email}, Why: why, Button: "Book anyway",
 		EventType: d.Slug, Spans: []mcpTimeSpan{o.timeSpan(d.Start, d.Start.Add(time.Duration(minutes)*time.Minute))},

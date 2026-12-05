@@ -573,6 +573,14 @@ func Routes(h *handler.Handler, cfg *config.Config) *RouteMux {
 	mux.HandleFunc("DELETE /v1/recordings/{id}", h.RequireAuth(h.DeleteRecording))
 
 	// Manage booking (reschedule / cancel via token link)
+	// A personal link: the booking page limited to the times its owner offered, and, with
+	// the booking's key, the page that moves or cancels the booking made through it.
+	mux.HandleFunc("GET /i/{token}", manageRL(h.LinkPage))
+	mux.HandleFunc("GET /i/{token}/t/{slug}", manageRL(h.LinkTypePage))
+	mux.HandleFunc("GET /i/{token}/t/{slug}/slots", slotsRL(h.LinkSlots))
+	mux.HandleFunc("POST /i/{token}/book", bookingRL(h.LinkBook))
+	mux.HandleFunc("GET /i/{token}/k/{key}", manageRL(h.LinkManagePage))
+	mux.HandleFunc("GET /i/{token}/k/{key}/slots", slotsRL(h.LinkManageSlots))
 	mux.HandleFunc("GET /manage/{token}", manageRL(h.ManagePage))
 	mux.HandleFunc("POST /manage/{token}/reschedule", manageRL(h.RescheduleByToken))
 	mux.HandleFunc("POST /manage/{token}/cancel", manageRL(h.CancelByToken))

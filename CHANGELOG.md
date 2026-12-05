@@ -11,6 +11,27 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ## [Unreleased]
 
+## [Bookmeet 1.28.0] - 2026-12-04
+
+### Added
+- **A personal link opens the standard booking page**, showing only the times the link
+  offers. A link can name one meeting type or leave the guest to pick from all of them;
+  each type is offered only where it fits. The guest's name and email are filled in and
+  can be changed.
+- **One booking per link, and a private address to change it.** After booking, the plain
+  link says it has been used. The confirmation email and calendar entry carry the link plus
+  a private key: with it the guest can move the meeting within the link's times, or cancel.
+  After a cancellation the link can be booked again until it expires.
+- Migration 00096 adds `personal_links.all_types`. Existing links are unchanged and open
+  the new page.
+
+### Changed
+- **Changing a link's times keeps its address.** The guest needs nothing new.
+- The AI-app card and the assistant's words agree: the approval button is named as the
+  card shows it ("Book anyway", "Allow and create link").
+- An approval asked by an AI app with no card reaches the owner on Telegram or by email.
+  With neither set up the app is told the owner could not be asked.
+
 ### Removed
 - **Live Chat and Waiting on you are parked** (owner's decision after the 1.23 to 1.27 test
   run). Gone from the app: the guest's chat on a personal link, the Waiting on you page and
@@ -18,10 +39,6 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
   a time a guest suggested, and the `guest_chat` switch. No data was removed: every table
   stays. Tag `live-chat-1.27.1` holds the last version with them;
   `docs/parked/live-chat.md` says how to bring them back.
-
-### Changed
-- An approval asked by an AI app with no card reaches the owner on Telegram or by email.
-  With neither set up the app is told the owner could not be asked.
 
 ## [Bookmeet 1.27.1] - 2026-12-04
 

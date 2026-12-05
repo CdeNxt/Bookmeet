@@ -171,5 +171,13 @@
   "directory_members": "Teammitglieder",
   "directory_person_subtitle": "Zeit mit %s buchen",
   "directory_team_subtitle": "Zeit mit dem Team %s buchen",
-  "day_format": "%[1]s, %[2]d. %[3]s"
+  "day_format": "%[1]s, %[2]d. %[3]s",
+
+  "personal_link_booked_title": "Über diesen Link wurde bereits gebucht",
+  "personal_link_booked_text": "Um den Termin zu ändern oder abzusagen, nutzen Sie den Link in Ihrer Bestätigungs-E-Mail.",
+  "personal_link_closed_title": "Dieser Link ist nicht mehr aktiv",
+  "personal_link_changed_title": "Dieser Link hat sich geändert",
+  "personal_link_ask_owner": "Bitten Sie %s um einen neuen.",
+  "personal_link_move_ask_owner": "Die über diesen Link angebotenen Zeiten sind vorbei. Um den Termin zu verschieben, wenden Sie sich an %s. Absagen können Sie ihn weiterhin hier.",
+  "all_meeting_types": "Alle Terminarten"
 }

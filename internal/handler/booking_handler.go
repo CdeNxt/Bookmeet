@@ -624,6 +624,9 @@ type bookingExtras struct {
 	// they made for this guest, or by booking it directly. The limits that stop a guest
 	// booking too much for themselves do not apply to it.
 	OwnerInvited bool
+	// PersonalLinkID is the personal link the booking is being made through, so the guest's
+	// confirmation carries the link's own address for moving or cancelling it.
+	PersonalLinkID string
 }
 
 // calendarClashError is errSlotUnavailable with one more fact for the program: the time
@@ -658,6 +661,7 @@ func (h *Handler) createBookingForSlugWith(ctx context.Context, slug string, sta
 		OrganizerEmail:    params.Organizer.Email,
 		OrganizerTimezone: params.Organizer.IANATimezone,
 		OrganizerLocale:   params.Organizer.Locale,
+		PersonalLinkID:    extras.PersonalLinkID,
 	})
 	return b, nil
 }
@@ -1267,6 +1271,8 @@ type bookingConfirmationInput struct {
 	// OrganizerLocale is the attendee's resolved locale code (e.g. "es") — same value
 	// stored on booking_attendees.locale, threaded into the confirmation email.
 	OrganizerLocale string
+	// PersonalLinkID: see bookingExtras.
+	PersonalLinkID string
 }
 
 // hostPrefsOrDefault loads a host's notification prefs, defaulting to allOnPrefs and
@@ -1433,7 +1439,7 @@ func (h *Handler) createHostEvents(ctx context.Context, b *booking.Booking, in b
 	if gc == nil {
 		return
 	}
-	description, err := h.calendarBookingDescription(ctx, b.ID, bData.Tf("calendar_event_booking_id", b.ID))
+	description, err := h.calendarBookingDescription(ctx, b.ID, in.PersonalLinkID, bData.Tf("calendar_event_booking_id", b.ID))
 	if err != nil {
 		h.logger.Error("calendar manage link", "error", err, "booking_id", b.ID)
 		h.nudgeCalendarReconcile()
@@ -1623,7 +1629,7 @@ func (h *Handler) dispatchBookingConfirmation(b *booking.Booking, in bookingConf
 	if tok, err := h.bookingSvc.IssueManageToken(ctx, b.ID); err != nil {
 		h.logger.Error("issue manage token", "error", err, "booking_id", b.ID)
 	} else {
-		bData.ManageURL = h.publicURL() + "/manage/" + tok
+		bData.ManageURL = h.manageURLFor(ctx, b.ID, in.PersonalLinkID, tok)
 	}
 	var msgNote, subjNote sql.NullString
 	_ = h.db.QueryRowContext(ctx, `SELECT msg_confirmation, subj_confirmation FROM event_types WHERE id = ?`, b.EventTypeID).
