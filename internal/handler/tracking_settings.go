@@ -58,6 +58,17 @@ func (t trackingSettings) nativeTagActive() bool {
 	return t.GTMContainerID != "" || t.GA4MeasurementID != ""
 }
 
+// trackingForPage is the tracking a public page loads. A page whose address is itself a
+// secret (a personal link, a booking's manage link) loads none: Google's tags send the
+// page's address with every hit, and custom head HTML can read it, so either would hand the
+// link or the cancel-and-reschedule key to a third party. (Review note 17.3.)
+func (h *Handler) trackingForPage(ctx context.Context, secretAddress bool) trackingSettings {
+	if secretAddress {
+		return trackingSettings{}
+	}
+	return h.loadTrackingSettings(ctx)
+}
+
 // loadTrackingSettings reads the instance tracking config from the singleton row.
 func (h *Handler) loadTrackingSettings(ctx context.Context) trackingSettings {
 	var t trackingSettings

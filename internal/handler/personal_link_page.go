@@ -131,7 +131,7 @@ func (h *Handler) renderLinkNotice(w http.ResponseWriter, r *http.Request, g *li
 		title = loc.T("personal_link_changed_title")
 	}
 	w.Header().Set("X-Robots-Tag", "noindex")
-	h.renderDirectory(w, r, directoryPageData{Title: title, Notice: text, Initial: firstRune(g.owner)})
+	h.renderDirectory(w, r, directoryPageData{Title: title, Notice: text, Initial: firstRune(g.owner), SecretAddress: true})
 }
 
 // LinkPage is the address the owner sends: GET /i/{token}.
@@ -164,6 +164,8 @@ func (h *Handler) LinkPage(w http.ResponseWriter, r *http.Request) {
 		Subtitle: fmt.Sprintf(loc.T("directory_person_subtitle"), g.owner),
 		Initial:  firstRune(g.owner),
 		Items:    items,
+		// The address is the link itself.
+		SecretAddress: true,
 	})
 }
 

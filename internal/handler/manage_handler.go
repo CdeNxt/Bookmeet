@@ -222,7 +222,8 @@ func (h *Handler) renderManageFor(w http.ResponseWriter, r *http.Request, token 
 // template. loc is the request's already-resolved locale — the caller resolves it (a DB
 // read for the operator's fallback setting), so this doesn't redundantly re-resolve it.
 func (h *Handler) renderManage(w http.ResponseWriter, r *http.Request, data managePageData, loc *i18n.Locale) {
-	track := h.loadTrackingSettings(r.Context())
+	// Every address this page is served at carries the booking's key (or a personal link).
+	track := h.trackingForPage(r.Context(), true)
 	dlFields, _ := json.Marshal(track.DataLayerFields)
 	data.HeadHTML = template.HTML(track.HeadHTML) // #nosec G203 -- admin-only "code injection" feature (Settings -> Tracking); intentionally raw, documented, gated by requireAdmin on the settings endpoint
 	data.DataLayerEnabled = track.DataLayerEnabled

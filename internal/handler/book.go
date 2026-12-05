@@ -573,7 +573,8 @@ func (h *Handler) renderBookPage(w http.ResponseWriter, r *http.Request, slug st
 	for i := range hosts {
 		hosts[i].Z = (len(hosts) - i) * 10
 	}
-	track := h.loadTrackingSettings(r.Context())
+	// On a personal link the address is the link itself: no tracking there.
+	track := h.trackingForPage(r.Context(), link != nil)
 	brand := h.loadBranding(r.Context())
 	dlFields, _ := json.Marshal(track.DataLayerFields)
 	qmap := make(map[string]string, len(questions))
