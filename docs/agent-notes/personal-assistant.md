@@ -222,6 +222,22 @@ default). Off, links keep to the owner's usual hours and the assistant only repo
   a link's booking as for any other. So the owner may move a link's booking outside the
   windows the guest was offered, exactly as on the Bookings page (the guest's own moves stay
   inside them, `linkAllowsMove`).
+- **A link's row never cuts its words short** (D3, 1.44.0). On the Personal links page the
+  row stacks below `sm` and wraps; do not put `truncate` back on it. What it says about the
+  times offered is `offerLine` in `frontend/src/lib/personal-links.ts` (tested beside it): a
+  link with several windows always says how many, and a booked one names the window that
+  was booked, not the first.
+  A booked link's meeting is the green pill on the first line; the windows and "booked on"
+  are the small line under it (J, 2026-12-05). Dates on this page are words, never figures:
+  `dayWords`, `whenWords`, `timeSpanWords` in `frontend/src/lib/personal-links.ts` ("Tue 9
+  Dec", the year only when it is not this one); a new screen uses the same.
+  "Outside your usual hours" is an amber tag shown only when true: the list's
+  `outside_hours` (and each window's) comes from `linkWindowsOutsideHours`, which asks the
+  booking core's own rule (`withinHostHours`) about each window against the owner's hours as
+  they are now. It reads rules only, never the calendar. Do not show the tag from
+  `outside_availability`: that is a permission on the whole link (made while "Allow
+  exceptions" was on, or allowed with the owner's tap), true of links whose times are all
+  inside the owner's hours.
 - **A cancelled booking gives its link back wherever the link is read** (`linkAfterCancel`):
   the guest's page, the admin list and the AI app's link tools all call it, so none of them
   says "booked" for a meeting that is off. It is the one place that applies "one active
