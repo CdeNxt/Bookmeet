@@ -11,6 +11,15 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ## [Unreleased]
 
+## [Bookmeet 1.40.0] - 2026-12-04
+
+### Changed
+- **Hide a meeting type from your public booking page and still offer it to one guest.**
+  The switch on a meeting type is now called "Shown on my public booking page", and the
+  list marks the hidden ones. A hidden type stays off your booking page and out of links
+  where the guest picks the type, but you can name it when you ask for a personal link, in
+  Claude, ChatGPT, Telegram, the card's Meeting type picker or the chat in BookMeet.
+
 ## [Bookmeet 1.39.0] - 2026-12-04
 
 ### Added

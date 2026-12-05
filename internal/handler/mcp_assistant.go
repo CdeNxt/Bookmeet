@@ -34,6 +34,8 @@ Three ways to get a meeting booked:
 2. The owner wants to offer a choice of times: a personal link for one named guest, limited to the windows the owner chose. It opens BookMeet's booking page showing only those times and takes one booking; the guest moves or cancels it from the link in their confirmation email. Name a meeting type and the link is for that type; name none and the guest picks from all the owner's types, each where it fits. When the guest and times are clear, create_personal_link directly (it checks the offer itself); when a day is unclear, check_personal_link_offer and confirm with the owner first. Hand the owner the address and message_to_send; the owner sends it, never you.
 3. Without the guest's email, a single time is a personal link whose one window is exactly the meeting's length.
 
+A meeting type the owner keeps off their public booking page can still be named for a personal link or a booking; list_event_types shows only the ones on that page, and a refusal names every type the owner can use.
+
 After a link is out: list_personal_links shows how each is going. get_personal_link gives one link's address again. To change an offer, create_personal_link with replaces_link_id. cancel_personal_link closes a link.
 
 Dates and times you pass are calendar dates and clock times in the owner's own time zone, which every reply names; resolve "next Tuesday" against the today and now fields. Show times as the text fields say them. Pass times back exactly as the RFC 3339 fields give them. Never convert zones yourself.

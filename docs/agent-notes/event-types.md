@@ -29,3 +29,15 @@ construction.** `CreateEventType` skips `validateLocation` when it defaults the 
 because there is no request field to blame an error on - so every branch of
 `smartDefaultLocation` has to return a type the owner can actually host at. It used to end
 at an unconditional `"zoom"`.
+
+## "Shown on my public booking page" (`is_public`)
+
+`is_public` means listed, never bookable: `bookableEventType` gates on `is_active` only.
+Off, a type is left off the public booking page, the directory, `list_event_types` and a
+personal link where the guest picks from all the owner's types (`personalLinkTypes`,
+`shortestOfferType`). The owner can still name it (1.40.0): `offerType`, the card's picker
+(`card_meeting_types`, marked `hidden`) and the Telegram assistant's list include every
+active type, so a hidden type can be offered to one guest on a personal link or booked for
+a guest. `TestHiddenType_canBeOfferedOnAPersonalLink`. A new list a stranger can see
+filters on `is_public`; a new list only the owner sees does not.
+

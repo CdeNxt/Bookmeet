@@ -593,7 +593,7 @@ button.picked { border-color: var(--accent); }
     function draw(types) {
       var h = '<div class="list"><button data-type=""' + (draft.event_type ? "" : ' class="picked"') + '>Any meeting type (your guest picks)</button>';
       types.forEach(function (t) {
-        h += '<button data-type="' + esc(t.slug) + '"' + (draft.event_type === t.slug ? ' class="picked"' : "") + '>' + esc(t.name) + ' · ' + esc(t.minutes) + ' min' + (t.in_person ? ' · in person' : '') + '</button>';
+        h += '<button data-type="' + esc(t.slug) + '"' + (draft.event_type === t.slug ? ' class="picked"' : "") + '>' + esc(t.name) + ' · ' + esc(t.minutes) + ' min' + (t.in_person ? ' · in person' : '') + (t.hidden ? ' · not on your booking page' : '') + '</button>';
       });
       h += '</div><div class="actions"><button id="back">Back</button></div>';
       card("", "Meeting type", "", h);

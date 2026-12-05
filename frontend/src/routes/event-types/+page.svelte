@@ -235,6 +235,9 @@
 								{#if et.owned === false && scope === 'mine'}
 									<Badge variant="secondary" class="text-[10px]">You host</Badge>
 								{/if}
+								{#if et.is_public === false}
+									<Badge variant="outline" class="text-[10px]">Hidden from booking page</Badge>
+								{/if}
 							</div>
 							<div class="text-xs text-muted-foreground">{et.slug}</div>
 						</td>
