@@ -9,6 +9,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/calnode/calnode/internal/personallink"
 	"github.com/calnode/calnode/internal/slots"
 )
 
@@ -27,7 +28,8 @@ type calendarSpanIn struct {
 
 type calendarDaysIn struct {
 	EventType string           `json:"event_type,omitempty" jsonschema:"slug of the meeting type, for the owner's usual hours"`
-	Spans     []calendarSpanIn `json:"spans" jsonschema:"the times the card is about"`
+	Spans     []calendarSpanIn `json:"spans,omitempty" jsonschema:"the times the card is about"`
+	Dates     []string         `json:"dates,omitempty" jsonschema:"whole days to show, YYYY-MM-DD in the owner's time zone, when no particular times are asked about"`
 }
 
 // calendarBlock is a stretch of one day, in minutes after the owner's midnight.
@@ -73,6 +75,11 @@ func (h *Handler) mcpCalendarDays(ctx context.Context, req *mcp.CallToolRequest,
 		spans = append(spans, slots.Interval{Start: a, End: z})
 		for d := dayStart(a, o.Loc); d.Before(z) && len(days) <= calendarMaxDays; d = d.AddDate(0, 0, 1) {
 			days[d.Format("2006-01-02")] = true
+		}
+	}
+	for _, d := range in.Dates {
+		if _, err := time.ParseInLocation("2006-01-02", d, o.Loc); err == nil && len(days) <= calendarMaxDays {
+			days[d] = true
 		}
 	}
 	if len(days) == 0 {
@@ -203,4 +210,165 @@ func (h *Handler) ownerBookingsBetween(ctx context.Context, userID string, from,
 		out = append(out, ownerBooking{iv: slots.Interval{Start: a, End: z}, label: label})
 	}
 	return out, rows.Err()
+}
+
+// ── show_calendar: the calendar the assistant can ask for ─────────────────────────────
+//
+// "Show my calendar" asked in the chat. The assistant calls this; in an app that draws
+// cards the card then fetches the picture itself (show_my_calendar, card only), and
+// everywhere else the reply is in words. What the model gets is computed busy and free
+// time only: no event titles, no guests, no meeting names.
+
+type showCalendarIn struct {
+	Date      string `json:"date,omitempty" jsonschema:"the first day to show, YYYY-MM-DD in the owner's time zone. Omit for today"`
+	Days      int    `json:"days,omitempty" jsonschema:"how many days from that day, 1 to 7. Omit for one day; a week is 7"`
+	EventType string `json:"event_type,omitempty" jsonschema:"slug of one of the owner's meeting types (list_event_types), to see when that meeting could be booked. Omit for the owner's shortest meeting"`
+}
+
+type showCalendarDay struct {
+	Date    string   `json:"date"`
+	Text    string   `json:"text" jsonschema:"the day, written out"`
+	Hours   []string `json:"booking_hours" jsonschema:"the hours the owner takes meetings that day; empty on a day off"`
+	Busy    []string `json:"busy" jsonschema:"when the owner is busy, from their calendars and their BookMeet bookings; times only"`
+	Open    []string `json:"open" jsonschema:"when the meeting could be booked, after the owner's hours, minimum notice, buffers and busy times"`
+	Summary string   `json:"summary" jsonschema:"the day in one sentence, ready to say"`
+}
+
+type showCalendarOut struct {
+	OwnerTimezone string            `json:"owner_timezone"`
+	Today         string            `json:"today"`
+	Meeting       string            `json:"meeting" jsonschema:"the meeting type the open times are for"`
+	Minutes       int               `json:"duration_minutes"`
+	Checked       bool              `json:"calendar_checked" jsonschema:"false when the owner's calendar could not be read, so busy times may be missing"`
+	Days          []showCalendarDay `json:"days"`
+	// For the card: the days to draw and the meeting type whose hours to shade.
+	Dates     []string `json:"dates"`
+	EventType string   `json:"event_type"`
+}
+
+func (h *Handler) mcpShowCalendar(ctx context.Context, _ *mcp.CallToolRequest, in showCalendarIn) (*mcp.CallToolResult, showCalendarOut, error) {
+	o, err := h.mcpAssistantOwner(ctx)
+	if err != nil {
+		return nil, showCalendarOut{}, err
+	}
+	now := time.Now().In(o.Loc)
+	today := now.Format("2006-01-02")
+	date := strings.TrimSpace(in.Date)
+	if date == "" {
+		date = today
+	}
+	first, err := time.ParseInLocation("2006-01-02", date, o.Loc)
+	if err != nil || date < today || date > now.AddDate(1, 0, 0).Format("2006-01-02") {
+		return nil, showCalendarOut{}, errors.New("date must be YYYY-MM-DD, from today (" + today + ") to a year ahead")
+	}
+	n := in.Days
+	if n <= 0 {
+		n = 1
+	}
+	if n > calendarMaxDays {
+		return nil, showCalendarOut{}, errors.New("at most 7 days at a time. Ask for one week, then the next")
+	}
+	var et *ownerEventType
+	if slug := strings.TrimSpace(in.EventType); slug != "" {
+		var slugs []string
+		if et, slugs, err = h.offerType(ctx, o.UserID, slug); err != nil {
+			return nil, showCalendarOut{}, err
+		}
+		if et == nil {
+			return nil, showCalendarOut{}, errors.New("event_type must be one of the owner's meeting types: " + strings.Join(slugs, ", "))
+		}
+	} else if et, err = h.shortestOfferType(ctx, o.UserID); err != nil {
+		return nil, showCalendarOut{}, err
+	}
+	if et == nil {
+		return nil, showCalendarOut{}, errors.New("the owner has no meeting type yet, so there are no booking hours to show. They can make one in BookMeet, Event types")
+	}
+	name := et.Name
+	if et.AllTypes {
+		_ = h.db.QueryRowContext(ctx, `SELECT name FROM event_types WHERE id = ?`, et.ID).Scan(&name)
+	}
+	last := first.AddDate(0, 0, n)
+	out := showCalendarOut{OwnerTimezone: o.zone(), Today: today, Meeting: name, Minutes: et.Minutes, EventType: et.Slug}
+
+	// Busy: the owner's calendars and their BookMeet bookings, as times only.
+	var busy []slots.Interval
+	if gc := h.getCal(); gc != nil {
+		if b, err := gc.FreeBusy(ctx, o.UserID, first, last); err == nil {
+			out.Checked = true
+			busy = append(busy, b...)
+		}
+	}
+	bookings, err := h.ownerBookingsBetween(ctx, o.UserID, first, last)
+	if err != nil {
+		return nil, showCalendarOut{}, err
+	}
+	for _, b := range bookings {
+		busy = append(busy, b.iv)
+	}
+	busy = mergeIntervals(busy)
+
+	// Open: what the availability engine would offer, day by day.
+	windows := make([]personallink.Window, n)
+	for i := range windows {
+		windows[i] = personallink.Window{Start: first.AddDate(0, 0, i), End: first.AddDate(0, 0, i+1)}
+	}
+	open, err := h.windowsInsideHours(ctx, et.Slug, o.zone(), windows, "")
+	if err != nil {
+		if errors.Is(err, errCalendarUnavailable) {
+			return nil, showCalendarOut{}, errors.New("the owner's calendar could not be checked just now. Try again in a moment")
+		}
+		return nil, showCalendarOut{}, err
+	}
+
+	usual := &ownerSession{h: h, userID: o.UserID, prof: ownerProfile{Name: o.Name, Loc: o.Loc, H24: o.H24}}
+	stretch := func(from, to time.Time) string { return o.clock(from) + " to " + o.clock(to) }
+	for i := 0; i < n; i++ {
+		d0 := first.AddDate(0, 0, i)
+		day := showCalendarDay{Date: d0.Format("2006-01-02"), Text: d0.Format("Mon 2 Jan"), Hours: []string{}, Busy: []string{}, Open: []string{}}
+		if hrs, err := usual.usualHours(ctx, et.ID, day.Date); err == nil {
+			for _, sp := range hrs {
+				day.Hours = append(day.Hours, usual.clock(sp[0])+" to "+usual.clock(sp[1]))
+			}
+		}
+		for _, b := range clipToDay(busy, d0, o.Loc) {
+			day.Busy = append(day.Busy, usual.clock(b.From)+" to "+usual.clock(b.To))
+		}
+		for _, w := range open[i] {
+			day.Open = append(day.Open, stretch(w.Start, w.End))
+		}
+		var parts []string
+		if len(day.Hours) == 0 {
+			parts = append(parts, "not a day the owner takes meetings")
+		} else {
+			parts = append(parts, "booking hours "+strings.Join(day.Hours, " and "))
+		}
+		if len(day.Busy) > 0 {
+			parts = append(parts, "busy "+strings.Join(day.Busy, ", "))
+		}
+		if len(day.Open) > 0 {
+			parts = append(parts, name+" can be booked "+strings.Join(day.Open, ", "))
+		} else {
+			parts = append(parts, "no time open for "+name)
+		}
+		day.Summary = day.Text + ": " + strings.Join(parts, "; ") + "."
+		out.Days = append(out.Days, day)
+		out.Dates = append(out.Dates, day.Date)
+	}
+	return nil, out, nil
+}
+
+// mergeIntervals joins intervals that touch or overlap, in order.
+func mergeIntervals(ivs []slots.Interval) []slots.Interval {
+	sort.Slice(ivs, func(i, j int) bool { return ivs[i].Start.Before(ivs[j].Start) })
+	var out []slots.Interval
+	for _, iv := range ivs {
+		if n := len(out); n > 0 && !iv.Start.After(out[n-1].End) {
+			if iv.End.After(out[n-1].End) {
+				out[n-1].End = iv.End
+			}
+			continue
+		}
+		out = append(out, iv)
+	}
+	return out
 }

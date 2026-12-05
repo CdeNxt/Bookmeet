@@ -92,6 +92,14 @@ create or change a link), `mcp_assistant_book.go` (`book_for_guest`).
   times I asked for" puts the asked ones back), the same flag on `check_personal_link_offer`
   and `create_personal_link` for agents, and the Telegram panel's button (`lim`). A limited
   link needs no approval. Nobody but the engine trims a time.
+- **"Show my calendar" asked in the chat (1.37.0).** `show_calendar` is the model's tool
+  (a day, or up to 7): per day, booking hours, busy times and when the meeting could be
+  booked, each as words, plus a one-sentence `summary`. Times only: bookings are folded
+  into busy, so no title, guest or meeting name reaches the model. Its description tells
+  the app to prefer it over a calendar connector when the talk is about BookMeet or
+  booking. On a card app the card then calls `show_my_calendar` itself with `dates` (whole
+  days, nothing "asked for") and draws the picture, so the owner's bookings are named on
+  the card without passing through the model. Open times come from `windowsInsideHours`.
 - **One tap, not a conversation, for an approval.** Agents are told to call the tool that
   makes the thing (the result carries the Allow card) instead of asking the owner to approve
   in words first, and that the tap can come after their reply. Copy buttons use

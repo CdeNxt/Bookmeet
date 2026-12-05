@@ -19,6 +19,8 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/calnode/calnode/internal/slots"
 )
 
 func TestCardLab(t *testing.T) {
@@ -40,6 +42,14 @@ func TestCardLab(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := f.h.db.Exec(`UPDATE event_types SET name = 'Intro call' WHERE slug = 'intro'`); err != nil {
+		t.Fatal(err)
+	}
+	// Something on the calendar on day 2, and a normal working week, for the calendar card.
+	d2, _ := time.Parse("2006-01-02", date(2))
+	f.cal.mu.Lock()
+	f.cal.busy = []slots.Interval{{Start: d2.Add(14 * time.Hour), End: d2.Add(15*time.Hour + 30*time.Minute)}}
+	f.cal.mu.Unlock()
+	if _, err := f.h.db.Exec(`UPDATE availability_rules SET start_time = '09:00', end_time = '17:00' WHERE start_time = '00:00'`); err != nil {
 		t.Fatal(err)
 	}
 	cs := connectCardApp(t, f.h)
@@ -127,14 +137,16 @@ fetch("/dates").then(function (r) { return r.json(); }).then(function (d) {
     ["Offer past my hours", "check_personal_link_offer", { event_type: "intro", guest_name: "Fay Long", windows: [{ date: d.later, start: "08:00", end: "18:00" }, { date: d.closed, start: "09:00", end: "11:00" }] }],
     ["Create for Cy", "create_personal_link", { event_type: "coffee", guest_name: "Cy Maker", windows: [{ date: d.open, start: "13:00", end: "16:00" }] }],
     ["Create outside hours", "create_personal_link", { event_type: "intro", guest_name: "Di Early", windows: [{ date: d.closed, start: "09:00", end: "11:00" }] }],
-    ["List links", "list_personal_links", {}]
+    ["List links", "list_personal_links", {}],
+    ["Calendar, one day", "show_calendar", { date: d.open }],
+    ["Calendar, a week", "show_calendar", { date: d.open, days: 7, event_type: "coffee" }]
   ];
   starts.forEach(function (s) {
     var b = document.createElement("button"); b.textContent = s[0];
     b.onclick = function () { start(s[1], s[2]); };
     document.getElementById("starts").appendChild(b);
   });
-  var t = document.createElement("button"); t.textContent = "Light / dark";
+  var t = document.createElement("button"); t.textContent = "Light / dark"; t.id = "theme";
   t.onclick = function () { dark = !dark; document.body.classList.toggle("dark", dark); post({ jsonrpc: "2.0", method: "ui/notifications/host-context-changed", params: { theme: dark ? "dark" : "light" } }); };
   document.getElementById("starts").appendChild(t);
 });

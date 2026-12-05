@@ -410,3 +410,76 @@ func structured(t *testing.T, res *mcp.CallToolResult, into any) {
 		t.Fatalf("structured content: %v %s", err, blob)
 	}
 }
+
+// "Show my calendar" asked in the chat: the assistant's own tool says each day in words and
+// in times only. A calendar event's title and a booking's guest never reach the model; the
+// card fetches its picture itself, by whole days.
+func TestMCPCards_showCalendarGivesTheModelTimesOnly(t *testing.T) {
+	f := newChatFixture(t)
+	clash := f.at(21, 0)
+	f.cal.mu.Lock()
+	f.cal.busy = []slots.Interval{{Start: clash.Add(-30 * time.Minute), End: clash.Add(30 * time.Minute)}}
+	f.cal.titled = []calendar.BusyEvent{{Title: "Dentist", Start: clash.Add(-30 * time.Minute), End: clash.Add(30 * time.Minute)}}
+	f.cal.mu.Unlock()
+	day := clash.UTC().Format("2006-01-02")
+
+	// A text app gets the same answer in words: this tool is not card-only.
+	text := connectMCPInternal(t, f.h)
+	res := callRaw(t, text, "show_calendar", map[string]any{"date": day, "days": 2})
+	blob, _ := json.Marshal(res)
+	if res.IsError || strings.Contains(string(blob), "Dentist") {
+		t.Fatalf("show_calendar: %s", blob)
+	}
+	var out showCalendarOut
+	structured(t, res, &out)
+	if len(out.Days) != 2 || out.Days[0].Date != day || len(out.Dates) != 2 {
+		t.Fatalf("days: %+v", out)
+	}
+	d := out.Days[0]
+	if !out.Checked || len(d.Busy) == 0 || len(d.Open) == 0 || len(d.Hours) == 0 || !strings.Contains(d.Summary, "busy ") || !strings.Contains(d.Summary, " can be booked ") {
+		t.Fatalf("the day is not said in full: %+v", d)
+	}
+	for _, o := range d.Open {
+		for _, b := range d.Busy {
+			if o == b {
+				t.Fatalf("a busy stretch is offered as open: %+v", d)
+			}
+		}
+	}
+
+	// The card draws the same days from its own tool, with no stretch "asked for".
+	cs := connectCardApp(t, f.h)
+	var drawn calendarDaysOut
+	structured(t, callRaw(t, cs, "show_my_calendar", map[string]any{"event_type": out.EventType, "dates": out.Dates}), &drawn)
+	if len(drawn.Days) != 2 || len(drawn.Days[0].Busy) == 0 || len(drawn.Days[0].Asked) != 0 {
+		t.Fatalf("the card's days: %+v", drawn)
+	}
+
+	if msg := toolError(t, text, "show_calendar", map[string]any{"date": day, "days": 30}); !strings.Contains(msg, "7 days") {
+		t.Errorf("more than a week: %s", msg)
+	}
+	if msg := toolError(t, text, "show_calendar", map[string]any{"date": "yesterday"}); !strings.Contains(msg, "YYYY-MM-DD") {
+		t.Errorf("a bad date: %s", msg)
+	}
+}
+
+// A booking shows the model a busy time, never who it is with.
+func TestMCPCards_showCalendarNamesNoGuest(t *testing.T) {
+	f := newOwnerFixture(t)
+	cs := connectCardApp(t, f.h)
+	booked := callRaw(t, cs, "book_for_guest", map[string]any{"guest_name": "Zelda Secretguest", "guest_email": "zelda@example.com", "event_type": "intro", "date": date(2), "time": "10:00"})
+	if booked.IsError {
+		c, _ := json.Marshal(booked.Content)
+		t.Fatalf("book: %s", c)
+	}
+	res := callRaw(t, cs, "show_calendar", map[string]any{"date": date(2)})
+	blob, _ := json.Marshal(res)
+	if res.IsError || strings.Contains(string(blob), "Zelda") || strings.Contains(string(blob), "Secretguest") {
+		t.Fatalf("show_calendar names the guest: %s", blob)
+	}
+	var out showCalendarOut
+	structured(t, res, &out)
+	if len(out.Days) != 1 || len(out.Days[0].Busy) == 0 || !strings.Contains(out.Days[0].Busy[0], "10:00") {
+		t.Fatalf("the booking is not a busy time: %+v", out.Days)
+	}
+}

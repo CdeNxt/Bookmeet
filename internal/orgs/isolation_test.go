@@ -276,6 +276,7 @@ func toolCases(v *tenant) map[string]map[string]any {
 		"owner_approve":             {"ticket": "forged", "key": "forged"},
 		"show_my_calendar":          {"event_type": v.slug, "spans": span},
 		"card_meeting_types":        {},
+		"show_calendar":             {"date": "2031-03-03", "days": 2, "event_type": v.slug},
 	}
 }
 

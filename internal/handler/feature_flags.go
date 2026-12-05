@@ -73,6 +73,7 @@ var mcpAssistantToolNames = map[string]bool{
 	"owner_approve":             true,
 	"show_my_calendar":          true,
 	"card_meeting_types":        true,
+	"show_calendar":             true,
 }
 
 // mcpCallerUserID is who an MCP request acts for: the signed-in caller over HTTP, or the
