@@ -27,6 +27,8 @@ export type User = {
 	operator?: boolean;
 	/** True for an account on the shared service: what only the BookMeet operator sets is left out. */
 	hosted_account?: boolean;
+	/** True when the chat on the Personal links page is switched on for this person. */
+	links_chat?: boolean;
 };
 
 export type EventType = {

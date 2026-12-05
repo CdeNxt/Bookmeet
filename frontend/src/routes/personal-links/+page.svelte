@@ -9,6 +9,7 @@
 	import * as Tooltip from '$lib/components/ui/tooltip';
 	import { toast } from 'svelte-sonner';
 	import { currentUser } from '$lib/stores';
+	import LinksChat from '$lib/components/links-chat/LinksChat.svelte';
 
 	let loading = $state(true);
 	let links = $state<PersonalLink[]>([]);
@@ -116,9 +117,13 @@
 	<p class="mt-1 text-sm text-muted-foreground">
 		Booking links your assistant made for one guest each. Copy one to send it again, or cancel it. To
 		make or change a link,
-		{#if $currentUser?.hosted_account}ask in your AI app (Claude or ChatGPT) connected to BookMeet.{:else}message your assistant on Telegram.{/if}
+		{#if $currentUser?.links_chat}ask here, or in your AI app or on Telegram.{:else if $currentUser?.hosted_account}ask in your AI app (Claude or ChatGPT) connected to BookMeet.{:else}message your assistant on Telegram.{/if}
 	</p>
 </div>
+
+{#if $currentUser?.links_chat}
+	<LinksChat onchanged={() => load().catch(() => {})} />
+{/if}
 
 {#if loading}
 	<p class="py-8 text-sm text-muted-foreground">Loading…</p>

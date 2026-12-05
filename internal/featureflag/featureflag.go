@@ -44,6 +44,9 @@ const (
 	Notetaker Key = "notetaker"
 	// SendFromGmail: an owner can connect their own Gmail to send their guests' emails from.
 	SendFromGmail Key = "send_from_gmail"
+	// LinksChat: the chat on the admin's Personal links page, where the person asks for a
+	// personal link in plain words and gets BookMeet's card.
+	LinksChat Key = "links_chat"
 )
 
 // Def describes one flag.
@@ -76,6 +79,9 @@ var defs = []Def{
 	{SendFromGmail, "Send from my Gmail",
 		"The person can connect their own Gmail so confirmations, reschedules and cancellations reach guests from their address. Needs Gmail's send permission on BookMeet's Google app.",
 		false, false, true},
+	{LinksChat, "Chat on the Personal links page",
+		"The person asks for a personal link in plain words, in BookMeet's admin, and gets the same card as in Claude and ChatGPT. Needs the assistant in Claude and ChatGPT switched on too.",
+		false, true, false},
 }
 
 // All returns every flag, in a stable order.

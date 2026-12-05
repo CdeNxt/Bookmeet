@@ -465,6 +465,11 @@ func Routes(h *handler.Handler, cfg *config.Config) *RouteMux {
 	mux.HandleFunc("GET /v1/personal-links", h.RequireAuth(h.ListPersonalLinks))
 	mux.HandleFunc("GET /v1/personal-links/{id}/url", h.RequireAuth(h.GetPersonalLinkURL))
 	mux.HandleFunc("DELETE /v1/personal-links/{id}", h.RequireAuth(h.CancelPersonalLink))
+	// The chat on the Personal links page: spends the installation's AI key, so rate-limited.
+	linksChatRL := RateLimit(20, time.Minute)
+	mux.HandleFunc("POST /v1/personal-links/chat", linksChatRL(h.RequireAuth(h.NotForSupport(h.LinksChat))))
+	mux.HandleFunc("POST /v1/personal-links/chat/tool", RateLimit(60, time.Minute)(h.RequireAuth(h.NotForSupport(h.LinksChatTool))))
+	mux.HandleFunc("GET /v1/personal-links/chat/card", h.RequireAuth(h.LinksChatCard))
 	// Telegram delivers the assistant bot's messages here. Public by necessity; the secret
 	// header Telegram was given at registration is what authenticates a delivery. All of
 	// Telegram's traffic comes from a handful of addresses, so the limit is per-source generous.
