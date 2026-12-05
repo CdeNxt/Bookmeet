@@ -11,6 +11,23 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ## [Unreleased]
 
+## [Bookmeet 1.42.0] - 2026-12-05
+
+### Changed
+- **On a phone, "Ask for a link" takes the whole screen.** On the Personal links page the
+  chat is one row until you tap it; then the conversation and its card fill the screen,
+  the box and Send sit just above the keyboard, and "Links" at the top (or your phone's own
+  Back) returns you to the list with the conversation kept. On a laptop the chat grows
+  where it stands, as long as the conversation.
+
+### Added
+- **A mic in the chat box.** Tap it and speak; your words land in the box for you to check
+  and send. Nothing is sent until you press Send. Your browser does the listening:
+  BookMeet's server never gets the audio and no BookMeet AI key is spent on it. Chrome
+  sends the audio to Google's speech service and Safari uses Apple's. Where a browser has
+  no speech recognition (Firefox on a phone, older Firefox) there is no mic; where it has
+  one that cannot reach a service (Brave), the first tap says so and puts the mic away.
+
 ## [Bookmeet 1.41.2] - 2026-12-04
 
 ### Security

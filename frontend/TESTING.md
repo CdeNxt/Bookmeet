@@ -65,3 +65,18 @@ that's the Day button (`[data-bits-day]`), not the parent `<td>` cell.
   transitions/animations (so `getComputedStyle` reads final values).
 - Requires the Chromium binary: `pnpm exec playwright install chromium`
   (already downloaded locally; CI must run this).
+
+## Component behaviour tests
+
+The same runner also mounts whole components where the behaviour is the layout:
+`src/lib/components/links-chat/links-chat.test.ts` (the chat taking the screen at phone
+width, `page.viewport(390, 844)`, and the mic) and `src/lib/dictation.test.ts`. Rules
+that apply to any new one:
+
+- `$app/*` does not resolve here (bare `svelte()` plugin). Keep such imports in the route
+  and pass what the component needs as props.
+- Stub `window.fetch` before mounting anything that calls `$lib/api`; a 401 there sends
+  the test page to the sign-in address.
+- Svelte writes to the page a moment after state changes. Assert with `expect.poll` or
+  `expect.element`, or `await tick()` first; a plain `expect` straight after an event
+  reads the old page and passes for the wrong reason.

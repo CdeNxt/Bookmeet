@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { base } from '$app/paths';
+	import { pushState } from '$app/navigation';
+	import { page } from '$app/state';
 	import { api, type PersonalLink } from '$lib/api';
 	import { fmtDateTime, fmtTime } from '$lib/prefs';
 	import { buttonVariants } from '$lib/components/ui/button';
@@ -16,6 +18,17 @@
 	let query = $state('');
 	let cancelOpen = $state(false);
 	let pendingCancel = $state<PersonalLink | null>(null);
+
+	// On a phone the chat takes the screen. That is a step in the browser's history, not a
+	// flag: swiping back, or the browser's Back, closes the chat and leaves this page (and
+	// the conversation) where it was, as Back in the chat itself does.
+	const chatOpen = $derived(page.state.linksChat === true);
+	function openChat() {
+		if (!chatOpen) pushState('', { linksChat: true });
+	}
+	function closeChat() {
+		if (chatOpen) history.back();
+	}
 
 	const statusLabel: Record<string, string> = {
 		open: 'Open',
@@ -122,7 +135,7 @@
 </div>
 
 {#if $currentUser?.links_chat}
-	<LinksChat onchanged={() => load().catch(() => {})} />
+	<LinksChat open={chatOpen} onopen={openChat} onclose={closeChat} onchanged={() => load().catch(() => {})} />
 {/if}
 
 {#if loading}
