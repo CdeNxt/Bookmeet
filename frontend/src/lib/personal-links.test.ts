@@ -1,5 +1,5 @@
 import { describe, test, expect } from 'vitest';
-import { offerLine } from './personal-links';
+import { offerLine, bookedWhen } from './personal-links';
 
 // The row's line about the times a link offers. Times are written by a plain stand-in so
 // the test does not depend on the reader's date format.
@@ -39,5 +39,36 @@ describe('what a link row says about its windows', () => {
 		const windows = [w('03', '13:00', '16:00'), w('03', '16:00', '17:00')];
 		const line = offerLine({ windows, status: 'booked', booked_start: '2031-03-03T16:00:00Z' }, show);
 		expect(line).toBe('03-03T16:00–17:00 · 1 of 2 windows');
+	});
+});
+
+describe('the booked meeting, as the pill writes it', () => {
+	// Built from local clock times, so the test reads the same in any time zone.
+	const at = (y: number, mo: number, d: number, h: number, mi: number) => new Date(y, mo - 1, d, h, mi).toISOString();
+	const now = new Date(2031, 0, 15);
+	const p = (date_format: 'dmy' | 'mdy' | 'ymd', time_format: '12h' | '24h') => ({ timezone: 'UTC', week_start: 1, date_format, time_format });
+
+	test('weekday, day and month in words, one AM/PM for the pair', () => {
+		expect(bookedWhen(at(2031, 12, 10, 11, 0), at(2031, 12, 10, 11, 30), p('dmy', '12h'), now)).toBe('Wed 10 Dec, 11:00 – 11:30 AM');
+	});
+
+	test('month first for a reader who writes dates that way', () => {
+		expect(bookedWhen(at(2031, 12, 10, 11, 0), at(2031, 12, 10, 11, 30), p('mdy', '12h'), now)).toBe('Wed, Dec 10, 11:00 – 11:30 AM');
+	});
+
+	test('the 24-hour clock', () => {
+		expect(bookedWhen(at(2031, 12, 10, 16, 0), at(2031, 12, 10, 16, 45), p('dmy', '24h'), now)).toBe('Wed 10 Dec, 16:00 – 16:45');
+	});
+
+	test('across noon both halves are marked', () => {
+		expect(bookedWhen(at(2031, 12, 10, 11, 30), at(2031, 12, 10, 12, 30), p('dmy', '12h'), now)).toBe('Wed 10 Dec, 11:30 AM – 12:30 PM');
+	});
+
+	test('another year is named', () => {
+		expect(bookedWhen(at(2032, 1, 7, 9, 0), at(2032, 1, 7, 9, 30), p('dmy', '12h'), now)).toBe('Wed 7 Jan 2032, 9:00 – 9:30 AM');
+	});
+
+	test('no end time: the start alone', () => {
+		expect(bookedWhen(at(2031, 12, 10, 11, 0), undefined, p('dmy', '12h'), now)).toBe('Wed 10 Dec, 11:00 AM');
 	});
 });

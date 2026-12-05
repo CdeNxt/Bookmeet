@@ -4,7 +4,7 @@
 	import { pushState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { api, type PersonalLink } from '$lib/api';
-	import { fmtDateTime, fmtTime } from '$lib/prefs';
+	import { fmtDateTime } from '$lib/prefs';
 	import { Button, buttonVariants } from '$lib/components/ui/button';
 	import BookingReschedule from '$lib/components/bookings/BookingReschedule.svelte';
 	import BookingCancelDialog from '$lib/components/bookings/BookingCancelDialog.svelte';
@@ -13,7 +13,7 @@
 	import * as Tooltip from '$lib/components/ui/tooltip';
 	import { toast } from 'svelte-sonner';
 	import { currentUser } from '$lib/stores';
-	import { offerLine } from '$lib/personal-links';
+	import { offerLine, bookedWhen } from '$lib/personal-links';
 	import LinksChat from '$lib/components/links-chat/LinksChat.svelte';
 
 	let loading = $state(true);
@@ -87,26 +87,27 @@
 
 	// What each row says under the name, a piece at a time. On a phone every piece gets its
 	// own line and wraps, so nothing is cut off; on a wider screen they run together.
+	// A booked link's meeting is not here: it is the pill beside the name.
 	function offered(l: PersonalLink): string[] {
 		const parts = [offerLine(l)];
 		if (l.place) parts.push(l.place);
 		// The flag is a permission on the whole link, not a fact about each window: it was
 		// made while exceptions were allowed, or you allowed this one with a tap. It does not
 		// say the times offered are outside your hours, so the words must not either.
-		if (l.outside_availability) parts.push('may offer times outside your usual hours');
+		if (l.outside_availability) parts.push('allowed outside your hours');
+		if (l.status === 'booked' && l.booked_start && l.booked_at) {
+			const by = (l.booked_by_name ?? '').trim();
+			const someoneElse = by && by.toLowerCase() !== l.guest_name.trim().toLowerCase();
+			parts.push(`booked ${someoneElse ? `by ${by} ` : ''}on ${fmtDateTime(l.booked_at)}`);
+		}
 		return parts.filter(Boolean);
 	}
 
-	// For a booked link: when the meeting is, then who booked and when they booked it.
+	// How the link is going, and how to reach the guest.
 	function progress(l: PersonalLink): string[] {
 		const parts: string[] = [];
-		if (l.status === 'booked') {
-			if (!l.booked_start) parts.push('Booked');
-			else {
-				parts.push(`Meeting ${fmtDateTime(l.booked_start)}${l.booked_end ? ` – ${fmtTime(l.booked_end)}` : ''}`);
-				if (l.booked_at) parts.push(`booked by ${l.booked_by_name || l.guest_name} on ${fmtDateTime(l.booked_at)}`);
-			}
-		} else parts.push(l.last_opened_at ? `Last opened ${fmtDateTime(l.last_opened_at)}` : 'Not opened yet');
+		if (l.status !== 'booked') parts.push(l.last_opened_at ? `Last opened ${fmtDateTime(l.last_opened_at)}` : 'Not opened yet');
+		else if (!l.booked_start) parts.push('Booked');
 		if (l.guest_email) parts.push(l.guest_email);
 		if (l.guest_phone) parts.push(l.guest_phone);
 		return parts;
@@ -214,13 +215,22 @@
 						<p class="font-medium">
 							<span class="block sm:inline">{l.guest_name}</span>
 							<span class="block text-sm font-normal text-muted-foreground sm:inline sm:text-base"><span class="hidden sm:inline">{'· '}</span>{l.event_type_name || 'Meeting'}{l.topic ? ` · ${l.topic}` : ''}</span>
+							{#if l.status === 'booked' && l.booked_start}
+								<!-- The one thing to read on a booked link: when the meeting is. -->
+								<span
+									class="mt-1.5 block w-fit rounded-full bg-green-100 px-2.5 py-0.5 text-xs font-medium whitespace-nowrap text-green-800 sm:mt-0 sm:ml-1.5 sm:inline-block sm:align-middle dark:bg-green-900 dark:text-green-100"
+									data-booked-pill
+								>{bookedWhen(l.booked_start, l.booked_end)}</span>
+							{/if}
 						</p>
 						<p class="mt-1 text-xs text-muted-foreground sm:mt-0.5">
 							{#each offered(l) as part, i}<span class="block sm:inline">{#if i > 0}<span class="hidden sm:inline">{' · '}</span>{/if}{part}</span>{/each}
 						</p>
+						{#if progress(l).length}
 						<p class="mt-1 text-xs text-muted-foreground sm:mt-0.5">
-							{#each progress(l) as part, i}<span class="block sm:inline">{#if i > 0}<span class="hidden sm:inline">{' · '}</span>{/if}{part}</span>{/each}
-						</p>
+								{#each progress(l) as part, i}<span class="block sm:inline">{#if i > 0}<span class="hidden sm:inline">{' · '}</span>{/if}{part}</span>{/each}
+							</p>
+						{/if}
 					</div>
 					<div class="flex shrink-0 items-center gap-1">
 						<span class="mr-auto rounded-full px-2 py-0.5 text-xs font-medium sm:mr-2 {statusStyle[l.status] ?? 'bg-muted text-muted-foreground'}">

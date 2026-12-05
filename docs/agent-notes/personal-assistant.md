@@ -227,9 +227,11 @@ default). Off, links keep to the owner's usual hours and the assistant only repo
   times offered is `offerLine` in `frontend/src/lib/personal-links.ts` (tested beside it): a
   link with several windows always says how many, and a booked one names the window that
   was booked, not the first.
+  A booked link's meeting is the green pill on the first line (`bookedWhen`, weekday and
+  month in words); the windows and "booked on" are the small line under it (J, 2026-12-05).
   `outside_availability` on a link is a permission for the whole link (made while "Allow
   exceptions" was on, or allowed with the owner's tap), not a fact about its windows: word
-  it as "may offer", never as "is outside". Saying which windows really are outside needs
+  it as allowed ("allowed outside your hours"), never as "is outside". Saying which windows really are outside needs
   the slot engine (`windowSlotCounts`) per link, which the list does not run.
 - **A cancelled booking gives its link back wherever the link is read** (`linkAfterCancel`):
   the guest's page, the admin list and the AI app's link tools all call it, so none of them

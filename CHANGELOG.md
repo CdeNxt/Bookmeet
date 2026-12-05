@@ -14,15 +14,20 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 ## [Bookmeet 1.44.0] - 2026-12-05
 
 ### Changed
+- **A booked link shows its meeting as a coloured pill** beside the guest's name and the
+  meeting type: "Kendall Cohan · 30 Min Meeting  [Wed 10 Dec, 11:00 – 11:30 AM]". The
+  weekday and the month are written out, so the date cannot be misread. The times the link
+  offered and "booked on" are on the smaller line beneath. Simpler: the one thing you look
+  for on a booked link is now the first thing on its row, and that row is one line shorter.
 - **Personal links read properly on a phone.** Each row now stacks on a narrow screen: the
-  guest's full name, the meeting type and length, the times offered and the booked time
+  guest's full name, the meeting type and length, the booked meeting and the times offered
   each get their own line and wrap, with the status and buttons on a line beneath. Nothing
   is cut off any more ("30 Mi…", "04:0…").
 - A link with several windows says so. Before a booking: "2 windows:" and then the times.
   After one: the window that was booked and "1 of 2 windows", not only the first window.
 - A link's row said "outside your usual hours" whenever the link was allowed to offer such
-  times, even when every time it offered was inside your hours. It now says what is true:
-  "may offer times outside your usual hours".
+  times, even when every time it offered was inside your hours. It now says what is true,
+  in the words of the button that allows it: "allowed outside your hours".
 
 ## [Bookmeet 1.43.1] - 2026-12-05
 
