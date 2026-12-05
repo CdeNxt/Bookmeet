@@ -178,5 +178,13 @@
   "directory_members": "Μέλη της ομάδας",
   "directory_person_subtitle": "Κράτηση ώρας με τον/την %s",
   "directory_team_subtitle": "Κράτηση ώρας με την ομάδα %s",
-  "day_format": "%[1]s %[2]d %[3]s"
+  "day_format": "%[1]s %[2]d %[3]s",
+
+  "personal_link_booked_title": "Αυτός ο σύνδεσμος έχει ήδη χρησιμοποιηθεί για κράτηση",
+  "personal_link_booked_text": "Για να αλλάξετε ή να ακυρώσετε τη συνάντηση, χρησιμοποιήστε τον σύνδεσμο στο email επιβεβαίωσης.",
+  "personal_link_closed_title": "Αυτός ο σύνδεσμος δεν είναι πλέον ενεργός",
+  "personal_link_changed_title": "Αυτός ο σύνδεσμος έχει αλλάξει",
+  "personal_link_ask_owner": "Ζητήστε έναν νέο από: %s.",
+  "personal_link_move_ask_owner": "Οι ώρες που προσέφερε αυτός ο σύνδεσμος έχουν περάσει. Για να μετακινήσετε τη συνάντηση, επικοινωνήστε με: %s. Μπορείτε ακόμη να την ακυρώσετε εδώ.",
+  "all_meeting_types": "Όλοι οι τύποι συνάντησης"
 }

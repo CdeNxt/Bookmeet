@@ -229,18 +229,18 @@ func TestMCPAssistant_checkAndCreate(t *testing.T) {
 		t.Fatalf("the link offers %d times; the check said %d (%v)", len(res.Slots), check.TimesOffered, err)
 	}
 
-	// Changing the offer replaces the link: the old address stops working.
+	// Changing the offer keeps the link and its address.
 	args := offerArgs(4, "13:00", "14:00")
 	args["replaces_link_id"] = made.LinkID
 	var changed createPersonalLinkOut
 	if err := json.Unmarshal([]byte(callJSON(t, cs, "create_personal_link", args)), &changed); err != nil {
 		t.Fatal(err)
 	}
-	if !changed.Replaced || changed.LinkID == made.LinkID {
-		t.Fatalf("changed = %+v", changed)
+	if !changed.Replaced || changed.LinkID != made.LinkID || changed.URL != made.URL {
+		t.Fatalf("changed = %+v; want the same link at the same address", changed)
 	}
-	if old, _ := f.h.personalLinks().Get(context.Background(), f.userID, made.LinkID); old.Status != personallink.StatusReplaced {
-		t.Errorf("old link is %q; want replaced", old.Status)
+	if now, _ := f.h.personalLinks().Get(context.Background(), f.userID, made.LinkID); now.Status != personallink.StatusOpen || len(now.Windows) != 1 || now.Windows[0].End.Sub(now.Windows[0].Start) != time.Hour {
+		t.Errorf("after the change the link is %q with windows %v; want open, with the one new hour", now.Status, now.Windows)
 	}
 }
 

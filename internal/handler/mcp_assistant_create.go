@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"os"
@@ -30,9 +31,9 @@ type mcpWindowIn struct {
 }
 
 type mcpOfferIn struct {
-	EventType      string        `json:"event_type" jsonschema:"slug of one of the owner's meeting types (list_event_types)"`
+	EventType      string        `json:"event_type,omitempty" jsonschema:"slug of one of the owner's meeting types (list_event_types). Omit it when the owner named no type: the guest then picks from all the owner's meeting types, each where it fits the times"`
 	Windows        []mcpWindowIn `json:"windows" jsonschema:"the times to offer, one entry per day and stretch. Different days can have different times. For one exact time, give a window exactly the meeting's length"`
-	ReplacesLinkID string        `json:"replaces_link_id,omitempty" jsonschema:"to change the offer on an existing link: its link_id. The old address stops working and the guest's email and phone carry over"`
+	ReplacesLinkID string        `json:"replaces_link_id,omitempty" jsonschema:"to change the offer on an existing link: its link_id. The link keeps its address, so the guest needs nothing new; if they already booked, they can move the meeting within the new times"`
 	PlaceQuery     string        `json:"place_query,omitempty" jsonschema:"for an in-person meeting: the place as the owner named it (\"Equator Coffee on Mission\"). The check looks it up and returns place_options"`
 	Place          string        `json:"place,omitempty" jsonschema:"for an in-person meeting: the option the owner picked, copied exactly from place_options. Never write an address yourself"`
 	AskOwner       bool          `json:"ask_owner,omitempty" jsonschema:"only for apps that show no BookMeet cards, ignored otherwise. Create only: when some times are outside the owner's usual hours, send the owner the details (Telegram, or email without it) to confirm with their own tap. Only after the owner says yes to asking"`
@@ -88,12 +89,38 @@ func (h *Handler) offerType(ctx context.Context, userID, slug string) (*ownerEve
 	return found, slugs, rows.Err()
 }
 
+// shortestOfferType is the type an offer is checked against when the owner named none: the
+// shortest of their active types, marked AllTypes and named for what the guest will see.
+func (h *Handler) shortestOfferType(ctx context.Context, userID string) (*ownerEventType, error) {
+	var et ownerEventType
+	err := h.db.QueryRowContext(ctx, `
+		SELECT id, slug, duration_minutes, location_type, allow_in_person, max_future_days
+		FROM event_types WHERE user_id = ? AND is_active = 1 AND is_public = 1 AND price_cents = 0
+		ORDER BY duration_minutes, name LIMIT 1`, userID).
+		Scan(&et.ID, &et.Slug, &et.Minutes, &et.LocationType, &et.AllowInPerson, &et.MaxFutureDays)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("owner event types: %w", err)
+	}
+	et.AllTypes, et.Name = true, anyMeetingType
+	return &et, nil
+}
+
 // checkOffer validates the agent's windows exactly as the Telegram panel does and asks the
 // engine what each would offer. Errors are worded for the agent to act on.
 func (h *Handler) checkOffer(ctx context.Context, o *mcpOwner, in mcpOfferIn) (*mcpOfferCheck, *ownerEventType, []personallink.Window, error) {
 	et, slugs, err := h.offerType(ctx, o.UserID, in.EventType)
 	if err != nil {
 		return nil, nil, nil, err
+	}
+	if et == nil && strings.TrimSpace(in.EventType) == "" {
+		// No type named: the guest picks. The offer is checked against the shortest type,
+		// since a window that fits it offers something.
+		if et, err = h.shortestOfferType(ctx, o.UserID); err != nil {
+			return nil, nil, nil, err
+		}
 	}
 	if et == nil {
 		return nil, nil, nil, fmt.Errorf("event_type must be one of the owner's meeting types: %s", strings.Join(slugs, ", "))
@@ -331,7 +358,7 @@ type createPersonalLinkOut struct {
 	URL           string         `json:"url" jsonschema:"the address for the owner to send the guest"`
 	MessageToSend string         `json:"message_to_send" jsonschema:"a message the owner can paste to the guest"`
 	Expires       mcpTimeAt      `json:"expires"`
-	Replaced      bool           `json:"replaced,omitempty" jsonschema:"an older link was replaced and no longer works"`
+	Replaced      bool           `json:"replaced,omitempty" jsonschema:"an existing link's offer was changed. It keeps its address, so the guest needs nothing new"`
 	Offer         *mcpOfferCheck `json:"offer"`
 	// Approval is set instead of a link when only the owner's tap on the card can confirm it.
 	Approval *mcpApprovalOut `json:"approval,omitempty" jsonschema:"no link is made yet: the owner approves on the card"`
@@ -367,7 +394,7 @@ func (h *Handler) mcpCreatePersonalLink(ctx context.Context, req *mcp.CallToolRe
 		// The owner confirms the times outside their usual hours with a tap on the card.
 		placeName, placeAddr := splitPlace(check.Place)
 		ap := issueApproval(&ownerApproval{UserID: o.UserID, Kind: approveLink, Replaces: strings.TrimSpace(in.ReplacesLinkID),
-			Link: personallink.CreateParams{UserID: o.UserID, EventTypeID: et.ID, GuestName: name, GuestEmail: email, Topic: topic,
+			Link: personallink.CreateParams{UserID: o.UserID, EventTypeID: et.ID, AllTypes: et.AllTypes, GuestName: name, GuestEmail: email, Topic: topic,
 				PlaceName: placeName, PlaceAddress: placeAddr, Windows: windows}})
 		lines := []string{et.Name}
 		var outside []string
@@ -385,7 +412,7 @@ func (h *Handler) mcpCreatePersonalLink(ctx context.Context, req *mcp.CallToolRe
 		if onlyNotice {
 			title, why = "Link for "+name+" with short-notice times?", "Sooner than your minimum notice: "
 		}
-		return approvalResult(ap), createPersonalLinkOut{Offer: check, Approval: &mcpApprovalOut{
+		return approvalResult(ap, "Allow and create link"), createPersonalLinkOut{Offer: check, Approval: &mcpApprovalOut{
 			Ticket: ap.Ticket, Title: title, Lines: lines,
 			Why: why + strings.Join(outside, "; ") + ".", Button: "Allow and create link",
 			EventType: et.Slug, Spans: spans,
@@ -400,7 +427,7 @@ func (h *Handler) mcpCreatePersonalLink(ctx context.Context, req *mcp.CallToolRe
 
 	placeName, placeAddr := splitPlace(check.Place)
 	params := personallink.CreateParams{
-		UserID: o.UserID, EventTypeID: et.ID, GuestName: name, GuestEmail: email, Topic: topic, Windows: windows,
+		UserID: o.UserID, EventTypeID: et.ID, AllTypes: et.AllTypes, GuestName: name, GuestEmail: email, Topic: topic, Windows: windows,
 		PlaceName: placeName, PlaceAddress: placeAddr,
 		// The owner's setting, as on Telegram (createLink); not something the agent chose.
 		OutsideAvailability: h.assistantExceptions(ctx),
@@ -410,7 +437,7 @@ func (h *Handler) mcpCreatePersonalLink(ctx context.Context, req *mcp.CallToolRe
 	var token string
 	replaces := strings.TrimSpace(in.ReplacesLinkID)
 	if replaces != "" {
-		l, token, err = links.Replace(ctx, o.UserID, replaces, params)
+		l, token, err = h.changeLink(ctx, o.UserID, replaces, params)
 	} else {
 		l, token, err = links.Create(ctx, params)
 	}
@@ -418,7 +445,7 @@ func (h *Handler) mcpCreatePersonalLink(ctx context.Context, req *mcp.CallToolRe
 	case errors.Is(err, personallink.ErrNotFound):
 		return nil, createPersonalLinkOut{}, fmt.Errorf("no personal link with id %q to replace. Call list_personal_links to find it", replaces)
 	case errors.Is(err, personallink.ErrNotBookable):
-		return nil, createPersonalLinkOut{}, fmt.Errorf("that link was already used or closed, so it cannot be changed. Make a new link instead (omit replaces_link_id)")
+		return nil, createPersonalLinkOut{}, fmt.Errorf("that link was cancelled, so it cannot be changed. Make a new link instead (omit replaces_link_id)")
 	case errors.Is(err, personallink.ErrInvalid):
 		return nil, createPersonalLinkOut{}, fmt.Errorf("those times cannot be offered (they may have passed). Ask the owner for the times again")
 	case err != nil:
@@ -427,7 +454,7 @@ func (h *Handler) mcpCreatePersonalLink(ctx context.Context, req *mcp.CallToolRe
 	url := strings.TrimRight(h.publicURL(), "/") + "/i/" + token
 	lead := "a new link for " + l.GuestName
 	if replaces != "" {
-		lead = "a new link for " + l.GuestName + " (the old one no longer works)"
+		lead = "new times on " + l.GuestName + "'s link (same address)"
 	}
 	h.agentDid(ctx, req, o, fmt.Sprintf("%s, %s: %s.\n\n%s", lead, et.Name, offerWords(o, l), url),
 		fmt.Sprintf("the owner made %s, %s, offering %s.", lead, et.Name, offerWords(o, l)))
@@ -455,10 +482,10 @@ func (h *Handler) addAssistantCreateTools(s *mcp.Server) {
 		Title: "Create a personal link",
 		Description: "Make a single-use booking link for one named guest, limited to the windows given, and return its address and a message for the owner to send. " +
 			"When the owner has named the guest and the days and times, call it directly: it checks the offer itself. If any day is unclear, check_personal_link_offer first and confirm with the owner. " +
-			"If some times are outside the owner's usual hours, an app that shows BookMeet's card gets an approval card with an Allow button in the chat: that tap is the owner's approval, so do not ask them to approve in words first. " +
+			"If some times are outside the owner's usual hours, an app that shows BookMeet's card gets an approval card with an \"Allow and create link\" button in the chat: that tap is the owner's approval, so do not ask them to approve in words first. " +
 			"Refuses an offer with nothing in it. " +
 			"For an in-person meeting, pass place_query, show the owner the place_options the check returns, and pass the one they pick as place. " +
-			"To change an existing link's offer, pass replaces_link_id: the old address stops working. Never send the link to the guest yourself; the owner sends it.",
+			"To change an existing link's offer, pass replaces_link_id: the link keeps its address. Never send the link to the guest yourself; the owner sends it.",
 		Annotations: toolWrites,
 	}), h.mcpCreatePersonalLink)
 }
@@ -469,7 +496,7 @@ func (h *Handler) addAssistantCreateTools(s *mcp.Server) {
 func (h *Handler) askOwnerToConfirmLink(ctx context.Context, o *mcpOwner, et *ownerEventType, name, email, topic string, check *mcpOfferCheck, windows []personallink.Window, replaces string) string {
 	if h.ownerTelegramSession(ctx, o.UserID) == nil {
 		placeName, placeAddr := splitPlace(check.Place)
-		return h.emailLinkApproval(ctx, o, et, personallink.CreateParams{UserID: o.UserID, EventTypeID: et.ID, GuestName: name, GuestEmail: email, Topic: topic,
+		return h.emailLinkApproval(ctx, o, et, personallink.CreateParams{UserID: o.UserID, EventTypeID: et.ID, AllTypes: et.AllTypes, GuestName: name, GuestEmail: email, Topic: topic,
 			PlaceName: placeName, PlaceAddress: placeAddr, Windows: windows}, replaces, check)
 	}
 	draft := make([]draftWindow, 0, len(windows))
@@ -485,7 +512,7 @@ func (h *Handler) askOwnerToConfirmLink(ctx context.Context, o *mcpOwner, et *ow
 		if old := s.openDraft(ctx); old != nil {
 			s.retirePanel(ctx, old, "Replaced by a newer panel.")
 		}
-		d := &ownerDraft{GuestName: name, GuestEmail: email, EventTypeID: et.ID, Topic: topic, Windows: draft,
+		d := &ownerDraft{GuestName: name, GuestEmail: email, EventTypeID: et.ID, AllTypes: et.AllTypes, Topic: topic, Windows: draft,
 			Place: check.Place, PlaceUnverified: check.PlaceUnverified, ReplacesLinkID: replaces}
 		if check.Place != "" {
 			d.PlaceQuery = check.Place

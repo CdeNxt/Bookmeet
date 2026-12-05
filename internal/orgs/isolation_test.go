@@ -213,6 +213,8 @@ func TestPublicAddressesReachTheirOwner(t *testing.T) {
 			{"/u/" + v.handle, v.secret},
 			{"/team/" + v.teamSlug, v.secret},
 			{"/manage/" + v.manageToken, v.secret},
+			{"/i/" + v.linkToken, v.secret},
+			{"/i/" + v.linkToken + "/t/" + v.slug, v.secret + " meeting"},
 			{"/v1/invites/" + v.inviteToken, "invitee-" + v.tag},
 			{"/v1/bookings/" + v.bookingID, v.bookingID},
 		} {

@@ -5,7 +5,7 @@ Moved here unchanged from the root `CLAUDE.md`. The root file lists when to read
 ## Personal booking links (Bookmeet; the personal booking assistant's foundation)
 
 A personal link is made by an owner for one named guest, limited to windows the owner chose
-(each day its own), usable once. Data layer: `internal/personallink` (tables `personal_links`,
+(each day its own), one active booking at a time. Data layer: `internal/personallink` (tables `personal_links`,
 `personal_link_windows`, migration 00083). Where it meets the shared cores:
 `internal/handler/personal_link.go`. The original design is in the owner's vault, `Feature Requests/personal-booking-assistant.md`.
 The naming is "personal link" throughout because `invites.go` already means calendar invites.
@@ -85,6 +85,29 @@ section.
   closed panel answers "no longer active". Work for one owner is serialised (`ownerLocks`).
 - **Assistant work runs off the webhook request** (`assistantRun`), so Telegram is answered
   at once. Tests set `assistantInline`.
+- **The guest's page is the standard booking page (1.28.0)**, `personal_link_page.go`:
+  `GET /i/{token}` (pick a type, or straight to the one the link names),
+  `/i/{token}/t/{slug}` (`renderBookPage` in link mode), `/t/{slug}/slots`, `POST /i/{token}/book`.
+  Slots come from `linkSlotsFor`, the booking from `bookLinkType`; both are the shared cores.
+  A link whose times or types cannot be read shows "this link has changed", never the
+  owner's full availability.
+- **A link names one type or all of them** (`all_types`, migration 00096). All means every
+  active, public, free type, and only those with an in-person option when the link has a
+  place. `personalLinkTypes` is the one list; the offer check uses the shortest of them.
+- **One active booking per link.** While `booking_id` is set the plain link says it is used
+  and points at the confirmation email. `linkStanding` reopens the link when that booking was
+  cancelled (`Reopen`), until the link expires.
+- **Rescheduling and cancelling need the key:** `/i/{token}/k/{key}`, where the key is the
+  booking's manage token and must belong to the link's own booking (`linkBookingFromRequest`).
+  `manageURLFor` writes that address into the confirmation, reschedule email and calendar
+  entry. `/manage/{key}` for a link booking redirects there. A move must land on a start
+  `linkSlotsFor` still offers (`linkAllowsMove`), checked in `RescheduleByToken` too, so the
+  old address cannot be used to step outside the link. After the times pass only cancel is left.
+- **Changing a link keeps its address** (`personallink.Change`, `changeLink`). A booked link
+  stays booked with the new times, so the guest can move within them. `Replace` is no
+  longer called by the handlers.
+- **Who may make links** goes through `personalLinksAllowed`, the single entitlement point.
+  It returns true for everyone during the beta.
 - The prompt (`ownerAssistantRules`) is code-owned, like `assistantBaseRules`.
 - Not built: a meeting topic on a direct booking (bookings have nowhere to keep one), and
   per-meeting length or location.

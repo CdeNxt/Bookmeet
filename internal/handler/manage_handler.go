@@ -6,8 +6,10 @@ import (
 	_ "embed"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"html/template"
 	"net/http"
+	"net/url"
 	"time"
 
 	"github.com/calnode/calnode/internal/booking"
@@ -66,6 +68,13 @@ type managePageData struct {
 	OrganizerTZ      string
 	Status           string // "confirmed" or "cancelled"
 	TokenInvalid     bool   // token not found or expired
+	// SlotsURL is where the page asks for times to move to, and ActionBase where it posts
+	// reschedule and cancel. A booking made through a personal link is offered that link's
+	// times only; RescheduleOffText, when set, replaces the reschedule button (the link's
+	// times have passed, so the guest is pointed to the owner; cancel still works).
+	SlotsURL          string
+	ActionBase        string
+	RescheduleOffText string
 	// Tracking
 	HeadHTML         template.HTML
 	DataLayerEnabled bool
@@ -108,6 +117,19 @@ func (h *Handler) ManagePage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Internal server error", http.StatusInternalServerError)
 		return
 	}
+	if l := h.linkOfBooking(r.Context(), b.ID); l != nil {
+		// A booking made through a personal link lives at the link's own address.
+		if lt, err := h.personalLinks().Token(r.Context(), l.UserID, l.ID); err == nil {
+			http.Redirect(w, r, "/i/"+url.PathEscape(lt)+"/k/"+url.PathEscape(token), http.StatusSeeOther)
+			return
+		}
+	}
+	h.renderManageFor(w, r, token, b, nil)
+}
+
+// renderManageFor draws the manage page for a booking. link is set when the page is being
+// shown at a personal link's address: the times offered are then that link's.
+func (h *Handler) renderManageFor(w http.ResponseWriter, r *http.Request, token string, b *booking.Booking, link *linkGuest) {
 	// The host may have moved or deleted the event in their own calendar since: show the
 	// booking as it stands there, not as Bookmeet last wrote it.
 	b = h.followCalendarOnPage(r.Context(), b)
@@ -182,6 +204,16 @@ func (h *Handler) ManagePage(w http.ResponseWriter, r *http.Request) {
 		CurrentStartISO:  b.StartAt.UTC().Format(time.RFC3339),
 		OrganizerTZ:      orgTZ,
 		Status:           b.Status,
+		SlotsURL:         "/v1/event-types/" + url.PathEscape(etSlug) + "/slots",
+		ActionBase:       "/manage/" + url.PathEscape(token),
+	}
+	if link != nil {
+		data.SlotsURL = link.base() + "/k/" + url.PathEscape(token) + "/slots"
+		data.MaxFutureDays = int(time.Until(link.link.ExpiresAt).Hours()/24) + 2
+		data.MinNoticeLabel = "" // the link's times are the owner's own offer
+		if !link.link.ExpiresAt.After(time.Now()) {
+			data.RescheduleOffText = fmt.Sprintf(loc.T("personal_link_move_ask_owner"), link.owner)
+		}
 	}
 	h.renderManage(w, r, data, loc)
 }
@@ -276,7 +308,36 @@ func (h *Handler) RescheduleByToken(w http.ResponseWriter, r *http.Request) {
 	previousEnd := b.EndAt
 	newEnd := newStart.Add(time.Duration(durMins) * time.Minute)
 
-	if err := h.validateRescheduleTime(r.Context(), b.ID, b.EventTypeID, b.HostID, newStart, newEnd); err != nil {
+	// A booking made through a personal link moves only to a time that link still offers,
+	// whichever address the request came in by. That one question covers the link's
+	// windows, the owner's calendar and any exception the owner allowed on the link.
+	link := h.linkOfBooking(r.Context(), b.ID)
+	if link != nil {
+		ok, err := h.linkAllowsMove(r.Context(), link, b, newStart.UTC())
+		if err != nil {
+			h.logger.ErrorContext(r.Context(), "reschedule: personal link times", "error", err)
+			h.writeError(w, http.StatusServiceUnavailable, errCalendarUnavailable.Error())
+			return
+		}
+		if !ok {
+			h.writeError(w, http.StatusConflict, "that time slot is no longer available")
+			return
+		}
+		// The link's times say when the meeting type is free; with several hosts that can
+		// be someone other than the host this booking keeps. Without an exception on the
+		// link, the booking's own hosts must be free too.
+		if !h.linkException(r.Context(), link) {
+			if err := h.validateRescheduleTime(r.Context(), b.ID, b.EventTypeID, b.HostID, newStart, newEnd); err != nil {
+				if errors.Is(err, errSlotUnavailable) {
+					h.writeError(w, http.StatusConflict, "that time slot is no longer available")
+					return
+				}
+				h.logger.ErrorContext(r.Context(), "reschedule: validate time", "error", err)
+				h.writeError(w, http.StatusInternalServerError, "internal error")
+				return
+			}
+		}
+	} else if err := h.validateRescheduleTime(r.Context(), b.ID, b.EventTypeID, b.HostID, newStart, newEnd); err != nil {
 		if errors.Is(err, errSlotUnavailable) {
 			h.writeError(w, http.StatusConflict, "that time slot is no longer available")
 			return
@@ -341,7 +402,7 @@ func (h *Handler) rescheduleSideEffects(bCopy booking.Booking, capturedEtID stri
 
 	// Rotate the token so the original confirmation-email link is invalidated.
 	if tok, err := h.bookingSvc.RotateManageToken(ctx, bCopy.ID); err == nil {
-		d.ManageURL = h.publicURL() + "/manage/" + tok
+		d.ManageURL = h.manageURLFor(ctx, bCopy.ID, "", tok)
 	}
 	h.applyInviteDelivery(ctx, &d, bCopy.InviteDelivery, bCopy.HostID)
 	d.ICSSequence = int(bCopy.UpdatedAt.Unix())

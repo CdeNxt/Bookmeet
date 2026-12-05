@@ -171,5 +171,13 @@
   "directory_members": "Teamleden",
   "directory_person_subtitle": "Boek tijd met %s",
   "directory_team_subtitle": "Boek tijd met het %s-team",
-  "day_format": "%[1]s %[2]d %[3]s"
+  "day_format": "%[1]s %[2]d %[3]s",
+
+  "personal_link_booked_title": "Via deze link is al geboekt",
+  "personal_link_booked_text": "Gebruik de link in je bevestigingsmail om de afspraak te wijzigen of te annuleren.",
+  "personal_link_closed_title": "Deze link is niet meer actief",
+  "personal_link_changed_title": "Deze link is gewijzigd",
+  "personal_link_ask_owner": "Vraag %s om een nieuwe.",
+  "personal_link_move_ask_owner": "De tijden van deze link zijn verstreken. Neem contact op met %s om de afspraak te verzetten. Annuleren kan hier nog wel.",
+  "all_meeting_types": "Alle afspraaktypes"
 }

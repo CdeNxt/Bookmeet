@@ -31,7 +31,7 @@ const mcpInstructions = `BookMeet books meetings for its owner. You act for the 
 
 Three ways to get a meeting booked:
 1. The owner names one exact time and has the guest's email: book_for_guest. The guest gets the calendar invitation.
-2. The owner wants to offer a choice of times: a personal link, single use, for one named guest, limited to the windows the owner chose. When the guest and times are clear, create_personal_link directly (it checks the offer itself); when a day is unclear, check_personal_link_offer and confirm with the owner first. Hand the owner the address and message_to_send; the owner sends it, never you.
+2. The owner wants to offer a choice of times: a personal link for one named guest, limited to the windows the owner chose. It opens BookMeet's booking page showing only those times and takes one booking; the guest moves or cancels it from the link in their confirmation email. Name a meeting type and the link is for that type; name none and the guest picks from all the owner's types, each where it fits. When the guest and times are clear, create_personal_link directly (it checks the offer itself); when a day is unclear, check_personal_link_offer and confirm with the owner first. Hand the owner the address and message_to_send; the owner sends it, never you.
 3. Without the guest's email, a single time is a personal link whose one window is exactly the meeting's length.
 
 After a link is out: list_personal_links shows how each is going. get_personal_link gives one link's address again. To change an offer, create_personal_link with replaces_link_id. cancel_personal_link closes a link.
@@ -180,7 +180,7 @@ func (h *Handler) mcpLinkView(ctx context.Context, o *mcpOwner, l *personallink.
 		status = personallink.StatusBooked // a booking in flight is "booked" a moment early
 	}
 	b := mcpLinkBrief{
-		LinkID: l.ID, GuestName: l.GuestName, Meeting: names[l.EventTypeID], Topic: l.Topic, Place: l.PlaceAddress,
+		LinkID: l.ID, GuestName: l.GuestName, Meeting: linkMeetingName(l, names[l.EventTypeID]), Topic: l.Topic, Place: l.PlaceAddress,
 		Status: status, StatusText: o.statusText(l), Usable: l.Active(), OutsideOK: l.OutsideAvailability,
 		BookingID: l.BookingID, Windows: make([]mcpTimeSpan, 0, len(l.Windows)),
 		Expires: mcpTimeAt{At: rfc3339OrEmpty(l.ExpiresAt), Text: o.when(l.ExpiresAt)},

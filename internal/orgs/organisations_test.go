@@ -176,7 +176,7 @@ func TestExistingDataBecomesOrganisationOne(t *testing.T) {
 	if diff := changed(before, restarted.snapshot(1)); len(diff) > 0 {
 		t.Errorf("starting with organisations changed existing data: %s", strings.Join(diff, "\n"))
 	}
-	for _, path := range []string{"/book/" + v.slug, "/u/" + v.handle, "/manage/" + v.manageToken} {
+	for _, path := range []string{"/book/" + v.slug, "/u/" + v.handle, "/i/" + v.linkToken, "/manage/" + v.manageToken} {
 		if rec := restarted.do("GET", path, nil, nil); rec.Code != 200 {
 			t.Errorf("GET %s: %d", path, rec.Code)
 		}

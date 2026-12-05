@@ -147,7 +147,7 @@ body {
       </div>
     </div></div>
     {{end}}
-    {{if .DirectoryURL}}<a class="back-btn directory-back" href="{{.DirectoryURL}}">← All meeting types</a>{{end}}
+    {{if .DirectoryURL}}<a class="back-btn directory-back" href="{{.DirectoryURL}}">← {{call .T "all_meeting_types"}}</a>{{end}}
     {{if .AssistantEnabled}}
     <button type="button" class="asst-link" id="asst-open-inline">
       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 4.8L18.7 9.7l-4.8 1.9L12 16.4l-1.9-4.8L5.3 9.7l4.8-1.9L12 3z"/></svg>
@@ -215,11 +215,11 @@ body {
         </div>
         <div class="field">
           <label for="f-name">{{call .T "name_label"}}</label>
-          <input id="f-name" name="name" type="text" required autocomplete="name" placeholder="{{call .T "name_placeholder"}}">
+          <input id="f-name" name="name" type="text" value="{{.PrefillName}}" required autocomplete="name" placeholder="{{call .T "name_placeholder"}}">
         </div>
         <div class="field">
           <label for="f-email">{{call .T "email_label"}}</label>
-          <input id="f-email" name="email" type="email" required autocomplete="email" placeholder="{{call .T "email_placeholder"}}">
+          <input id="f-email" name="email" type="email" value="{{.PrefillEmail}}" required autocomplete="email" placeholder="{{call .T "email_placeholder"}}">
         </div>
         {{/* SAFE (generic.html-templates.security.unquoted-attribute-var, this whole block):
              .ID is the event type's own intake-question primary key (admin-configured, not
@@ -289,6 +289,8 @@ body {
   const GROUP_TIMES = {{.GroupTimes}};
 
   const SLUG     = "{{.Slug}}";
+  const SLOTS_URL = {{.SlotsURL}};
+  const BOOK_URL  = {{.BookURL}};
   const MAX_DAYS = {{.MaxFutureDays}};
   const PRICE_CENTS = {{.PriceCents}};
   const CURRENCY = "{{.Currency}}";
@@ -645,7 +647,7 @@ body {
     const lastDay = new Date(y, m + 1, 0).getDate();
     const to   = toDateStr(y, m, lastDay);
     try {
-      const r = await fetch(`/v1/event-types/${SLUG}/slots?from=${from}&to=${to}&tz=${encodeURIComponent(TZ)}${inPersonQS()}`);
+      const r = await fetch(`${SLOTS_URL}?from=${from}&to=${to}&tz=${encodeURIComponent(TZ)}${inPersonQS()}`);
       if (!r.ok) throw new Error(r.status);
       const data = await r.json();
       Object.assign(hostMeta, data.hosts || {});
@@ -825,7 +827,7 @@ body {
     // Fallback (clicked before the month load finished): fetch just this day.
     list.innerHTML = `<p class="hint">${t('loading')}</p>`;
     try {
-      const r = await fetch(`/v1/event-types/${SLUG}/slots?from=${ds}&to=${ds}&tz=${encodeURIComponent(TZ)}${inPersonQS()}`);
+      const r = await fetch(`${SLOTS_URL}?from=${ds}&to=${ds}&tz=${encodeURIComponent(TZ)}${inPersonQS()}`);
       if (!r.ok) throw new Error(r.status);
       const data = await r.json();
       Object.assign(hostMeta, data.hosts || {});
@@ -914,7 +916,7 @@ body {
     btn.disabled = true; btn.textContent = t('confirming'); errEl.textContent = '';
 
     try {
-      const r = await fetch('/v1/bookings', {
+      const r = await fetch(BOOK_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

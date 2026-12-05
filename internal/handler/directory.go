@@ -23,6 +23,7 @@ type directoryItem struct {
 	Slug string
 	Name string
 	Meta string // server-composed "duration · location · price" fragments
+	Href string // where the item books: /book/{slug}, or a personal link's own page for it
 }
 
 type directoryMember struct {
@@ -39,13 +40,15 @@ type directoryPageData struct {
 	HideAttribution bool
 	ExperienceJS    template.JS
 
-	Locale     string
-	Title      string
-	Subtitle   string // server-composed sentence naming the person/team
-	AvatarURL  string
-	Initial    string
-	Members    []directoryMember // team page only
-	Items      []directoryItem
+	Locale    string
+	Title     string
+	Subtitle  string // server-composed sentence naming the person/team
+	AvatarURL string
+	Initial   string
+	Members   []directoryMember // team page only
+	Items     []directoryItem
+	// Notice replaces the list with one sentence: a personal link that cannot be booked.
+	Notice     string
 	CSSVersion string
 	T          func(string) string
 
@@ -88,7 +91,7 @@ func (h *Handler) directoryItems(ctx context.Context, loc *i18n.Locale, where st
 		if pl := formatPrice(priceCents, currency); pl != "" {
 			parts = append(parts, pl)
 		}
-		items = append(items, directoryItem{Slug: slug, Name: name, Meta: strings.Join(parts, " · ")})
+		items = append(items, directoryItem{Slug: slug, Name: name, Meta: strings.Join(parts, " · "), Href: "/book/" + slug})
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

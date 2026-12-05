@@ -74,7 +74,7 @@ func (h *Handler) ListPersonalLinks(w http.ResponseWriter, r *http.Request) {
 	for _, l := range links {
 		item := personalLinkJSON{
 			ID: l.ID, GuestName: l.GuestName, GuestEmail: l.GuestEmail, GuestPhone: l.GuestPhone,
-			EventTypeName: names[l.EventTypeID], Topic: l.Topic, Place: l.PlaceAddress,
+			EventTypeName: linkMeetingName(l, names[l.EventTypeID]), Topic: l.Topic, Place: l.PlaceAddress,
 			Status: l.Status, Active: l.Active(), OutsideAvailability: l.OutsideAvailability,
 			BookingID: l.BookingID, LastOpenedAt: rfc3339OrEmpty(l.LastOpenedAt),
 			ExpiresAt: rfc3339OrEmpty(l.ExpiresAt), CreatedAt: rfc3339OrEmpty(l.CreatedAt),

@@ -171,5 +171,13 @@
   "directory_members": "Membros da equipa",
   "directory_person_subtitle": "Marque tempo com %s",
   "directory_team_subtitle": "Marque tempo com a equipa %s",
-  "day_format": "%[1]s %[2]d %[3]s"
+  "day_format": "%[1]s %[2]d %[3]s",
+
+  "personal_link_booked_title": "Este link já foi usado para agendar",
+  "personal_link_booked_text": "Para alterar ou cancelar a reunião, use o link no seu e-mail de confirmação.",
+  "personal_link_closed_title": "Este link já não está ativo",
+  "personal_link_changed_title": "Este link foi alterado",
+  "personal_link_ask_owner": "Peça um novo a %s.",
+  "personal_link_move_ask_owner": "Os horários oferecidos neste link já passaram. Para mudar a reunião, fale com %s. Ainda pode cancelá-la aqui.",
+  "all_meeting_types": "Todos os tipos de reunião"
 }
