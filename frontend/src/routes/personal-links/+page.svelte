@@ -8,6 +8,7 @@
 	import { Input } from '$lib/components/ui/input';
 	import * as Tooltip from '$lib/components/ui/tooltip';
 	import { toast } from 'svelte-sonner';
+	import { currentUser } from '$lib/stores';
 
 	let loading = $state(true);
 	let links = $state<PersonalLink[]>([]);
@@ -114,7 +115,8 @@
 	<h1 class="text-2xl font-semibold tracking-tight">Personal links</h1>
 	<p class="mt-1 text-sm text-muted-foreground">
 		Booking links your assistant made for one guest each. Copy one to send it again, or cancel it. To
-		make or change a link, message your assistant on Telegram.
+		make or change a link,
+		{#if $currentUser?.hosted_account}ask in your AI app (Claude or ChatGPT) connected to BookMeet.{:else}message your assistant on Telegram.{/if}
 	</p>
 </div>
 
@@ -124,9 +126,15 @@
 	<div class="rounded-lg border bg-card p-8 text-center">
 		<p class="text-sm font-medium">No personal links yet</p>
 		<p class="mt-1 text-sm text-muted-foreground">
-			Ask your assistant on Telegram to set up a meeting with someone and the link appears here. The
-			assistant is switched on in
-			<a href="{base}/settings/ai" class="font-medium text-primary underline underline-offset-2">Settings → AI</a>.
+			{#if $currentUser?.hosted_account}
+				Ask in your AI app (Claude or ChatGPT) to set up a meeting with someone and the link appears
+				here. Connect the app in
+				<a href="{base}/connections" class="font-medium text-primary underline underline-offset-2">Connected apps</a>.
+			{:else}
+				Ask your assistant on Telegram to set up a meeting with someone and the link appears here. The
+				assistant is switched on in
+				<a href="{base}/settings/ai" class="font-medium text-primary underline underline-offset-2">Settings → AI</a>.
+			{/if}
 		</p>
 	</div>
 {:else}

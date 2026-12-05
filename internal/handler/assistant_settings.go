@@ -118,6 +118,11 @@ func (h *Handler) telegramWebhookURL() string {
 }
 
 func (h *Handler) assistantEnabled(ctx context.Context) bool {
+	if h.hostedAccount {
+		// A hosted account has no switch of its own: the operator's flag for the assistant
+		// in the owner's AI app is the switch, so personal links work from the first day.
+		return h.featureOn(ctx, "", featureflag.AgentAssistant)
+	}
 	var enabled int
 	_ = h.db.QueryRowContext(ctx, `SELECT assistant_enabled FROM server_settings WHERE id = 1`).Scan(&enabled)
 	return enabled != 0
@@ -163,6 +168,12 @@ func (h *Handler) GetAssistantSettings(w http.ResponseWriter, r *http.Request) {
 		linked = true
 	case !errors.Is(err, sql.ErrNoRows):
 		h.logger.ErrorContext(r.Context(), "assistant settings: link", "error", err)
+	}
+	if h.hostedAccount {
+		enabled = 0
+		if h.assistantEnabled(r.Context()) {
+			enabled = 1
+		}
 	}
 	h.writeJSON(w, http.StatusOK, map[string]any{
 		"enabled":    enabled != 0,

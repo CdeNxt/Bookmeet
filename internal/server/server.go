@@ -391,10 +391,10 @@ func Routes(h *handler.Handler, cfg *config.Config) *RouteMux {
 
 	// Invite management.
 	inviteRL := RateLimit(20, time.Minute)
-	mux.HandleFunc("POST /v1/invites", inviteRL(h.RequireAuth(h.NotForSupport(h.CreateInvite))))
-	mux.HandleFunc("GET /v1/invites", h.RequireAuth(h.ListInvites))
-	mux.HandleFunc("DELETE /v1/invites/{id}", h.RequireAuth(h.RevokeInvite))
-	mux.HandleFunc("POST /v1/invites/{id}/resend", inviteRL(h.RequireAuth(h.NotForSupport(h.ResendInvite))))
+	mux.HandleFunc("POST /v1/invites", inviteRL(h.RequireAuth(h.PlatformOnly(h.NotForSupport(h.CreateInvite)))))
+	mux.HandleFunc("GET /v1/invites", h.RequireAuth(h.PlatformOnly(h.ListInvites)))
+	mux.HandleFunc("DELETE /v1/invites/{id}", h.RequireAuth(h.PlatformOnly(h.RevokeInvite)))
+	mux.HandleFunc("POST /v1/invites/{id}/resend", inviteRL(h.RequireAuth(h.PlatformOnly(h.NotForSupport(h.ResendInvite)))))
 	mux.HandleFunc("GET /v1/invites/{token}", h.GetInvite)
 	mux.HandleFunc("POST /v1/invites/{token}/claim", inviteRL(h.ClaimInvite))
 
@@ -429,30 +429,30 @@ func Routes(h *handler.Handler, cfg *config.Config) *RouteMux {
 
 	// Server settings — email (SMTP) and Google OAuth
 	settingsRL := RateLimit(20, time.Minute)
-	mux.HandleFunc("GET /v1/settings/email", h.RequireAuth(h.GetEmailSettings))
-	mux.HandleFunc("PATCH /v1/settings/email", settingsRL(h.RequireAuth(h.NotForSupport(h.PatchEmailSettings))))
-	mux.HandleFunc("POST /v1/settings/email/test", settingsRL(h.RequireAuth(h.TestEmailConnection)))
-	mux.HandleFunc("POST /v1/settings/email/rsvp-webhook", settingsRL(h.RequireAuth(h.NotForSupport(h.SetupRSVPWebhook))))
-	mux.HandleFunc("GET /v1/settings/google", h.RequireAuth(h.GetGoogleSettings))
-	mux.HandleFunc("PATCH /v1/settings/google", settingsRL(h.RequireAuth(h.PatchGoogleSettings)))
-	mux.HandleFunc("GET /v1/settings/zoom", h.RequireAuth(h.GetZoomSettings))
-	mux.HandleFunc("PATCH /v1/settings/zoom", settingsRL(h.RequireAuth(h.PatchZoomSettings)))
-	mux.HandleFunc("GET /v1/settings/livekit", h.RequireAuth(h.GetLiveKitSettings))
-	mux.HandleFunc("PATCH /v1/settings/livekit", settingsRL(h.RequireAuth(h.PatchLiveKitSettings)))
-	mux.HandleFunc("GET /v1/settings/storage", h.RequireAuth(h.GetStorageSettings))
-	mux.HandleFunc("PATCH /v1/settings/storage", settingsRL(h.RequireAuth(h.NotForSupport(h.PatchStorageSettings))))
+	mux.HandleFunc("GET /v1/settings/email", h.RequireAuth(h.PlatformOnly(h.GetEmailSettings)))
+	mux.HandleFunc("PATCH /v1/settings/email", settingsRL(h.RequireAuth(h.PlatformOnly(h.NotForSupport(h.PatchEmailSettings)))))
+	mux.HandleFunc("POST /v1/settings/email/test", settingsRL(h.RequireAuth(h.PlatformOnly(h.TestEmailConnection))))
+	mux.HandleFunc("POST /v1/settings/email/rsvp-webhook", settingsRL(h.RequireAuth(h.PlatformOnly(h.NotForSupport(h.SetupRSVPWebhook)))))
+	mux.HandleFunc("GET /v1/settings/google", h.RequireAuth(h.PlatformOnly(h.GetGoogleSettings)))
+	mux.HandleFunc("PATCH /v1/settings/google", settingsRL(h.RequireAuth(h.PlatformOnly(h.PatchGoogleSettings))))
+	mux.HandleFunc("GET /v1/settings/zoom", h.RequireAuth(h.PlatformOnly(h.GetZoomSettings)))
+	mux.HandleFunc("PATCH /v1/settings/zoom", settingsRL(h.RequireAuth(h.PlatformOnly(h.PatchZoomSettings))))
+	mux.HandleFunc("GET /v1/settings/livekit", h.RequireAuth(h.PlatformOnly(h.GetLiveKitSettings)))
+	mux.HandleFunc("PATCH /v1/settings/livekit", settingsRL(h.RequireAuth(h.PlatformOnly(h.PatchLiveKitSettings))))
+	mux.HandleFunc("GET /v1/settings/storage", h.RequireAuth(h.PlatformOnly(h.GetStorageSettings)))
+	mux.HandleFunc("PATCH /v1/settings/storage", settingsRL(h.RequireAuth(h.PlatformOnly(h.NotForSupport(h.PatchStorageSettings)))))
 	mux.HandleFunc("GET /v1/settings/notetaker", h.RequireAuth(h.GetNotetakerSettings))
 	mux.HandleFunc("PATCH /v1/settings/notetaker", settingsRL(h.RequireAuth(h.PatchNotetakerSettings)))
 	mux.HandleFunc("GET /v1/bookings/{id}/notes", h.RequireAuth(h.GetBookingNotes))
 	mux.HandleFunc("POST /v1/bookings/{id}/notes/regenerate", h.RequireAuth(h.RegenerateBookingNotes))
 	mux.HandleFunc("GET /v1/bookings/{id}/transcript", h.RequireAuth(h.GetBookingTranscript))
-	mux.HandleFunc("GET /v1/settings/stripe", h.RequireAuth(h.GetStripeSettings))
-	mux.HandleFunc("PATCH /v1/settings/stripe", settingsRL(h.RequireAuth(h.PatchStripeSettings)))
+	mux.HandleFunc("GET /v1/settings/stripe", h.RequireAuth(h.PlatformOnly(h.GetStripeSettings)))
+	mux.HandleFunc("PATCH /v1/settings/stripe", settingsRL(h.RequireAuth(h.PlatformOnly(h.PatchStripeSettings))))
 	mux.HandleFunc("GET /v1/settings/tracking", h.RequireAuth(h.GetTrackingSettings))
 	mux.HandleFunc("PATCH /v1/settings/tracking", settingsRL(h.RequireAuth(h.PatchTrackingSettings)))
-	mux.HandleFunc("GET /v1/settings/llm", h.RequireAuth(h.GetLLMSettings))
-	mux.HandleFunc("PATCH /v1/settings/llm", settingsRL(h.RequireAuth(h.PatchLLMSettings)))
-	mux.HandleFunc("POST /v1/settings/llm/test", settingsRL(h.RequireAuth(h.TestLLMSettings)))
+	mux.HandleFunc("GET /v1/settings/llm", h.RequireAuth(h.PlatformOnly(h.GetLLMSettings)))
+	mux.HandleFunc("PATCH /v1/settings/llm", settingsRL(h.RequireAuth(h.PlatformOnly(h.PatchLLMSettings))))
+	mux.HandleFunc("POST /v1/settings/llm/test", settingsRL(h.RequireAuth(h.PlatformOnly(h.TestLLMSettings))))
 	// Feature flags: per-person switches for the major features (workspace owner only).
 	mux.HandleFunc("GET /v1/feature-flags", h.RequireAuth(h.GetFeatureFlags))
 	mux.HandleFunc("PUT /v1/feature-flags/{key}", settingsRL(h.RequireAuth(h.PutFeatureFlag)))
@@ -590,11 +590,11 @@ func Routes(h *handler.Handler, cfg *config.Config) *RouteMux {
 	mux.HandleFunc("POST /approve/{token}", manageRL(h.DecideApproval))
 
 	// Webhooks
-	mux.HandleFunc("POST /v1/webhooks", h.RequireAuth(h.NotForSupport(h.CreateWebhook)))
-	mux.HandleFunc("GET /v1/webhooks", h.RequireAuth(h.ListWebhooks))
-	mux.HandleFunc("PATCH /v1/webhooks/{id}", h.RequireAuth(h.NotForSupport(h.PatchWebhook)))
-	mux.HandleFunc("DELETE /v1/webhooks/{id}", h.RequireAuth(h.DeleteWebhook))
-	mux.HandleFunc("GET /v1/webhooks/{id}/deliveries", h.RequireAuth(h.ListWebhookDeliveries))
+	mux.HandleFunc("POST /v1/webhooks", h.RequireAuth(h.PlatformOnly(h.NotForSupport(h.CreateWebhook))))
+	mux.HandleFunc("GET /v1/webhooks", h.RequireAuth(h.PlatformOnly(h.ListWebhooks)))
+	mux.HandleFunc("PATCH /v1/webhooks/{id}", h.RequireAuth(h.PlatformOnly(h.NotForSupport(h.PatchWebhook))))
+	mux.HandleFunc("DELETE /v1/webhooks/{id}", h.RequireAuth(h.PlatformOnly(h.DeleteWebhook)))
+	mux.HandleFunc("GET /v1/webhooks/{id}/deliveries", h.RequireAuth(h.PlatformOnly(h.ListWebhookDeliveries)))
 
 	// Google Calendar — connect/callback/status/disconnect
 	mux.HandleFunc("GET /v1/calendar/connect", h.RequireAuth(h.ConnectCalendar))
@@ -608,7 +608,7 @@ func Routes(h *handler.Handler, cfg *config.Config) *RouteMux {
 	mux.HandleFunc("DELETE /v1/calendar", h.RequireAuth(h.DisconnectCalendar))
 
 	// Zoom — per-host OAuth connect (auto-mint meeting links).
-	mux.HandleFunc("GET /v1/zoom/connect", h.RequireAuth(h.ConnectZoom))
+	mux.HandleFunc("GET /v1/zoom/connect", h.RequireAuth(h.PlatformOnly(h.ConnectZoom)))
 	mux.HandleFunc("GET /v1/zoom/callback", h.ZoomCallback)
 	mux.HandleFunc("GET /v1/zoom/status", h.RequireAuth(h.ZoomStatus))
 	mux.HandleFunc("DELETE /v1/zoom", h.RequireAuth(h.DisconnectZoom))
@@ -621,9 +621,9 @@ func Routes(h *handler.Handler, cfg *config.Config) *RouteMux {
 	mux.HandleFunc("POST /v1/email/inbound/resend", h.InboundEmailResend)
 
 	// API keys
-	mux.HandleFunc("GET /v1/api-keys", h.RequireAuth(h.ListAPIKeys))
-	mux.HandleFunc("POST /v1/api-keys", h.RequireAuth(h.NotForSupport(h.CreateAPIKey)))
-	mux.HandleFunc("DELETE /v1/api-keys/{id}", h.RequireAuth(h.DeleteAPIKey))
+	mux.HandleFunc("GET /v1/api-keys", h.RequireAuth(h.PlatformOnly(h.ListAPIKeys)))
+	mux.HandleFunc("POST /v1/api-keys", h.RequireAuth(h.PlatformOnly(h.NotForSupport(h.CreateAPIKey))))
+	mux.HandleFunc("DELETE /v1/api-keys/{id}", h.RequireAuth(h.PlatformOnly(h.DeleteAPIKey)))
 
 	// Connected apps — MCP OAuth grants the user can review and revoke.
 	mux.HandleFunc("GET /v1/oauth/connections", h.RequireAuth(h.ListOAuthConnections))

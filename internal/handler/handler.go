@@ -68,6 +68,7 @@ type Handler struct {
 	orgID               int64                                             // which organisation this serves; see orgs.go
 	supportEnded        func(ctx context.Context, sessionID string)       // tells the central log a "Sign in as" session ended some other way than Return
 	accountFlags        func(ctx context.Context, k featureflag.Key) bool // set where the service operator decides this organisation's flags (feature_flags.go)
+	hostedAccount       bool                                              // an organisation on the shared service other than the operator's own (hosted.go)
 	operatorEmail       string                                            // the service operator; set on organisation 1 only (support.go)
 	names               PublicNames                                       // nil with a single database
 }

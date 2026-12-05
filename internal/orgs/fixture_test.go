@@ -193,6 +193,10 @@ func newWorld(t *testing.T) *world {
 	if err := w.org(2).db.QueryRow(`SELECT id FROM users`).Scan(&two.userID); err != nil {
 		t.Fatal(err)
 	}
+	// The second organisation is seeded and probed through every route, including those a
+	// hosted account is refused (settings, API keys, webhooks, invitations), so that the
+	// isolation suite keeps covering them. hosted_test.go switches the refusals back on.
+	w.org(2).handler.SetHosted(false)
 	w.seed(one)
 	w.seed(two)
 	return w

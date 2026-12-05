@@ -45,6 +45,7 @@ Code: `internal/orgs` (router, manager, central database, backups), `internal/ha
 | `BOOKMEET_GOOGLE_PLACES_KEY` / routes key | Environment, shared; each organisation has its own daily cap |
 | Backup replica | See below |
 | `BOOKMEET_OPERATOR_EMAIL` | The one service operator, who alone sees the console (`operator-console.md`) |
+| Hosted accounts (`handler.SetHosted`, `internal/handler/hosted.go`) | Every organisation but the first. `PlatformOnly` refuses it the platform's settings (email, Google, Zoom, video, storage, payments, AI key), API keys, webhooks and invitations; the admin hides them from `hosted_account` in `/v1/users/me`. **A new route for a platform setting, or a new Developer or Team feature, gets `PlatformOnly`** and a line in `platformRoutes` (`internal/orgs/hosted_test.go`). The isolation world lifts it for organisation 2 so those routes stay covered. |
 | `account_flags` (central table) | Which major features each organisation has; "all accounts" is `org_id` 0. Only the console writes it (`feature-flags.md`) |
 
 Not shared: AI model key, Stripe, Telegram bot, LiveKit, storage. Each organisation sets its

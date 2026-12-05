@@ -6,7 +6,7 @@
 	import { Input } from '$lib/components/ui/input';
 	import { Label } from '$lib/components/ui/label';
 	import { ConfirmDialog } from '$lib/components/ui/confirm-dialog';
-	import { authStatus } from '$lib/stores';
+	import { authStatus, currentUser } from '$lib/stores';
 
 	// Display names for known calendar providers.
 	const PROVIDER_LABELS: Record<string, string> = {
@@ -459,10 +459,10 @@
 						</svg>
 						<div>
 							<p class="font-medium text-muted-foreground">{label(p)}</p>
-							<p class="text-xs text-muted-foreground">Not set up on this instance</p>
+							<p class="text-xs text-muted-foreground">{$currentUser?.hosted_account ? 'Not available yet' : 'Not set up on this instance'}</p>
 						</div>
 					</div>
-					{#if UNCONFIGURED_SETUP[p]}
+					{#if UNCONFIGURED_SETUP[p] && !$currentUser?.hosted_account}
 						<a href={UNCONFIGURED_SETUP[p].href}
 							class="text-sm font-medium text-primary underline-offset-2 hover:underline"
 							target={UNCONFIGURED_SETUP[p].external ? '_blank' : undefined}
