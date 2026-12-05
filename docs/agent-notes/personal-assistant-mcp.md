@@ -166,6 +166,18 @@ BookMeet as its own AI app: no second implementation of anything.
   card's own call, the owner's tap: it accepts only the card's tools (visible to "app"),
   needs a browser session (an API key is refused) and is refused in "Sign in as".
   `TestLinksChat_onlyTheCardsTapApproves` proves the key never reaches the model.
+- **The model's call changes nothing; the owner's tap does** (1.43.1, review note 17.4).
+  This model reads what guests typed (names, email addresses saved on links), which the
+  owner's own AI app does not do on BookMeet's key. So in this chat a model call to
+  `create_personal_link` runs `check_personal_link_offer` instead, and `cancel_personal_link`
+  runs `get_personal_link` (`linksChatOwnersTap`): the card appears with the button, and the
+  card's route makes, changes or cancels. On top of that, `linksChatTurn` refuses to run
+  for the model any tool the MCP server has not marked read-only.
+  `TestLinksChat_everyToolTheModelRunsChangesNothing` fails if a tool that writes is added
+  to `linksChatTools` without an entry in `linksChatOwnersTap`. **A tool the card's button
+  calls must carry the card (`withCard`)**, or the card's route refuses it: that is why
+  `cancel_personal_link` has one. Outside AI apps over MCP are unchanged: there the agent
+  is the owner's own.
 - **Nothing is stored.** The browser keeps the conversation and sends it whole (30 messages
   at most); what the card told its host goes back as a marked note, not as the owner's words.
 - **Flag `links_chat`**, off by default, uses BookMeet's AI key; it also needs

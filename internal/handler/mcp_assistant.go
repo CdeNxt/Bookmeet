@@ -411,12 +411,15 @@ func (h *Handler) addAssistantTools(s *mcp.Server) {
 		Annotations: toolReadOnly,
 	}), h.mcpGetPersonalLink)
 
-	mcp.AddTool(s, &mcp.Tool{
+	// It draws the card ("Link cancelled"), and so it is one of the card's own tools: the
+	// card's Cancel link button calls it, and the chat on Personal links lets the card
+	// call only tools that carry the card (LinksChatTool).
+	mcp.AddTool(s, withCard(&mcp.Tool{
 		Name:        "cancel_personal_link",
 		Title:       "Cancel a personal link",
 		Description: "Close a personal link so the guest can no longer book from it. The guest is not told. A link that was already booked, cancelled or replaced cannot be cancelled; to cancel the meeting itself, use cancel_booking with its booking_id.",
 		Annotations: toolDestructive,
-	}, h.mcpCancelPersonalLink)
+	}), h.mcpCancelPersonalLink)
 }
 
 // agentDid keeps the Telegram side in step with what the owner's agent did over MCP. In an

@@ -11,6 +11,23 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ## [Unreleased]
 
+## [Bookmeet 1.43.1] - 2026-12-05
+
+### Security
+- **In the chat on Personal links, only your tap makes, changes or cancels a link.** Before,
+  when what you asked for was inside your own rules, the assistant's own call made or
+  cancelled the link at once. That assistant also reads what guests typed (a name, an email
+  address), so a guest's text could in principle have talked it into cancelling your
+  links. Now its call only shows the card: the offer with its button, or the link with
+  Cancel link. Your tap on the card does it. Your own AI app (Claude, ChatGPT) is
+  unchanged. (Review note 17.4.)
+- A test now pins what the public booking lookup returns, so it can never start showing a
+  guest's name or email by accident. (Review note 17.9: checked, nothing to fix.)
+
+### Fixed
+- The card's **Cancel link** button did nothing but show an error in the chat on Personal
+  links: the chat refused that one call. It works now.
+
 ## [Bookmeet 1.43.0] - 2026-12-05
 
 ### Added
