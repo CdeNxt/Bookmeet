@@ -13,8 +13,33 @@ import (
 
 // featureOn reports whether a major feature is switched on for a person. It only withholds:
 // every caller still checks the person's role as before. Off when the switches cannot be read.
+//
+// With several organisations in one service, every organisation but the first has its flags
+// set for the whole account by the service operator (SetAccountFlags): there the per-person
+// switches are not consulted, and nobody in the organisation can change them.
 func (h *Handler) featureOn(ctx context.Context, userID string, k featureflag.Key) bool {
+	if h.accountFlags != nil {
+		return h.accountFlags(ctx, k)
+	}
 	return h.flags.Enabled(ctx, userID, k)
+}
+
+// SetAccountFlags hands this organisation's feature flags to the service operator: f
+// decides each flag for everyone in it.
+func (h *Handler) SetAccountFlags(f func(ctx context.Context, k featureflag.Key) bool) {
+	h.accountFlags = f
+}
+
+// InvalidateFlags drops the in-memory copy of this organisation's own switches.
+func (h *Handler) InvalidateFlags() { h.flags.Invalidate() }
+
+// flagsAreTheOperators refuses the owner's flag routes where the operator sets the flags.
+func (h *Handler) flagsAreTheOperators(w http.ResponseWriter) bool {
+	if h.accountFlags == nil {
+		return false
+	}
+	h.writeError(w, http.StatusForbidden, "features for this account are switched on by BookMeet")
+	return true
 }
 
 // telegramChatOf is the Telegram chat that tells or asks this person, when Telegram is
@@ -127,6 +152,9 @@ func (h *Handler) GetFeatureFlags(w http.ResponseWriter, r *http.Request) {
 	if _, ok := h.requireWorkspaceOwner(w, r); !ok {
 		return
 	}
+	if h.flagsAreTheOperators(w) {
+		return
+	}
 	ctx := r.Context()
 	sw, err := h.flags.Current(ctx)
 	if err != nil {
@@ -180,6 +208,9 @@ func (h *Handler) GetFeatureFlags(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) PutFeatureFlag(w http.ResponseWriter, r *http.Request) {
 	owner, ok := h.requireWorkspaceOwner(w, r)
 	if !ok {
+		return
+	}
+	if h.flagsAreTheOperators(w) {
 		return
 	}
 	key := featureflag.Key(r.PathValue("key"))

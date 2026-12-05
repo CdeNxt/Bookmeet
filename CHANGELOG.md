@@ -11,6 +11,21 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ## [Unreleased]
 
+## [Bookmeet 1.30.0] - 2026-12-04
+
+### Added
+- **Features per account, set by the operator.** The console has a Features section: each
+  major feature (assistant in Claude and ChatGPT, Telegram, chat on the booking page,
+  notetaker) can be switched for one account or for all accounts at once. A new account
+  starts with the assistant in the owner's AI app on (personal links are part of it) and
+  Telegram, chat on the booking page and the notetaker off.
+
+### Changed
+- In every organisation but the first, feature flags are no longer the owner's to change:
+  `GET` and `PUT /v1/feature-flags` answer 403 there, the Feature flags page is hidden, and
+  being the owner no longer switches a feature on. The first organisation keeps its
+  per-person Feature flags page as before.
+
 ## [Bookmeet 1.29.1] - 2026-12-04
 
 ### Fixed

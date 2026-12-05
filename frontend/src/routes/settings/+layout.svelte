@@ -20,14 +20,15 @@
 		{ section: 'Workspace', href: `${base}/settings/payments`, label: 'Payments', adminOnly: true },
 		{ section: 'Workspace', href: `${base}/settings/ai`, label: 'AI', adminOnly: true },
 		{ section: 'Workspace', href: `${base}/settings/tracking`, label: 'Tracking', adminOnly: true },
-		{ section: 'Workspace', href: `${base}/settings/feature-flags`, label: 'Feature flags', ownerOnly: true },
+		{ section: 'Workspace', href: `${base}/settings/feature-flags`, label: 'Feature flags', ownerOnly: true, notHosted: true },
 	];
 
 	const visibleNavItems = $derived(
 		navItems.filter(
 			(item) =>
 				(!item.adminOnly || $currentUser?.is_admin) &&
-				(!('ownerOnly' in item && item.ownerOnly) || $currentUser?.is_owner)
+				(!('ownerOnly' in item && item.ownerOnly) || $currentUser?.is_owner) &&
+				(!('notHosted' in item && item.notHosted) || !$currentUser?.hosted_account)
 		)
 	);
 	const sections = $derived([...new Set(visibleNavItems.map((item) => item.section))]);

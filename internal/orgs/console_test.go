@@ -40,6 +40,8 @@ var consolePaths = []struct{ method, path string }{
 	{"GET", "/v1/console/organisations"},
 	{"GET", "/v1/console/support/log"},
 	{"POST", "/v1/console/support"},
+	{"GET", "/v1/console/flags"},
+	{"PUT", "/v1/console/flags"},
 }
 
 func TestConsole_refusesEveryoneButTheOperator(t *testing.T) {

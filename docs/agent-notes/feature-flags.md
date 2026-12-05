@@ -14,8 +14,20 @@ page `frontend/src/routes/settings/feature-flags`. Table: `feature_flag_override
 - **Order:** the "everyone" kill switch (`forced_off`) beats everything; then the person's
   own switch; then the "everyone" switch; then the default, which is on for the workspace
   owner and otherwise the flag's own default. Unreadable switches read as off.
-- **The owner's default is on** so they try every beta first. Under option C (one service,
-  many organisations) this must become the service operator, not each organisation's owner.
+- **The owner's default is on** so they try every beta first. That holds in organisation 1
+  only (the operator's own).
+- **Every other organisation: account flags, set by the operator (1.30).** With several
+  organisations in one service, an organisation other than the first does not use the
+  per-person switches at all. `featureOn` asks `accountFlags`, which the manager wires to
+  the central table `account_flags` (`internal/orgs/flags.go`): the organisation's own row,
+  else the "all accounts" row (`org_id` 0), else the flag's default in code. One answer for
+  everyone in the organisation, owner included. Only the console changes it
+  (`GET`/`PUT /v1/console/flags`, operator only); the organisation's own
+  `GET`/`PUT /v1/feature-flags` answer 403 and its Feature flags page is hidden
+  (`hosted_account` in `/v1/users/me`). "All accounts" also removes each account's own row,
+  so a bulk change reaches every organisation and those created later. A new flag: say in
+  `TestFlags_newOrganisationStartsWithTheDefaults` what a new organisation gets, and keep
+  anything that spends BookMeet's AI key off by default.
 - **Booking itself is never flagged:** the booking pages, event types, calendars and the
   plain MCP booking tools. A flag mistake must never stop people booking.
 - **Who a check is for:** the MCP caller (or the workspace owner on stdio) for the assistant

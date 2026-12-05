@@ -45,6 +45,7 @@ Code: `internal/orgs` (router, manager, central database, backups), `internal/ha
 | `BOOKMEET_GOOGLE_PLACES_KEY` / routes key | Environment, shared; each organisation has its own daily cap |
 | Backup replica | See below |
 | `BOOKMEET_OPERATOR_EMAIL` | The one service operator, who alone sees the console (`operator-console.md`) |
+| `account_flags` (central table) | Which major features each organisation has; "all accounts" is `org_id` 0. Only the console writes it (`feature-flags.md`) |
 
 Not shared: AI model key, Stripe, Telegram bot, LiveKit, storage. Each organisation sets its
 own or goes without. (A shared Telegram bot and web push key come later in the plan.)
