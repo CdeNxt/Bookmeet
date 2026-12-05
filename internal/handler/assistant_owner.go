@@ -1094,6 +1094,9 @@ func (s *ownerSession) renderPanel(d *ownerDraft) (string, telegram.Markup) {
 		rows = append(rows, []telegram.Button{{Text: "Place", Data: cb("pl")}})
 	}
 	rows = append(rows, s.allowRow(d, cb)...)
+	if len(d.Outside) > 0 {
+		rows = append(rows, []telegram.Button{{Text: "Limit to available hours", Data: cb("lim")}})
+	}
 	create := "Create link"
 	if d.ReplacesLinkID != "" {
 		create = "Save changes"
@@ -1279,6 +1282,48 @@ func (s *ownerSession) tapDraft(ctx context.Context, d *ownerDraft, op, arg stri
 			return "Exceptions are switched off in Settings."
 		}
 		d.OutsideOK = !d.OutsideOK
+	case "lim":
+		// Limit to available hours: the engine trims every stretch to what the owner's
+		// availability offers on its own, so the link needs no exception.
+		et := s.typeByID(d.EventTypeID)
+		if et == nil || d.Direct {
+			return ""
+		}
+		windows := make([]personallink.Window, 0, len(d.Windows))
+		for _, w := range d.Windows {
+			start, ok1 := s.instant(w.Date, w.Start)
+			end, ok2 := s.instant(w.Date, w.End)
+			if !ok1 || !ok2 {
+				return ""
+			}
+			windows = append(windows, personallink.Window{Start: start, End: end})
+		}
+		_, place := s.placeParts(d)
+		inside, err := s.h.windowsInsideHours(ctx, et.Slug, s.prof.Loc.String(), windows, place)
+		if err != nil {
+			s.h.logger.WarnContext(ctx, "assistant: limit to available hours", "error", err)
+			return "Your calendar could not be checked just now. Try again in a moment."
+		}
+		var kept []draftWindow
+		for _, spans := range inside {
+			for _, sp := range spans {
+				a, z := sp.Start.In(s.prof.Loc), sp.End.In(s.prof.Loc)
+				end := z.Hour()*60 + z.Minute()
+				if z.Format("2006-01-02") != a.Format("2006-01-02") {
+					end = 24 * 60
+				}
+				kept = append(kept, draftWindow{Date: a.Format("2006-01-02"), Start: a.Hour()*60 + a.Minute(), End: end})
+			}
+		}
+		switch {
+		case len(kept) == 0:
+			return "None of those times are inside your available hours, so nothing was changed."
+		case len(kept) > ownerMaxWindows:
+			return "Inside your hours that is more stretches of time than one link can offer. Pick fewer days first."
+		}
+		d.Windows, d.OutsideOK = kept, false
+		sortWindows(d.Windows)
+		s.analyse(ctx, d)
 	case "m":
 		s.analyse(ctx, d) // the days may have changed
 		if d.PlaceQuery != "" && d.Place == "" {

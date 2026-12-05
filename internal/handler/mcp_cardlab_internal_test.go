@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -27,6 +28,11 @@ func TestCardLab(t *testing.T) {
 	}
 	f := newOwnerFixture(t)
 	f.closeDay(t, 3)
+	// Day 4 is a short day, 9 to 1, so "Limit to available hours" has something to trim.
+	short := int(time.Now().UTC().AddDate(0, 0, 4).Weekday())
+	if _, err := f.h.db.Exec(`UPDATE availability_rules SET start_time = '09:00', end_time = '13:00' WHERE day_of_week = ?`, short); err != nil {
+		t.Fatal(err)
+	}
 	if rec := f.createEventType(t, "coffee", "calendar"); rec.Code != http.StatusCreated {
 		t.Fatalf("create event type: %d", rec.Code)
 	}
@@ -118,6 +124,7 @@ fetch("/dates").then(function (r) { return r.json(); }).then(function (d) {
     ["Offer, no name", "check_personal_link_offer", { event_type: "intro", windows: [{ date: d.open, start: "10:00", end: "12:00" }] }],
     ["Offer for Ann", "check_personal_link_offer", { event_type: "intro", guest_name: "Ann Agent", topic: "Kick-off", windows: [{ date: d.open, start: "10:00", end: "12:00" }, { date: d.later }] }],
     ["Offer outside hours", "check_personal_link_offer", { event_type: "intro", guest_name: "Bo Late", windows: [{ date: d.closed, start: "09:00", end: "11:00" }] }],
+    ["Offer past my hours", "check_personal_link_offer", { event_type: "intro", guest_name: "Fay Long", windows: [{ date: d.later, start: "08:00", end: "18:00" }, { date: d.closed, start: "09:00", end: "11:00" }] }],
     ["Create for Cy", "create_personal_link", { event_type: "coffee", guest_name: "Cy Maker", windows: [{ date: d.open, start: "13:00", end: "16:00" }] }],
     ["Create outside hours", "create_personal_link", { event_type: "intro", guest_name: "Di Early", windows: [{ date: d.closed, start: "09:00", end: "11:00" }] }],
     ["List links", "list_personal_links", {}]

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -407,6 +408,67 @@ func (h *Handler) changeLink(ctx context.Context, userID, id string, p personall
 		return nil, "", err
 	}
 	return l, token, nil
+}
+
+// windowsInsideHours trims each window to what the owner's availability offers on its own,
+// with no exception: for every window, the stretches of back-to-back times computeSlots
+// gives inside it. A window with nothing inside comes back empty. This is "Limit to
+// available hours" on the card and on the Telegram panel: the engine does the trimming, and
+// a link made from the result needs no approval.
+func (h *Handler) windowsInsideHours(ctx context.Context, slug, tzName string, windows []personallink.Window, place string) ([][]personallink.Window, error) {
+	out := make([][]personallink.Window, len(windows))
+	if len(windows) == 0 {
+		return out, nil
+	}
+	first, last := windows[0].Start, windows[0].End
+	for _, w := range windows {
+		if w.Start.Before(first) {
+			first = w.Start
+		}
+		if w.End.After(last) {
+			last = w.End
+		}
+	}
+	from := first.UTC().AddDate(0, 0, -1)
+	if today := time.Now().UTC().Truncate(24 * time.Hour); from.Before(today) {
+		from = today
+	}
+	want := slotsWanted{OwnerArranged: true} // as personalLinkSlots asks, and no exception
+	if place != "" {
+		want.InPerson, want.Location = true, place
+	}
+	res, err := h.computeSlots(ctx, slug, tzName, from.Format("2006-01-02"), last.UTC().AddDate(0, 0, 1).Format("2006-01-02"), want)
+	if errors.Is(err, errBadDateRange) {
+		return out, nil // all of it is beyond how far ahead the owner takes bookings
+	}
+	if err != nil {
+		return nil, err
+	}
+	type span struct{ start, end time.Time }
+	var slots []span
+	for _, slot := range res.Slots {
+		start, err1 := time.Parse(time.RFC3339, slot.Start)
+		end, err2 := time.Parse(time.RFC3339, slot.End)
+		if err1 == nil && err2 == nil {
+			slots = append(slots, span{start, end})
+		}
+	}
+	sort.Slice(slots, func(i, j int) bool { return slots[i].start.Before(slots[j].start) })
+	for i, w := range windows {
+		for _, sl := range slots {
+			if sl.start.Before(w.Start) || sl.end.After(w.End) {
+				continue
+			}
+			if n := len(out[i]); n > 0 && !sl.start.After(out[i][n-1].End) {
+				if sl.end.After(out[i][n-1].End) {
+					out[i][n-1].End = sl.end
+				}
+				continue
+			}
+			out[i] = append(out[i], personallink.Window{Start: sl.start, End: sl.end})
+		}
+	}
+	return out, nil
 }
 
 // linkType is one meeting type a guest can book through a link.

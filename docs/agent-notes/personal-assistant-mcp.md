@@ -84,6 +84,14 @@ create or change a link), `mcp_assistant_book.go` (`book_for_guest`).
   model which one (`ui/update-model-context`, with its `link_id`), and going back tells it
   none is open; the instructions say "this link" then means that one. A link the model
   opened itself (`get_personal_link`) has no Back: there is no list behind it.
+- **"Limit to available hours" (1.36.0).** One core, `windowsInsideHours`
+  (`personal_link.go`): each window becomes the stretches of back-to-back times
+  `computeSlots` gives inside it with no exception, so busy times and split hours cut a
+  window in two and a window with nothing inside is left out. Three front ends: the card's
+  button (it sends `only_inside_my_hours`, then keeps the trimmed windows; "Show all the
+  times I asked for" puts the asked ones back), the same flag on `check_personal_link_offer`
+  and `create_personal_link` for agents, and the Telegram panel's button (`lim`). A limited
+  link needs no approval. Nobody but the engine trims a time.
 - **One tap, not a conversation, for an approval.** Agents are told to call the tool that
   makes the thing (the result carries the Allow card) instead of asking the owner to approve
   in words first, and that the tap can come after their reply. Copy buttons use
