@@ -27,6 +27,11 @@ Code: `internal/orgs` (router, manager, central database, backups), `internal/ha
 - **A new credential in a public URL** needs a `Credential` kind in `handler/orgs.go`.
 - **A new secret in a URL path** also goes in `tokenPathPrefixes`
   (`internal/server/middleware.go`), or the request log writes it out.
+- **A stored secret goes only to the server it was saved for** (review note 17.2). A
+  setting that keeps a key or password beside an address the owner can edit must refuse a
+  change of server without that server's secret, and a "test" route must not send the
+  stored secret to an address from the request: `sameServer` in `llm_settings.go`, and the
+  host check in `email_settings.go`. Tests: `secret_reuse_test.go`.
 - **Package-level variables in `handler` are shared by all organisations.** Key them by a
   random id and check the owner, or put them on `Handler`.
 - A public name never moves to another organisation, even after a rename or deletion.

@@ -11,6 +11,20 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ## [Unreleased]
 
+## [Bookmeet 1.44.1] - 2026-12-05
+
+### Security
+- **A saved key or password is only ever sent to the server it was saved for** (review note
+  17.2). Before, changing the AI endpoint or the mail server's host kept the saved API key
+  or SMTP password and sent it to the new address, and "Test connection" sent the saved AI
+  key to whatever address was typed in the box. Now:
+  - Changing the AI endpoint to a different server needs that server's API key in the same
+    save; without it the save is refused and says which server the saved key is for.
+  - "Test connection" uses the saved key only when the address is the server it was saved
+    for. Any other address is tested with the key you type, or with none.
+  - Changing the SMTP host needs that host's password in the same save.
+  Changing the model, a path on the same server, or anything else is as before.
+
 ## [Bookmeet 1.44.0] - 2026-12-05
 
 ### Changed
