@@ -72,6 +72,13 @@ func (m *Manager) consoleRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/console/support", operator(m.consoleSignInAs))
 	mux.HandleFunc("GET /v1/console/flags", operator(m.consoleFlags))
 	mux.HandleFunc("PUT /v1/console/flags", operator(m.consoleSetFlag))
+	mux.HandleFunc("GET /v1/console/invitations", operator(m.consoleInvitations))
+	mux.HandleFunc("POST /v1/console/invitations", operator(m.consoleInvite))
+	mux.HandleFunc("POST /v1/console/invitations/withdraw", operator(m.consoleWithdrawInvitation))
+	// The page an invitation link opens. The link is the credential: whoever holds an
+	// unused one may create the account it was made for (invitations.go).
+	mux.HandleFunc("GET /join/{token}", m.joinForm)
+	mux.HandleFunc("POST /join/{token}", m.joinCreate)
 	// Return is for whoever holds a "Sign in as" session: by then the browser's session
 	// is the other person's, so the operator check cannot be made on it.
 	mux.HandleFunc("POST /v1/console/support/end", m.consoleReturn)

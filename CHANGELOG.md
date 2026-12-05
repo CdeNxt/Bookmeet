@@ -11,6 +11,13 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ## [Unreleased]
 
+## [Bookmeet 1.41.0] - 2026-12-04
+
+### Added
+- **Invitations.** The operator's console can make a link that lets one named person create
+  their own BookMeet account, with the email address the operator gave. The link works once,
+  for 14 days, and can be withdrawn. BookMeet sends nothing: the operator passes the link on.
+
 ## [Bookmeet 1.40.0] - 2026-12-04
 
 ### Changed

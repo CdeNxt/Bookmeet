@@ -60,3 +60,24 @@ The console's Features section switches the major features for one account or fo
 them: `GET` and `PUT /v1/console/flags`, operator only, in `internal/orgs/flags.go`. The
 rules are in `feature-flags.md`. Organisation 1 is not listed: its flags are per person, on
 its own Feature flags page.
+
+## Invitations (1.41)
+
+How someone outside gets an account of their own before sign-up exists: the operator makes an
+invitation in the console and passes the link on themself. Code: `internal/orgs/invitations.go`.
+- `GET` and `POST /v1/console/invitations`, `POST /v1/console/invitations/withdraw`: operator
+  only, as every console route. `GET` and `POST /join/{token}` are public and are the manager's
+  own routes (no organisation is chosen, no entry in `routeRules`).
+- The invitation fixes the **email address**; the person chooses a name, an account name and a
+  password, and cannot change the address. So nobody gets an account under an address the
+  operator did not vouch for. An address that already signs in anywhere is refused.
+- The link is the credential. 32 random bytes, kept only as a SHA-256 (`account_invitations`
+  in the central database), shown once, single use, 14 days, can be withdrawn (the row stays).
+  The page sends no referrer, is never cached and loads nothing from elsewhere.
+- Accepting runs `orgs.Create`, one at a time (`joinMu`), then `Reload`. The invitation is
+  taken before the account is made and given back if making it fails. Joining does not sign
+  the browser in: the person signs in on the ordinary page.
+- **BookMeet sends no email about an invitation.** Sending the link is the operator's act.
+- No model, agent or API key can make an invitation: the console needs the operator's own
+  browser session.
+

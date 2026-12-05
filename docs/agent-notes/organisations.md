@@ -46,6 +46,7 @@ Code: `internal/orgs` (router, manager, central database, backups), `internal/ha
 | Backup replica | See below |
 | `BOOKMEET_OPERATOR_EMAIL` | The one service operator, who alone sees the console (`operator-console.md`) |
 | Hosted accounts (`handler.SetHosted`, `internal/handler/hosted.go`) | Every organisation but the first. `PlatformOnly` refuses it the platform's settings (email, Google, Zoom, video, storage, payments, AI key), API keys, webhooks and invitations; the admin hides them from `hosted_account` in `/v1/users/me`. **A new route for a platform setting, or a new Developer or Team feature, gets `PlatformOnly`** and a line in `platformRoutes` (`internal/orgs/hosted_test.go`). The isolation world lifts it for organisation 2 so those routes stay covered. |
+| `account_invitations` (central table) | The operator's invitations to create an account (`operator-console.md`). Only the console writes it; only a link's hash is kept |
 | `account_flags` (central table) | Which major features each organisation has; "all accounts" is `org_id` 0. Only the console writes it (`feature-flags.md`) |
 
 Not shared: AI model key, Stripe, Telegram bot, LiveKit, storage. Each organisation sets its
@@ -90,8 +91,10 @@ Organisations after the first are unavailable until the new release is back; the
 stay. Without a deploy: set `BOOKMEET_ORGANISATIONS=off`.
 
 ## Must be settled before anyone outside the company gets an organisation (M2)
-- An invitation can be accepted without proving the email address, and that membership
-  then counts for sign-in by email. Verify addresses first.
+- An invitation **to join an organisation** can be accepted without proving the email
+  address, and that membership then counts for sign-in by email. Verify addresses first.
+  (Hosted accounts cannot invite members yet. An invitation to create an account is a
+  different thing: its address is fixed by the operator, `operator-console.md`.)
 - A sign-in link signs in whichever browser opens it, replacing another organisation's
   session. Ask for confirmation, and name the organisation in the email.
 - Organisations without mail settings send from the BookMeet sender, with names they
