@@ -626,7 +626,7 @@
 		{/if}
 		<dt class="text-muted-foreground">Location</dt><dd>{LOCATION_TYPES.find((l) => l.value === et?.location_type)?.label ?? et.location_type}{#if et.location_value} · {et.location_value}{/if}</dd>
 		<dt class="text-muted-foreground">Routing</dt><dd class="capitalize">{et.routing_mode.replace('_', ' ')}</dd>
-		<dt class="text-muted-foreground">Status</dt><dd>{et.is_active ? 'Active' : 'Inactive'} · {et.is_public ? 'Listed' : 'Unlisted (link only)'}</dd>
+		<dt class="text-muted-foreground">Status</dt><dd>{et.is_active ? 'Active' : 'Inactive'} · {et.is_public ? 'Shown on booking page' : 'Hidden from booking page'}</dd>
 		<dt class="text-muted-foreground">Booking page</dt><dd><a href="/book/{et.slug}" target="_blank" rel="noopener" class="text-primary underline">/book/{et.slug}</a></dd>
 	</dl>
 </div>
@@ -711,12 +711,12 @@
 				<p class="text-sm font-medium">Visibility</p>
 				<div class="flex items-center gap-2">
 					<Checkbox id="is-public" bind:checked={form.is_public} />
-					<Label for="is-public" class="cursor-pointer font-normal">Listed on my booking page</Label>
+					<Label for="is-public" class="cursor-pointer font-normal">Shown on my public booking page</Label>
 				</div>
 				<p class="text-xs text-muted-foreground">
-					On: this meeting appears on your main booking page for anyone to pick. Off: it is
-					left off that page, but its own link still works, so only people you send the
-					link to can book it.
+					On: this meeting appears on your public booking page for anyone to pick. Off: it is
+					left off that page. Its own link still works, and you can still offer it to one
+					guest on a personal link.
 				</p>
 			</div>
 		</div>

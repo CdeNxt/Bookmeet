@@ -379,6 +379,7 @@ type cardMeetingType struct {
 	Name     string `json:"name"`
 	Minutes  int    `json:"minutes"`
 	InPerson bool   `json:"in_person" jsonschema:"the meeting can be in person, so a place can be set"`
+	Hidden   bool   `json:"hidden,omitempty" jsonschema:"not shown on the owner's public booking page; it can still be offered on a personal link"`
 }
 
 type cardMeetingTypesOut struct {
@@ -393,8 +394,8 @@ func (h *Handler) mcpCardMeetingTypes(ctx context.Context, _ *mcp.CallToolReques
 		return nil, cardMeetingTypesOut{}, err
 	}
 	rows, err := h.db.QueryContext(ctx, `
-		SELECT slug, name, duration_minutes, location_type, allow_in_person
-		FROM event_types WHERE user_id = ? AND is_active = 1 AND is_public = 1 ORDER BY duration_minutes, name`, o.UserID)
+		SELECT slug, name, duration_minutes, location_type, allow_in_person, is_public
+		FROM event_types WHERE user_id = ? AND is_active = 1 ORDER BY duration_minutes, name`, o.UserID)
 	if err != nil {
 		return nil, cardMeetingTypesOut{}, fmt.Errorf("owner event types: %w", err)
 	}
@@ -403,11 +404,11 @@ func (h *Handler) mcpCardMeetingTypes(ctx context.Context, _ *mcp.CallToolReques
 	for rows.Next() {
 		var t cardMeetingType
 		var loc string
-		var inPerson bool
-		if err := rows.Scan(&t.Slug, &t.Name, &t.Minutes, &loc, &inPerson); err != nil {
+		var inPerson, shown bool
+		if err := rows.Scan(&t.Slug, &t.Name, &t.Minutes, &loc, &inPerson, &shown); err != nil {
 			return nil, cardMeetingTypesOut{}, err
 		}
-		t.InPerson = inPerson || loc == "in_person"
+		t.InPerson, t.Hidden = inPerson || loc == "in_person", !shown
 		out.Types = append(out.Types, t)
 	}
 	return nil, out, rows.Err()

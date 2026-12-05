@@ -68,11 +68,13 @@ type mcpOfferCheck struct {
 	Advice          string           `json:"advice" jsonschema:"what to tell or ask the owner next"`
 }
 
-// offerType is one of the owner's meeting types, as the Telegram assistant knows them.
+// offerType is one of the owner's meeting types, as the Telegram assistant knows them: every
+// active one, shown on the public booking page or not. "Shown on my booking page" decides
+// what strangers can pick; the owner can still name a hidden type for one guest.
 func (h *Handler) offerType(ctx context.Context, userID, slug string) (*ownerEventType, []string, error) {
 	rows, err := h.db.QueryContext(ctx, `
 		SELECT id, slug, name, duration_minutes, location_type, allow_in_person, max_future_days
-		FROM event_types WHERE user_id = ? AND is_active = 1 AND is_public = 1 ORDER BY name`, userID)
+		FROM event_types WHERE user_id = ? AND is_active = 1 ORDER BY name`, userID)
 	if err != nil {
 		return nil, nil, fmt.Errorf("owner event types: %w", err)
 	}

@@ -91,6 +91,8 @@ type ownerEventType struct {
 	LocationType  string
 	AllowInPerson bool
 	MaxFutureDays int // how far ahead the owner takes bookings; 0 = no limit
+	// Hidden: not shown on the owner's public booking page. The owner can still name it.
+	Hidden bool
 	// AllTypes: no type was named for a personal link, so the guest picks one. The fields
 	// above are then the owner's shortest type, which the offer is checked against.
 	AllTypes bool
@@ -217,8 +219,8 @@ func (h *Handler) newOwnerSession(ctx context.Context, bot *telegram.Client, use
 	s.prof.Loc, s.prof.H24 = loc, timeFormat == "24h"
 
 	rows, err := h.db.QueryContext(ctx, `
-		SELECT id, slug, name, duration_minutes, location_type, allow_in_person, max_future_days
-		FROM event_types WHERE user_id = ? AND is_active = 1 AND is_public = 1
+		SELECT id, slug, name, duration_minutes, location_type, allow_in_person, max_future_days, is_public = 0
+		FROM event_types WHERE user_id = ? AND is_active = 1
 		ORDER BY name LIMIT 12`, userID)
 	if err != nil {
 		return nil, fmt.Errorf("owner event types: %w", err)
@@ -226,7 +228,7 @@ func (h *Handler) newOwnerSession(ctx context.Context, bot *telegram.Client, use
 	defer rows.Close()
 	for rows.Next() {
 		var et ownerEventType
-		if err := rows.Scan(&et.ID, &et.Slug, &et.Name, &et.Minutes, &et.LocationType, &et.AllowInPerson, &et.MaxFutureDays); err != nil {
+		if err := rows.Scan(&et.ID, &et.Slug, &et.Name, &et.Minutes, &et.LocationType, &et.AllowInPerson, &et.MaxFutureDays, &et.Hidden); err != nil {
 			return nil, err
 		}
 		s.types = append(s.types, et)
@@ -562,6 +564,9 @@ func (s *ownerSession) systemPrompt(ctx context.Context) string {
 		fmt.Fprintf(&b, "- slug %q: %s", et.Slug, et.label())
 		if et.AllowInPerson {
 			b.WriteString(", can be in person at a place the owner names")
+		}
+		if et.Hidden {
+			b.WriteString(", not shown on the owner's public booking page: only when the owner names it")
 		}
 		if week := s.usualWeek(ctx, et.ID); week != "" {
 			b.WriteString(". Usual hours: " + week)
@@ -1016,6 +1021,9 @@ func (s *ownerSession) renderPanel(d *ownerDraft) (string, telegram.Markup) {
 		var rows telegram.Markup
 		for i, t := range s.types {
 			label := t.label()
+			if t.Hidden {
+				label += ", hidden"
+			}
 			if t.ID == d.EventTypeID {
 				label = "✓ " + label
 			}
