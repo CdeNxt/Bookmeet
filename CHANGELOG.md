@@ -11,6 +11,17 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ## [Unreleased]
 
+## [Bookmeet 1.42.1] - 2026-12-05
+
+### Security
+- **In BookMeet's own account, the install's settings are the owner's alone.** An admin
+  who is not the owner can no longer change where mail is sent from, put a script or a
+  Google tag on public pages, or change the stored keys for the AI model, Google, Zoom,
+  video, storage and payments. Before, such an admin could have pointed mail at their own
+  server, asked for the operator's sign-in link and reached the operator's console. There
+  was no such admin on production. Installs with no operator set are unchanged: an admin
+  may still change settings there. (Review note 17.1.)
+
 ## [Bookmeet 1.42.0] - 2026-12-05
 
 ### Changed
