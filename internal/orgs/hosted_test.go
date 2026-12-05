@@ -2,8 +2,11 @@ package orgs
 
 import (
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/calnode/calnode/internal/config"
 )
 
 // platformRoutes is everything a hosted account is refused: what BookMeet sets for every
@@ -104,5 +107,42 @@ func TestHosted_isWhatTheManagerSets(t *testing.T) {
 	w.setConsoleFlag(w.tenants[1], id, "agent_assistant", false)
 	if out := w.call(later, "GET", "/v1/settings/assistant", nil); out["enabled"] != false {
 		t.Errorf("assistant switched off for the account by the operator, still enabled: %v", out["enabled"])
+	}
+}
+
+// A hosted account cannot see the Google app's settings, yet connects a Google Calendar
+// through BookMeet's own Google app: Connect sends its owner to Google with the service's
+// client and comes back to the service's one registered address.
+func TestHosted_connectsGoogleCalendarThroughThePlatformsApp(t *testing.T) {
+	w := newWorldWith(t, func(c *config.Config) {
+		c.GoogleClientID, c.GoogleClientSecret = "platform-google-client", "platform-google-secret"
+	})
+	two := w.tenants[2]
+	w.org(2).handler.SetHosted(true)
+
+	if rec := w.do("GET", "/v1/settings/google", nil, asSession(two.session)); rec.Code != http.StatusForbidden {
+		t.Fatalf("hosted owner reads the Google app's settings: %d", rec.Code)
+	}
+	status := w.do("GET", "/v1/calendar/status", nil, asSession(two.session))
+	if status.Code != http.StatusOK || !strings.Contains(status.Body.String(), "google") {
+		t.Fatalf("calendar status does not offer Google: %d %s", status.Code, status.Body)
+	}
+	if strings.Contains(status.Body.String(), "platform-google-secret") {
+		t.Fatal("calendar status carries the Google app's secret")
+	}
+	rec := w.do("GET", "/v1/calendar/connect?provider=google", nil, asSession(two.session))
+	to, err := url.Parse(rec.Header().Get("Location"))
+	if rec.Code != http.StatusFound || err != nil {
+		t.Fatalf("connect: %d %s", rec.Code, rec.Body)
+	}
+	q := to.Query()
+	if to.Host != "accounts.google.com" || q.Get("client_id") != "platform-google-client" ||
+		q.Get("redirect_uri") != w.cfg.BaseURL+"/v1/calendar/callback" || q.Get("state") == "" {
+		t.Errorf("connect goes to %s", to.Redacted())
+	}
+	// Coming back, the state routes to this organisation and nobody else's browser finishes it.
+	back := "/v1/calendar/callback?code=x&state=" + url.QueryEscape(q.Get("state"))
+	if rec := w.do("GET", back, nil, asSession(w.tenants[1].session)); rec.Code != http.StatusForbidden {
+		t.Errorf("another organisation's owner finishing the connection: %d", rec.Code)
 	}
 }
