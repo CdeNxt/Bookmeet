@@ -114,6 +114,7 @@ func init() {
 		"GET /v1/recordings/{id}/download", "DELETE /v1/recordings/{id}",
 		"POST /v1/webhooks", "GET /v1/webhooks", "PATCH /v1/webhooks/{id}", "DELETE /v1/webhooks/{id}",
 		"GET /v1/webhooks/{id}/deliveries",
+		"GET /v1/gmail/status", "GET /v1/gmail/connect", "DELETE /v1/gmail/connection",
 		"GET /v1/calendar/connect", "POST /v1/calendar/caldav/connect", "GET /v1/calendar/status",
 		"POST /v1/calendar/connections/{id}/destination", "GET /v1/calendar/connections/{id}/calendars",
 		"PUT /v1/calendar/connections/{id}/calendars", "DELETE /v1/calendar/connections/{id}", "DELETE /v1/calendar",

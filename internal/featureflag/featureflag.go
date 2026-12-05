@@ -42,6 +42,8 @@ const (
 	BookByChat Key = "book_by_chat"
 	// Notetaker: transcripts and meeting notes from recorded calls.
 	Notetaker Key = "notetaker"
+	// SendFromGmail: an owner can connect their own Gmail to send their guests' emails from.
+	SendFromGmail Key = "send_from_gmail"
 )
 
 // Def describes one flag.
@@ -53,21 +55,27 @@ type Def struct {
 	Default bool `json:"default"`
 	// UsesBookMeetAI: the feature runs on BookMeet's own AI key, so the installation pays.
 	UsesBookMeetAI bool `json:"uses_bookmeet_ai"`
+	// OffForOwner: the owner does not get this one early. For a feature that cannot work
+	// until something outside BookMeet is set up, so it stays off until switched on.
+	OffForOwner bool `json:"off_for_owner,omitempty"`
 }
 
 var defs = []Def{
 	{AgentAssistant, "Assistant in Claude and ChatGPT",
 		"Personal links, booking for a guest and the cards, in the person's own AI app.",
-		true, false},
+		true, false, false},
 	{Telegram, "Telegram",
 		"The Telegram assistant, and Telegram messages to tell or ask the person.",
-		false, true},
+		false, true, false},
 	{BookByChat, "Chat on the booking page",
 		"The AI chat on the person's public booking page.",
-		false, true},
+		false, true, false},
 	{Notetaker, "Notetaker",
 		"Transcripts and meeting notes from the person's recorded calls.",
-		false, true},
+		false, true, false},
+	{SendFromGmail, "Send from my Gmail",
+		"The person can connect their own Gmail so confirmations, reschedules and cancellations reach guests from their address. Needs Gmail's send permission on BookMeet's Google app.",
+		false, false, true},
 }
 
 // All returns every flag, in a stable order.
@@ -151,7 +159,7 @@ func (s *Store) Enabled(ctx context.Context, userID string, k Key) bool {
 	case Off:
 		return false
 	}
-	return def.Default || (userID != "" && s.owners[userID])
+	return def.Default || (userID != "" && s.owners[userID] && !def.OffForOwner)
 }
 
 // fresh loads the switches when they are missing or old, and reports whether a good copy

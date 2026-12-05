@@ -42,6 +42,8 @@ type Client struct {
 	db      *sql.DB
 	logger  *slog.Logger
 	apiBase string // base URL for Calendar API; overridable in tests
+	// gmailBase is Gmail's API, for sending as the owner (gmail.go); overridable in tests.
+	gmailBase string
 }
 
 // New creates a Client. encKeyHex is the 64-char hex AES-256 encryption key.
@@ -60,10 +62,11 @@ func New(db *sql.DB, clientID, clientSecret, redirectURL, encKeyHex string) (*Cl
 			RedirectURL:  redirectURL,
 			Scopes:       []string{"https://www.googleapis.com/auth/calendar"},
 		},
-		key:     key,
-		db:      db,
-		logger:  slog.Default(),
-		apiBase: "https://www.googleapis.com/calendar/v3",
+		key:       key,
+		db:        db,
+		logger:    slog.Default(),
+		apiBase:   "https://www.googleapis.com/calendar/v3",
+		gmailBase: "https://gmail.googleapis.com/gmail/v1",
 	}, nil
 }
 

@@ -42,12 +42,23 @@ func TestDefaults_ownerGetsEveryFlag_othersTheFlagsDefault(t *testing.T) {
 	s, _ := newStore(t)
 	ctx := context.Background()
 	for _, d := range featureflag.All() {
-		if !s.Enabled(ctx, owner, d.Key) {
-			t.Errorf("%s: off for the owner, want on", d.Key)
+		// The owner gets every flag early, except one marked OffForOwner: a feature that
+		// cannot work until something outside BookMeet is set up.
+		if got := s.Enabled(ctx, owner, d.Key); got == d.OffForOwner {
+			t.Errorf("%s: %v for the owner, want %v", d.Key, got, !d.OffForOwner)
 		}
 		if got := s.Enabled(ctx, friend, d.Key); got != d.Default {
 			t.Errorf("%s: %v for a member, want the default %v", d.Key, got, d.Default)
 		}
+	}
+	// Exactly one flag is held back from the owner; switching it on for them works.
+	for _, d := range featureflag.All() {
+		if d.OffForOwner != (d.Key == featureflag.SendFromGmail) {
+			t.Errorf("%s: OffForOwner = %v; only sending from Gmail is held back", d.Key, d.OffForOwner)
+		}
+	}
+	if err := s.Set(ctx, featureflag.SendFromGmail, owner, featureflag.On, owner); err != nil || !s.Enabled(ctx, owner, featureflag.SendFromGmail) {
+		t.Errorf("switching it on for the owner did not take: %v", err)
 	}
 	if !s.Enabled(ctx, friend, featureflag.AgentAssistant) {
 		t.Error("the assistant in the person's own AI app must start on for everyone")
@@ -83,6 +94,15 @@ func TestPersonSwitch_changesOnlyThatPerson(t *testing.T) {
 	// Clearing the switch goes back to the default.
 	if err := s.Set(ctx, featureflag.AgentAssistant, friend, "", owner); err != nil {
 		t.Fatal(err)
+	}
+	// Exactly one flag is held back from the owner; switching it on for them works.
+	for _, d := range featureflag.All() {
+		if d.OffForOwner != (d.Key == featureflag.SendFromGmail) {
+			t.Errorf("%s: OffForOwner = %v; only sending from Gmail is held back", d.Key, d.OffForOwner)
+		}
+	}
+	if err := s.Set(ctx, featureflag.SendFromGmail, owner, featureflag.On, owner); err != nil || !s.Enabled(ctx, owner, featureflag.SendFromGmail) {
+		t.Errorf("switching it on for the owner did not take: %v", err)
 	}
 	if !s.Enabled(ctx, friend, featureflag.AgentAssistant) {
 		t.Error("cleared switch did not return to the default")

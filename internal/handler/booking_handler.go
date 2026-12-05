@@ -1674,7 +1674,7 @@ func (h *Handler) dispatchBookingConfirmation(b *booking.Booking, in bookingConf
 	bData.ICSSequence = int(b.UpdatedAt.Unix())
 	if primaryPrefs.NotifyConfirmation {
 		if err := sendWithRetry(mailCtx, h.logger, b.ID, "attendee", func() error {
-			return mailer.SendConfirmationToAttendee(mailCtx, h.mailer, bData)
+			return mailer.SendConfirmationToAttendee(mailCtx, h.guestMailer(mailCtx, b.HostID), bData)
 		}); err != nil {
 			confirmFailed = true
 		}
@@ -2110,7 +2110,7 @@ func (h *Handler) cancelSideEffects(b booking.Booking) {
 	h.applyInviteDelivery(ctx, &d, b.InviteDelivery, b.HostID)
 	d.ICSSequence = int(b.UpdatedAt.Unix())
 	if primaryPrefs.NotifyCancellation {
-		if err := mailer.SendCancellationToAttendee(ctx, h.mailer, d); err != nil {
+		if err := mailer.SendCancellationToAttendee(ctx, h.guestMailer(ctx, b.HostID), d); err != nil {
 			h.logger.Error("booking cancellation email (attendee)", "error", err, "booking_id", b.ID)
 		}
 	}

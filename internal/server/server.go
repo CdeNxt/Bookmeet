@@ -602,6 +602,11 @@ func Routes(h *handler.Handler, cfg *config.Config) *RouteMux {
 	mux.HandleFunc("GET /v1/calendar/callback", h.CalendarCallback)
 	mux.HandleFunc("POST /v1/calendar/caldav/connect", h.RequireAuth(h.NotForSupport(h.ConnectCalDAV)))
 	mux.HandleFunc("GET /v1/calendar/status", h.RequireAuth(h.CalendarStatus))
+	// Send from my Gmail (handler/gmail_sender.go). The consent returns through the
+	// calendar callback above.
+	mux.HandleFunc("GET /v1/gmail/status", h.RequireAuth(h.GmailStatus))
+	mux.HandleFunc("GET /v1/gmail/connect", h.RequireAuth(h.NotForSupport(h.ConnectGmail)))
+	mux.HandleFunc("DELETE /v1/gmail/connection", h.RequireAuth(h.NotForSupport(h.DisconnectGmail)))
 	mux.HandleFunc("POST /v1/calendar/connections/{id}/destination", h.RequireAuth(h.SetCalendarDestination))
 	mux.HandleFunc("GET /v1/calendar/connections/{id}/calendars", h.RequireAuth(h.GetConnectionCalendars))
 	mux.HandleFunc("PUT /v1/calendar/connections/{id}/calendars", h.RequireAuth(h.PutConnectionCalendars))

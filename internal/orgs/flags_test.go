@@ -51,10 +51,10 @@ func (w *world) telegramAvailable(tn *tenant) bool {
 
 // A new organisation starts with exactly the defaults: the assistant in the owner's AI app
 // (personal links are part of it) on; Telegram, chat on the booking page and the notetaker
-// off. Being its owner changes none of that.
+// off, and so is sending from the owner's Gmail. Being its owner changes none of that.
 func TestFlags_newOrganisationStartsWithTheDefaults(t *testing.T) {
 	w, one, two := consoleWorld(t)
-	want := map[string]bool{"agent_assistant": true, "telegram": false, "book_by_chat": false, "notetaker": false}
+	want := map[string]bool{"agent_assistant": true, "telegram": false, "book_by_chat": false, "notetaker": false, "send_from_gmail": false}
 	if len(want) != len(featureflag.All()) {
 		t.Fatalf("a flag was added: say here what a new organisation gets for it (%d flags, %d listed)", len(featureflag.All()), len(want))
 	}
