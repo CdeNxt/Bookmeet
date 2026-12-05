@@ -2,13 +2,13 @@
 	import { onMount } from 'svelte';
 	import { api, type Booking } from '$lib/api';
 	import { currentUser } from '$lib/stores';
-	import { prefs, fmtDateTime, fmtTime } from '$lib/prefs';
+	import { prefs, fmtDateTime } from '$lib/prefs';
 	import { Button, buttonVariants } from '$lib/components/ui/button';
 	import { Badge } from '$lib/components/ui/badge';
 	import * as Tooltip from '$lib/components/ui/tooltip';
 	import * as Select from '$lib/components/ui/select';
-	import { DatePicker } from '$lib/components/ui/date-picker';
-	import { ConfirmDialog } from '$lib/components/ui/confirm-dialog';
+	import BookingReschedule from '$lib/components/bookings/BookingReschedule.svelte';
+	import BookingCancelDialog from '$lib/components/bookings/BookingCancelDialog.svelte';
 
 	let items: Booking[] = $state([]);
 	let loading = $state(true);
@@ -46,15 +46,9 @@
 		(slug: string) => eventTypes.find((e) => e.slug === slug)?.name ?? slug
 	);
 
+	// Reschedule and Cancel are shared with the Personal links page
+	// ($lib/components/bookings): one implementation, so the two cannot drift.
 	let reschedulingId = $state<string | null>(null);
-	let reschedulingSlug = $state('');
-	let rescheduleDate = $state('');
-	let slots: { start: string; end: string }[] = $state([]);
-	let slotsLoading = $state(false);
-	let slotsError = $state('');
-	let selectedSlot = $state('');
-	let rescheduling = $state(false);
-	let rescheduleError = $state('');
 
 	type AnswerItem = { label: string; type: string; value: string };
 	let expandedId = $state<string | null>(null);
@@ -203,74 +197,20 @@
 		confirmOpen = true;
 	}
 
-	async function cancel() {
-		const id = pendingCancelId;
-		if (!id) return;
-		try {
-			await api.post(`/v1/bookings/${id}/cancel`, {});
-			await load();
-		} catch (e: any) {
-			error = e.message;
-		} finally {
-			confirmOpen = false;
-			pendingCancelId = null;
-		}
-	}
-
 	function startReschedule(b: Booking) {
 		reschedulingId = b.id;
-		reschedulingSlug = b.event_type_slug ?? '';
-		rescheduleDate = '';
-		slots = [];
-		selectedSlot = '';
-		rescheduleError = '';
-		slotsError = '';
 	}
 
 	function cancelReschedule() {
 		reschedulingId = null;
 	}
 
-	$effect(() => {
-		if (rescheduleDate) loadSlots();
-	});
-
-	async function loadSlots() {
-		if (!rescheduleDate) return;
-		slotsLoading = true;
-		slotsError = '';
-		slots = [];
-		selectedSlot = '';
-		try {
-			const tz = $prefs.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone;
-			const res = await api.get<{ slots: { start: string; end: string }[] }>(
-				`/v1/event-types/${reschedulingSlug}/slots?from=${rescheduleDate}&to=${rescheduleDate}&tz=${encodeURIComponent(tz)}`
-			);
-			slots = res.slots ?? [];
-		} catch (e: any) {
-			slotsError = e.message;
-		} finally {
-			slotsLoading = false;
-		}
-	}
-
-	async function confirmReschedule() {
-		if (!selectedSlot || !reschedulingId) return;
-		rescheduling = true;
-		rescheduleError = '';
-		try {
-			await api.patch(`/v1/bookings/${reschedulingId}/reschedule`, { start_at: selectedSlot });
-			reschedulingId = null;
-			await load();
-		} catch (e: any) {
-			rescheduleError = e.message;
-		} finally {
-			rescheduling = false;
-		}
+	async function rescheduled() {
+		reschedulingId = null;
+		await load();
 	}
 
 	function fmt(iso: string) { return fmtDateTime(iso, $prefs); }
-	function fmtSlotTime(iso: string) { return fmtTime(iso, $prefs); }
 	function fmtMoney(cents?: number, cur?: string) {
 		if (!cents) return '';
 		const amt = (cents / 100).toFixed(2);
@@ -480,6 +420,7 @@
 											<Tooltip.Root>
 												<Tooltip.Trigger
 													class={buttonVariants({ variant: 'ghost', size: 'icon' })}
+													aria-label="Reschedule"
 													onclick={() => startReschedule(b)}
 												>
 													<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
@@ -490,6 +431,7 @@
 											<Tooltip.Root>
 												<Tooltip.Trigger
 													class={buttonVariants({ variant: 'ghost', size: 'icon' })}
+													aria-label="Cancel booking"
 													onclick={() => requestCancel(b.id)}
 												>
 													<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
@@ -567,57 +509,13 @@
 					{#if reschedulingId === b.id}
 						<tr>
 							<td colspan={scope === 'all' ? 6 : 5} class="p-0">
-								<div class="border-t bg-muted/30 px-4 py-4">
-									<p class="mb-3 text-sm font-medium">Reschedule — {b.attendees?.[0]?.name ?? 'attendee'}</p>
-
-									<div class="flex flex-wrap items-end gap-3">
-										<div class="space-y-1.5">
-											<p class="text-sm font-medium">New date</p>
-											<DatePicker
-												bind:value={rescheduleDate}
-												placeholder="Pick a date"
-												minToday
-												class="w-[180px]"
-											/>
-										</div>
-
-										{#if slotsLoading}
-											<p class="pb-1 text-sm text-muted-foreground">Loading slots…</p>
-										{:else if slotsError}
-											<p class="rounded-md bg-destructive/10 px-3 py-1.5 text-sm text-destructive">{slotsError}</p>
-										{:else if rescheduleDate && slots.length === 0}
-											<p class="pb-1 text-sm text-muted-foreground">No available slots on this date.</p>
-										{/if}
-									</div>
-
-									{#if slots.length > 0}
-										<div class="mt-3 flex flex-wrap gap-2">
-											{#each slots as slot}
-												<button
-													onclick={() => (selectedSlot = slot.start)}
-													class="inline-flex items-center justify-center rounded-md px-3 py-1.5 text-xs font-medium transition-colors {selectedSlot === slot.start ? 'bg-primary text-primary-foreground hover:bg-primary/90' : 'border bg-background hover:bg-accent hover:text-accent-foreground'}"
-												>
-													{fmtSlotTime(slot.start)}
-												</button>
-											{/each}
-										</div>
-									{/if}
-
-									{#if rescheduleError}
-										<p class="mt-3 rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{rescheduleError}</p>
-									{/if}
-
-									{#if selectedSlot}
-										<div class="mt-4 flex gap-2">
-											<Button onclick={confirmReschedule} disabled={rescheduling}>
-												{rescheduling ? 'Rescheduling…' : `Confirm — ${fmtSlotTime(selectedSlot)}`}
-											</Button>
-											<Button variant="outline" onclick={cancelReschedule}>
-												Cancel
-											</Button>
-										</div>
-									{/if}
-								</div>
+								<BookingReschedule
+									bookingId={b.id}
+									eventTypeSlug={b.event_type_slug ?? ''}
+									attendeeName={b.attendees?.[0]?.name ?? ''}
+									ondone={rescheduled}
+									oncancel={cancelReschedule}
+								/>
 							</td>
 						</tr>
 					{/if}
@@ -641,12 +539,9 @@
 	{/if}
 {/if}
 
-<ConfirmDialog
+<BookingCancelDialog
 	bind:open={confirmOpen}
-	title="Cancel this booking?"
-	description="The attendee will be notified and the slot will free up. This can't be undone."
-	confirmText="Cancel booking"
-	cancelText="Keep booking"
-	destructive
-	onConfirm={cancel}
+	bookingId={pendingCancelId}
+	ondone={load}
+	onerror={(m) => (error = m)}
 />

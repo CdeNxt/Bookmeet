@@ -5,7 +5,9 @@
 	import { page } from '$app/state';
 	import { api, type PersonalLink } from '$lib/api';
 	import { fmtDateTime, fmtTime } from '$lib/prefs';
-	import { buttonVariants } from '$lib/components/ui/button';
+	import { Button, buttonVariants } from '$lib/components/ui/button';
+	import BookingReschedule from '$lib/components/bookings/BookingReschedule.svelte';
+	import BookingCancelDialog from '$lib/components/bookings/BookingCancelDialog.svelte';
 	import { ConfirmDialog } from '$lib/components/ui/confirm-dialog';
 	import { Input } from '$lib/components/ui/input';
 	import * as Tooltip from '$lib/components/ui/tooltip';
@@ -18,6 +20,12 @@
 	let query = $state('');
 	let cancelOpen = $state(false);
 	let pendingCancel = $state<PersonalLink | null>(null);
+
+	// A booked link's meeting is moved and cancelled here exactly as on the Bookings page:
+	// the same panel, the same dialog, the same requests ($lib/components/bookings).
+	let reschedulingId = $state<string | null>(null);
+	let bookingCancelOpen = $state(false);
+	let pendingBookingCancel = $state<string | null>(null);
 
 	// On a phone the chat takes the screen. That is a step in the browser's history, not a
 	// flag: swiping back, or the browser's Back, closes the chat and leaves this page (and
@@ -83,10 +91,16 @@
 		return parts.join(' · ');
 	}
 
+	// Who booked, when they booked it, and when the meeting is.
+	function booked(l: PersonalLink): string {
+		if (!l.booked_start) return 'Booked';
+		const meeting = `Meeting ${fmtDateTime(l.booked_start)}${l.booked_end ? ` – ${fmtTime(l.booked_end)}` : ''}`;
+		const who = l.booked_by_name || l.guest_name;
+		return l.booked_at ? `${meeting} · booked by ${who} on ${fmtDateTime(l.booked_at)}` : meeting;
+	}
+
 	function progress(l: PersonalLink): string {
-		if (l.status === 'booked') {
-			return l.booked_start ? `Booked for ${fmtDateTime(l.booked_start)}` : 'Booked';
-		}
+		if (l.status === 'booked') return booked(l);
 		if (!l.last_opened_at) return 'Not opened yet';
 		return `Last opened ${fmtDateTime(l.last_opened_at)}`;
 	}
@@ -104,6 +118,26 @@
 	function askCancel(l: PersonalLink) {
 		pendingCancel = l;
 		cancelOpen = true;
+	}
+
+	// The booking's own actions, shown while the link has a live booking.
+	function hasBooking(l: PersonalLink): boolean {
+		return l.status === 'booked' && !!l.booking_id && !!l.booked_start;
+	}
+
+	function askCancelBooking(l: PersonalLink) {
+		pendingBookingCancel = l.booking_id ?? null;
+		bookingCancelOpen = true;
+	}
+
+	async function bookingChanged(message: string) {
+		reschedulingId = null;
+		toast.success(message);
+		try {
+			await load();
+		} catch {
+			// The list is stale until the next visit; the toast above already said what happened.
+		}
 	}
 
 	async function doCancel() {
@@ -183,34 +217,72 @@
 						<span class="mr-2 rounded-full px-2 py-0.5 text-xs font-medium {statusStyle[l.status] ?? 'bg-muted text-muted-foreground'}">
 							{statusLabel[l.status] ?? l.status}
 						</span>
-						<Tooltip.Provider>
-							<Tooltip.Root>
-								<Tooltip.Trigger
-									class={buttonVariants({ variant: 'ghost', size: 'icon' })}
-									disabled={!l.active}
-									aria-label="Copy link"
-									onclick={() => copyLink(l)}
-								>
-									<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-								</Tooltip.Trigger>
-								<Tooltip.Content>{l.active ? 'Copy link' : 'This link no longer works'}</Tooltip.Content>
-							</Tooltip.Root>
-						</Tooltip.Provider>
-						<Tooltip.Provider>
-							<Tooltip.Root>
-								<Tooltip.Trigger
-									class={buttonVariants({ variant: 'ghost', size: 'icon' })}
-									disabled={!l.active}
-									aria-label="Cancel link"
-									onclick={() => askCancel(l)}
-								>
-									<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>
-								</Tooltip.Trigger>
-								<Tooltip.Content>{l.active ? 'Cancel link' : 'Nothing to cancel'}</Tooltip.Content>
-							</Tooltip.Root>
-						</Tooltip.Provider>
+						{#if hasBooking(l)}
+							{#if reschedulingId === l.booking_id}
+								<Button variant="outline" size="sm" onclick={() => (reschedulingId = null)}>Cancel reschedule</Button>
+							{:else}
+								<Tooltip.Provider>
+									<Tooltip.Root>
+										<Tooltip.Trigger
+											class={buttonVariants({ variant: 'ghost', size: 'icon' })}
+											aria-label="Reschedule"
+											onclick={() => (reschedulingId = l.booking_id ?? null)}
+										>
+											<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+										</Tooltip.Trigger>
+										<Tooltip.Content>Reschedule</Tooltip.Content>
+									</Tooltip.Root>
+									<Tooltip.Root>
+										<Tooltip.Trigger
+											class={buttonVariants({ variant: 'ghost', size: 'icon' })}
+											aria-label="Cancel booking"
+											onclick={() => askCancelBooking(l)}
+										>
+											<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+										</Tooltip.Trigger>
+										<Tooltip.Content>Cancel booking</Tooltip.Content>
+									</Tooltip.Root>
+								</Tooltip.Provider>
+							{/if}
+						{:else}
+							<Tooltip.Provider>
+								<Tooltip.Root>
+									<Tooltip.Trigger
+										class={buttonVariants({ variant: 'ghost', size: 'icon' })}
+										disabled={!l.active}
+										aria-label="Copy link"
+										onclick={() => copyLink(l)}
+									>
+										<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+									</Tooltip.Trigger>
+									<Tooltip.Content>{l.active ? 'Copy link' : 'This link no longer works'}</Tooltip.Content>
+								</Tooltip.Root>
+							</Tooltip.Provider>
+							<Tooltip.Provider>
+								<Tooltip.Root>
+									<Tooltip.Trigger
+										class={buttonVariants({ variant: 'ghost', size: 'icon' })}
+										disabled={!l.active}
+										aria-label="Cancel link"
+										onclick={() => askCancel(l)}
+									>
+										<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>
+									</Tooltip.Trigger>
+									<Tooltip.Content>{l.active ? 'Cancel link' : 'Nothing to cancel'}</Tooltip.Content>
+								</Tooltip.Root>
+							</Tooltip.Provider>
+						{/if}
 					</div>
 				</div>
+				{#if hasBooking(l) && reschedulingId === l.booking_id}
+					<BookingReschedule
+						bookingId={l.booking_id ?? ''}
+						eventTypeSlug={l.booked_event_type_slug ?? ''}
+						attendeeName={l.booked_by_name || l.guest_name}
+						ondone={() => bookingChanged('Booking rescheduled')}
+						oncancel={() => (reschedulingId = null)}
+					/>
+				{/if}
 			{/each}
 		</div>
 	{/if}
@@ -224,4 +296,11 @@
 	cancelText="Keep it"
 	destructive
 	onConfirm={doCancel}
+/>
+
+<BookingCancelDialog
+	bind:open={bookingCancelOpen}
+	bookingId={pendingBookingCancel}
+	ondone={() => bookingChanged('Booking cancelled')}
+	onerror={(m) => toast.error(m || 'Could not cancel the booking')}
 />

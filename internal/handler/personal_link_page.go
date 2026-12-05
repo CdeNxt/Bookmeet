@@ -71,19 +71,33 @@ func (h *Handler) linkFromRequest(w http.ResponseWriter, r *http.Request) *linkG
 	return g
 }
 
+// linkAfterCancel gives a used link back when the booking made through it has been
+// cancelled (one active booking per link: it can book again while it lasts), and returns
+// the link as it now stands. Every reader of a link's state goes through it, so a cancel
+// by any route (the guest's key, the Bookings page, the Personal links page) shows the
+// same way.
+func (h *Handler) linkAfterCancel(ctx context.Context, l *personallink.Link) *personallink.Link {
+	if l.Status != personallink.StatusBooked || l.BookingID == "" {
+		return l
+	}
+	b, err := h.bookingSvc.Get(ctx, l.BookingID)
+	if err != nil || b.Status != "cancelled" {
+		return l
+	}
+	if err := h.personalLinks().Reopen(ctx, l.ID, l.BookingID); err != nil {
+		return l
+	}
+	if fresh, err := h.personalLinks().ByID(ctx, l.ID); err == nil {
+		return fresh
+	}
+	return l
+}
+
 // linkStanding says whether the link can take a booking now, and gives a used link back
 // first when the booking made through it has been cancelled.
 func (h *Handler) linkStanding(ctx context.Context, g *linkGuest) (linkNotice, []linkType) {
-	l := g.link
-	if l.Status == personallink.StatusBooked && l.BookingID != "" {
-		if b, err := h.bookingSvc.Get(ctx, l.BookingID); err == nil && b.Status == "cancelled" {
-			if err := h.personalLinks().Reopen(ctx, l.ID, l.BookingID); err == nil {
-				if fresh, err := h.personalLinks().ByID(ctx, l.ID); err == nil {
-					g.link, l = fresh, fresh
-				}
-			}
-		}
-	}
+	l := h.linkAfterCancel(ctx, g.link)
+	g.link = l
 	// A claim nobody finished (the guest's connection dropped mid-booking) does not close
 	// the link: Claim takes it again, so the page offers it again.
 	abandoned := l.ClaimAbandoned(time.Now())

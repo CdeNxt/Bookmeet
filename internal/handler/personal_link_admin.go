@@ -34,6 +34,14 @@ type personalLinkJSON struct {
 	OutsideAvailability bool   `json:"outside_availability"`
 	BookingID           string `json:"booking_id,omitempty"`
 	BookedStart         string `json:"booked_start,omitempty"`
+	// The booking made through the link, for the row and its Reschedule and Cancel: when
+	// the meeting ends, when the guest booked it, who booked (the guest may have changed
+	// the name the link was made for), and the meeting type the times are looked up by.
+	BookedEnd           string `json:"booked_end,omitempty"`
+	BookedAt            string `json:"booked_at,omitempty"`
+	BookedByName        string `json:"booked_by_name,omitempty"`
+	BookedByEmail       string `json:"booked_by_email,omitempty"`
+	BookedEventTypeSlug string `json:"booked_event_type_slug,omitempty"`
 	LastOpenedAt        string `json:"last_opened_at,omitempty"`
 	ExpiresAt           string `json:"expires_at"`
 	CreatedAt           string `json:"created_at"`
@@ -72,6 +80,9 @@ func (h *Handler) ListPersonalLinks(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]personalLinkJSON, 0, len(links))
 	for _, l := range links {
+		// A link whose booking was cancelled is given back first, so the row never says
+		// "booked" for a meeting that is off.
+		l = h.linkAfterCancel(ctx, l)
 		item := personalLinkJSON{
 			ID: l.ID, GuestName: l.GuestName, GuestEmail: l.GuestEmail, GuestPhone: l.GuestPhone,
 			EventTypeName: linkMeetingName(l, names[l.EventTypeID]), Topic: l.Topic, Place: l.PlaceAddress,
@@ -88,9 +99,14 @@ func (h *Handler) ListPersonalLinks(w http.ResponseWriter, r *http.Request) {
 			item.Windows = append(item.Windows, personalLinkWindowJSON{Start: rfc3339OrEmpty(win.Start), End: rfc3339OrEmpty(win.End)})
 		}
 		if l.BookingID != "" {
-			var start string
-			if h.db.QueryRowContext(ctx, `SELECT start_at FROM bookings WHERE id = ?`, l.BookingID).Scan(&start) == nil {
-				item.BookedStart = start
+			if b, err := h.bookingSvc.Get(ctx, l.BookingID); err == nil {
+				item.BookedStart = rfc3339OrEmpty(b.StartAt)
+				item.BookedEnd = rfc3339OrEmpty(b.EndAt)
+				item.BookedAt = rfc3339OrEmpty(b.CreatedAt)
+				_ = h.db.QueryRowContext(ctx, `SELECT slug FROM event_types WHERE id = ?`, b.EventTypeID).Scan(&item.BookedEventTypeSlug)
+				_ = h.db.QueryRowContext(ctx,
+					`SELECT name, email FROM booking_attendees WHERE booking_id = ? ORDER BY is_organizer DESC LIMIT 1`, b.ID).
+					Scan(&item.BookedByName, &item.BookedByEmail)
 			}
 		}
 		out = append(out, item)

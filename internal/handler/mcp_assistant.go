@@ -191,6 +191,8 @@ type mcpLinkBrief struct {
 
 // mcpLinkView builds the agent's view of a link: no token, no calendar.
 func (h *Handler) mcpLinkView(ctx context.Context, o *mcpOwner, l *personallink.Link, names map[string]string) mcpLinkBrief {
+	// A link whose booking was cancelled is open again: say so, as the admin's list does.
+	l = h.linkAfterCancel(ctx, l)
 	status := l.Status
 	if status == personallink.StatusClaiming {
 		status = personallink.StatusBooked // a booking in flight is "booked" a moment early
@@ -278,6 +280,7 @@ func (h *Handler) mcpListPersonalLinks(ctx context.Context, _ *mcp.CallToolReque
 	names := h.eventTypeNames(ctx, o.UserID)
 	guest := strings.ToLower(strings.TrimSpace(in.GuestName))
 	for _, l := range links {
+		l = h.linkAfterCancel(ctx, l)
 		status := l.Status
 		if status == personallink.StatusClaiming {
 			status = personallink.StatusBooked
