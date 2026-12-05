@@ -299,6 +299,27 @@ func (h *Handler) PatchEmailSettings(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// The saved SMTP password was entered for one mail server and is offered to no other
+	// (review note 17.2): changing the host needs that host's password in the same request.
+	if req.SMTPHost != "" && req.SMTPPass == "" {
+		var oldHost, oldPassEnc string
+		if err := h.db.QueryRowContext(r.Context(),
+			`SELECT COALESCE(smtp_host,''), COALESCE(smtp_pass_enc,'') FROM server_settings WHERE id = 1`).Scan(&oldHost, &oldPassEnc); err != nil && err != sql.ErrNoRows {
+			h.logger.ErrorContext(r.Context(), "email settings: read host", "error", err)
+			h.writeError(w, http.StatusInternalServerError, "internal error")
+			return
+		}
+		if oldPassEnc != "" && !strings.EqualFold(strings.TrimSpace(oldHost), strings.TrimSpace(req.SMTPHost)) {
+			was := strings.TrimSpace(oldHost)
+			if was == "" {
+				was = "an earlier mail server"
+			}
+			h.writeError(w, http.StatusBadRequest, "The saved SMTP password is for "+was+
+				" and is not sent to any other server. Enter the password for "+strings.TrimSpace(req.SMTPHost)+" to change the host.")
+			return
+		}
+	}
+
 	boolToInt := func(b bool) int {
 		if b {
 			return 1

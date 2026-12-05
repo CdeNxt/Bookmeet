@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -21,6 +22,36 @@ import (
 // on every real dial.
 func validateLLMEndpoint(ctx context.Context, endpoint string) error {
 	return validateBYOServerURL(ctx, endpoint, "endpoint", "http", "https")
+}
+
+// sameServer reports whether two endpoint addresses are the same server: the same scheme,
+// host and port. A stored secret is only ever sent to the server it was saved for (review
+// note 17.2), so everything that would reuse one asks this first. Addresses that cannot be
+// read are never the same.
+func sameServer(a, b string) bool {
+	ua, errA := url.Parse(strings.TrimSpace(a))
+	ub, errB := url.Parse(strings.TrimSpace(b))
+	if errA != nil || errB != nil || ua.Host == "" || ub.Host == "" {
+		return false
+	}
+	port := func(u *url.URL) string {
+		if p := u.Port(); p != "" {
+			return p
+		}
+		if strings.EqualFold(u.Scheme, "https") {
+			return "443"
+		}
+		return "80"
+	}
+	return strings.EqualFold(ua.Scheme, ub.Scheme) && strings.EqualFold(ua.Hostname(), ub.Hostname()) && port(ua) == port(ub)
+}
+
+// hostOf is an endpoint's host, for telling the owner which server a saved key is for.
+func hostOf(endpoint string) string {
+	if u, err := url.Parse(strings.TrimSpace(endpoint)); err == nil && u.Host != "" {
+		return u.Host
+	}
+	return "the earlier server"
 }
 
 // LLMConfig holds decrypted LLM-layer settings loaded from the DB. Endpoint empty ⇒ not
@@ -115,10 +146,37 @@ func (h *Handler) PatchLLMSettings(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// The saved key was entered for one server and is sent to no other. Moving the
+	// endpoint to a different server therefore needs that server's key in the same
+	// request; an explicit empty api_key says the new server takes none, and removes the
+	// saved one.
+	movesKeyless := false
+	if req.Endpoint != nil {
+		var oldEndpoint, oldKeyEnc string
+		if err := h.db.QueryRowContext(r.Context(),
+			`SELECT llm_endpoint, llm_api_key_enc FROM server_settings WHERE id = 1`).Scan(&oldEndpoint, &oldKeyEnc); err != nil && err != sql.ErrNoRows {
+			h.llmDBError(w, r, err)
+			return
+		}
+		if oldKeyEnc != "" && *req.Endpoint != "" && !sameServer(oldEndpoint, *req.Endpoint) {
+			switch {
+			case req.APIKey == nil:
+				h.writeError(w, http.StatusBadRequest, "The saved API key is for "+hostOf(oldEndpoint)+
+					" and is not sent to any other server. Enter the API key for "+hostOf(*req.Endpoint)+" to change the endpoint.")
+				return
+			case *req.APIKey == "":
+				movesKeyless = true
+			}
+		}
+	}
+
 	// Apply only the provided fields (PATCH semantics) in one combined UPDATE, rather
 	// than one round-trip per field.
 	var set []string
 	var args []any
+	if movesKeyless {
+		set = append(set, "llm_api_key_enc = ''")
+	}
 	if req.Endpoint != nil {
 		set = append(set, "llm_endpoint = ?")
 		args = append(args, *req.Endpoint)
@@ -197,12 +255,14 @@ func (h *Handler) TestLLMSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Empty key in the test request → reuse the stored key (so "test" works without
-	// re-typing the secret).
+	// re-typing the secret), but only against the server that key was saved for. A test of
+	// any other address goes out with no key: the saved one is never sent to a host that
+	// was merely typed into the box.
 	apiKey := req.APIKey
 	if apiKey == "" {
-		var keyEnc string
-		_ = h.db.QueryRowContext(r.Context(), `SELECT llm_api_key_enc FROM server_settings WHERE id = 1`).Scan(&keyEnc)
-		if keyEnc != "" {
+		var keyEnc, storedEndpoint string
+		_ = h.db.QueryRowContext(r.Context(), `SELECT llm_api_key_enc, llm_endpoint FROM server_settings WHERE id = 1`).Scan(&keyEnc, &storedEndpoint)
+		if keyEnc != "" && sameServer(storedEndpoint, req.Endpoint) {
 			if dec, err := secret.Decrypt(h.encKey, keyEnc); err == nil {
 				apiKey = dec
 			}
