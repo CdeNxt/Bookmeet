@@ -11,6 +11,16 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ## [Unreleased]
 
+## [Bookmeet 1.37.0] - 2026-12-04
+
+### Added
+- **"Show my calendar" in the chat draws BookMeet's calendar.** Ask Claude or ChatGPT to
+  show your calendar or availability for a day or a week and BookMeet answers with its own
+  calendar card: your booking hours, when you are busy and when a meeting could be booked.
+  Where cards do not show, the same comes back in words. The assistant is told to use this
+  rather than a Google Calendar connector when you are talking about BookMeet or booking,
+  and it only ever receives busy and free times, never what an event is.
+
 ## [Bookmeet 1.36.0] - 2026-12-04
 
 ### Added

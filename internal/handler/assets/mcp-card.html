@@ -313,10 +313,29 @@ button.picked { border-color: var(--accent); }
     h += '<div class="legend"><span><i style="background:var(--bg);border:1px solid var(--line)"></i>Your hours</span>' +
       '<span><i class="busy" style="background:color-mix(in srgb, var(--muted) 35%, transparent)"></i>Busy</span>' +
       '<span><i style="background:color-mix(in srgb, var(--accent) 22%, var(--bg));border-left:3px solid var(--accent)"></i>BookMeet booking</span>' +
-      '<span><i style="border:2px solid var(--warn)"></i>Asked for</span></div>';
+      (days.some(function (d) { return (d.asked || []).length; }) ? '<span><i style="border:2px solid var(--warn)"></i>Asked for</span>' : "") + '</div>';
     if (!c.calendar_checked) h += '<p class="muted">Your calendar could not be read just now, so busy times are missing.</p>';
     if (c.zone) h += '<p class="muted">Times in ' + esc(c.zone) + '.</p>';
     return h;
+  }
+
+  // "Show my calendar" asked in the chat: the days in words straight away (what the
+  // assistant was given), then the picture, which the card fetches itself so that the
+  // owner's bookings are named on the card without passing through the assistant.
+  function renderCalendar(s) {
+    var days = s.days || [];
+    var h = '<div id="cal" class="cal"><div class="list">';
+    days.forEach(function (d) { h += '<div class="item">' + esc(d.summary) + '</div>'; });
+    h += '</div>' + (s.owner_timezone ? '<p class="muted">Times in ' + esc(s.owner_timezone) + '.</p>' : "") + '</div>';
+    if (!s.calendar_checked) h += '<p class="muted">Your calendar could not be read just now, so busy times may be missing.</p>';
+    var title = days.length === 1 ? "Your calendar, " + days[0].text : "Your calendar";
+    card("", title, (s.meeting ? "Open times are for " + s.meeting + (s.duration_minutes ? " (" + s.duration_minutes + " min)" : "") + "." : ""), h);
+    request("tools/call", { name: "show_my_calendar", arguments: { event_type: s.event_type || "", dates: s.dates || [] } }).then(function (res) {
+      if (!res || res.isError) return; // the words stay
+      var box = document.getElementById("cal");
+      if (box) safely(function () { box.innerHTML = drawCalendar(res.structuredContent || {}); });
+      requestAnimationFrame(reportSize);
+    }).catch(function () {});
   }
 
   // A card that cannot be drawn says so, rather than leaving a blank frame in the chat.
@@ -340,6 +359,7 @@ button.picked { border-color: var(--accent); }
       return wireBack();
     }
     if (name === "book_for_guest" || s.booking_id && s.when) return renderBooked(s);
+    if (name === "show_calendar" || s.dates && s.days) return renderCalendar(s);
     if (name === "list_personal_links" || s.links) return renderLinks(s);
     if (name === "get_personal_link") return renderOneLink(s);
     card("", "BookMeet", "", '<p>' + esc(textOf(res)) + '</p>');
