@@ -11,6 +11,16 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ## [Unreleased]
 
+## [Bookmeet 1.39.0] - 2026-12-04
+
+### Added
+- **Ask for a personal link in BookMeet itself.** The Personal links page has a chat: say who
+  the link is for and when, in your own words, and you get the same card as in Claude and
+  ChatGPT, with the same buttons (meeting type, days and times, show my calendar, create,
+  change, cancel). Anything outside your rules still waits for your own tap on the card.
+  It runs on BookMeet's AI key and is a feature flag ("Chat on the Personal links page"),
+  off by default; today it is on for the operator only.
+
 ## [Bookmeet 1.38.0] - 2026-12-04
 
 ### Added

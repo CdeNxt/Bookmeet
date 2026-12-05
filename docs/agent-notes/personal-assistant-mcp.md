@@ -144,3 +144,30 @@ create or change a link), `mcp_assistant_book.go` (`book_for_guest`).
 - **The bot hears what the agent did** (`agentDid`): a link made or cancelled, a booking, an
   answer to a guest is sent to the owner on Telegram and written to the Telegram assistant's
   memory, so the two front ends agree about what exists. Nothing from the calendar goes there.
+
+## The chat on the admin's Personal links page (1.39.0)
+
+`internal/handler/links_chat.go`, `frontend/src/lib/components/links-chat/LinksChat.svelte`.
+BookMeet as its own AI app: no second implementation of anything.
+
+- **It is a host for the MCP server, in process.** `cardAppSession` connects to
+  `MCPServer()` over an in-memory transport, bound to the signed-in person
+  (`withMCPCaller`; never unbound, an unbound session acts as the workspace owner) and
+  declaring the card capability. The model (this organisation's AI key, `getLLM`) gets the
+  MCP tools in `linksChatTools`, with the server's own `mcpInstructions` as its prompt.
+  New link features therefore reach this chat by being MCP tools; add the name to
+  `linksChatTools` if the chat should have it.
+- **The card is `assets/mcp-card.html`, unchanged,** in a sandboxed `srcdoc` frame
+  (`allow-scripts` only, so it has no access to the admin's session). The Svelte component
+  answers the card's JSON-RPC exactly as the card lab's stand-in host does.
+- **The model's side and the owner's side are two routes.** `POST /v1/personal-links/chat`
+  runs the model; it is given tool `content` only, never `_meta` (the approval key, calendar
+  names), and only tools visible to "model". `POST /v1/personal-links/chat/tool` is the
+  card's own call, the owner's tap: it accepts only the card's tools (visible to "app"),
+  needs a browser session (an API key is refused) and is refused in "Sign in as".
+  `TestLinksChat_onlyTheCardsTapApproves` proves the key never reaches the model.
+- **Nothing is stored.** The browser keeps the conversation and sends it whole (30 messages
+  at most); what the card told its host goes back as a marked note, not as the owner's words.
+- **Flag `links_chat`**, off by default, uses BookMeet's AI key; it also needs
+  `agent_assistant` and an AI model. Organisation 1's owner has it by default, so today it
+  is the operator's. Rate-limited per address. `/v1/users/me` says `links_chat: true` when on.
