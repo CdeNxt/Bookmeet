@@ -26,6 +26,12 @@ type inviteProvider struct {
 	created []calendar.CreateEventParams
 	busy    []slots.Interval     // what the host's calendar shows as taken; empty = free
 	titled  []calendar.BusyEvent // the same busy times, with names
+	// meetLink is what the calendar answers when asked to add its own meeting link to an
+	// event (AddMeet); empty = it adds none. moved and cancelled are the event ids it was
+	// asked to move and to remove.
+	meetLink  string
+	moved     []string
+	cancelled []string
 }
 
 // BusyEvents names what is on the host's calendar, for the tests that check the owner is
@@ -57,12 +63,24 @@ func (p *inviteProvider) CreateEvent(_ context.Context, _ string, params calenda
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.created = append(p.created, params)
-	return fmt.Sprintf("evt-%d", len(p.created)), "", "primary", nil
+	link := ""
+	if params.AddMeet {
+		link = p.meetLink
+	}
+	return fmt.Sprintf("evt-%d", len(p.created)), link, "primary", nil
 }
-func (p *inviteProvider) UpdateEvent(context.Context, string, string, string, time.Time, time.Time) error {
+func (p *inviteProvider) UpdateEvent(_ context.Context, _, _, eventID string, _, _ time.Time) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.moved = append(p.moved, eventID)
 	return nil
 }
-func (p *inviteProvider) CancelEvent(context.Context, string, string, string) error { return nil }
+func (p *inviteProvider) CancelEvent(_ context.Context, _, _, eventID string) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.cancelled = append(p.cancelled, eventID)
+	return nil
+}
 
 func (p *inviteProvider) events() []calendar.CreateEventParams {
 	p.mu.Lock()

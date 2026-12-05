@@ -44,3 +44,33 @@ The admin never calls such a type "hidden" on its own: the list says "Not listed
 still works" (Maya's review note 15). Making it unbookable at `/book/<slug>` would reverse
 the "listed, never bookable" rule above and is the owner's decision.
 
+
+## Google Meet: the link comes from the host's Google Calendar
+
+A meeting type whose location is `google_meet`, with no link typed in, gets its link from
+Google: `createHostEvents` asks for a conference on the event it already creates for the
+primary host (`AddMeet`, `conferenceDataVersion=1` in `internal/gcal/events.go`), and the
+answer is saved as the booking's `location_value`. Everything the guest gets reads that one
+value: the confirmation, BookMeet's own `.ics`, the webhook, `get_booking`. It needs only the
+calendar permission already asked for.
+
+- **A move keeps the link** because `moveCalendarEvents` patches the same event. Never
+  delete and re-create an event to move it. **A cancel removes the event**, and the Meet goes
+  with it.
+- **Saving without a Google Calendar is refused** unless a link is typed in:
+  `validateLocation` checks that the owner's destination calendar is Google
+  (`CanAutoGenerate`). The words are "Connect Google Calendar to add Meet links", the same on
+  the page and in the error. Keep them the same.
+- **`location_value: null` on a PATCH means "leave it as it is".** The editor sends `""` for
+  an empty field, and empties the field when the kind of location changes
+  (`frontend/src/lib/event-type-location.ts`). Before 1.46.0 it sent null, the old kind's
+  phone number stayed, and a switch to Google Meet failed as "enter a valid Google Meet
+  link".
+- The link is made after the booking is saved, in the background. `create_booking` and
+  `book_for_guest` answer before it exists; `get_booking` has it.
+- `internal/handler/meet_link_internal_test.go` holds all of this with a stand-in calendar
+  (`inviteProvider.meetLink`). It cannot prove Google itself answers with a link.
+- Known gaps, not built: if Google answers without a link (conference still "pending") or
+  the call fails, the guest's email carries the typed-in fallback link or none, and nothing
+  re-sends it. The save check looks at the owner's calendar; a round-robin host without
+  Google gets no Meet link.
