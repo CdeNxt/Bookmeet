@@ -11,6 +11,15 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ## [Unreleased]
 
+## [Bookmeet 1.36.0] - 2026-12-04
+
+### Added
+- **Limit to available hours.** When a personal link's times run past your hours, one tap
+  on the card (Claude, ChatGPT) or on the Telegram panel trims them to the times you are
+  normally free, and the link is made without an approval. "Show all the times I asked
+  for" puts them back. Assistants can ask for the same with `only_inside_my_hours`;
+  BookMeet does the trimming, never the assistant.
+
 ## [Bookmeet 1.35.0] - 2026-12-04
 
 ### Added

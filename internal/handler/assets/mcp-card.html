@@ -369,6 +369,7 @@ button.picked { border-color: var(--accent); }
   function offerArgs() {
     var a = { windows: draft.windows.map(function (w) { var o = { date: w.date }; if (w.start && w.end) { o.start = w.start; o.end = w.end; } return o; }) };
     ["event_type", "place_query", "place", "replaces_link_id"].forEach(function (k) { if (draft[k]) a[k] = draft[k]; });
+    if (draft.limit) a.only_inside_my_hours = true;
     return a;
   }
   function createArgs() {
@@ -383,7 +384,7 @@ button.picked { border-color: var(--accent); }
   }
   // recheck runs the same check the assistant runs, on the offer as the owner now has it.
   // If the change cannot be checked, the offer goes back to how it was and says why.
-  function recheck(button, before, opening) {
+  function recheck(button, before, opening, failText) {
     if (button) { button.disabled = true; button.textContent = "Working…"; }
     allowed = false;
     return request("tools/call", { name: "check_personal_link_offer", arguments: offerArgs() }).then(function (res) {
@@ -394,7 +395,7 @@ button.picked { border-color: var(--accent); }
         ". No link is made or changed yet: the owner does that with the card's button.");
     }).catch(function (err) {
       if (before) draft = before;
-      if (lastOffer) safely(function () { renderOffer(lastOffer, err.message); }); else showError(err.message);
+      if (lastOffer) safely(function () { renderOffer(lastOffer, failText || err.message); }); else showError(err.message);
     });
   }
   function snapshot() { return JSON.parse(JSON.stringify(draft)); }
@@ -407,6 +408,9 @@ button.picked { border-color: var(--accent); }
     if (ws.length && ws.every(function (w) { return w.date && w.from && w.to; })) {
       draft.windows = ws.map(function (w) { return { date: w.date, start: w.from, end: w.to }; });
     }
+    // Limit to available hours was applied by the server: the windows above are the trimmed
+    // ones now, so the flag has done its work. The times asked for stay one tap away (full).
+    draft.limit = false;
     var guest = draft.guest_name, changing = !!draft.replaces_link_id;
     var h = "";
     if (problem) h += '<div class="note bad">' + esc(problem) + '</div>';
@@ -419,6 +423,8 @@ button.picked { border-color: var(--accent); }
     ws.forEach(function (w) { h += '<li><span>' + esc(w.text) + '</span>' + verdictBadge(w) + '</li>'; });
     h += '</ul>';
     if (s.skipped_days && s.skipped_days.length) h += '<p class="muted">Left out (not a working day): ' + esc(s.skipped_days.join(", ")) + '</p>';
+    if (s.left_out && s.left_out.length) h += '<p class="muted">Left out (nothing inside your hours): ' + esc(s.left_out.join("; ")) + '</p>';
+    if (draft.full) h += '<p class="muted">Limited to your available hours.</p>';
     var options = !s.place && s.place_options && s.place_options.length ? s.place_options : [];
     if (options.length) {
       h += '<h2>Which place?</h2><div class="list">';
@@ -437,7 +443,9 @@ button.picked { border-color: var(--accent); }
     h += '<div class="actions">';
     if (canGo && needsAllow) h += '<button class="primary" id="allow-outside">Allow outside my hours</button>';
     else if (canGo) h += '<button class="primary" id="go">' + goLabel + '</button>';
-    h += calendarButton(spans) + '<button id="discard">Discard</button></div>';
+    var notOpen = ws.some(function (w) { return w.verdict !== "open"; });
+    h += calendarButton(spans) + (draft.full ? '<button id="unlimit">Show all the times I asked for</button>' : (notOpen ? '<button id="limit">Limit to available hours</button>' : "")) +
+      '<button id="discard">Discard</button></div>';
     var title = changing ? "Change " + (guest ? guest + "'s link" : "link") : (guest ? "Personal link for " + guest : "Personal link");
     card("", title, s.owner_timezone ? "Times in " + s.owner_timezone : "", h);
     wireCalendar(draft.event_type, spans);
@@ -448,6 +456,19 @@ button.picked { border-color: var(--accent); }
       b.addEventListener("click", function () { keepName(); var before = snapshot(); draft.place = options[+b.getAttribute("data-place")]; recheck(b, before); });
     });
     on("allow-outside", function () { keepName(); allowed = true; renderOffer(s); });
+    on("limit", function (btn) {
+      keepName();
+      var before = snapshot();
+      draft.full = before.windows; draft.limit = true;
+      // The server words its refusal for the assistant; the card says it to the owner.
+      recheck(btn, before, false, "None of these times are inside your available hours, so there is nothing to limit to. Change the times, or allow them.");
+    });
+    on("unlimit", function (btn) {
+      keepName();
+      var before = snapshot();
+      draft.windows = draft.full; draft.full = null;
+      recheck(btn, before);
+    });
     on("discard", function () {
       var who = guestName();
       card("", "Discarded", "", '<p class="muted">' + (changing ? "The link is as it was." : "No link was made.") + '</p>' + backRow());
@@ -546,7 +567,7 @@ button.picked { border-color: var(--accent); }
           if (!ws[i].start !== !ws[i].end) return draw("Give both a start and an end time, or leave both empty.");
           if (ws[i].start && ws[i].start >= ws[i].end) return draw("Each end time has to be after its start time.");
         }
-        var before = snapshot(); draft.windows = ws;
+        var before = snapshot(); draft.windows = ws; draft.full = null;
         recheck(btn, before);
       });
     }

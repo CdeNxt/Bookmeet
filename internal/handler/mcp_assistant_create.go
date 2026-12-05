@@ -31,12 +31,13 @@ type mcpWindowIn struct {
 }
 
 type mcpOfferIn struct {
-	EventType      string        `json:"event_type,omitempty" jsonschema:"slug of one of the owner's meeting types (list_event_types). Omit it when the owner named no type: the guest then picks from all the owner's meeting types, each where it fits the times"`
-	Windows        []mcpWindowIn `json:"windows" jsonschema:"the times to offer, one entry per day and stretch. Different days can have different times. For one exact time, give a window exactly the meeting's length"`
-	ReplacesLinkID string        `json:"replaces_link_id,omitempty" jsonschema:"to change the offer on an existing link: its link_id. The link keeps its address, so the guest needs nothing new; if they already booked, they can move the meeting within the new times"`
-	PlaceQuery     string        `json:"place_query,omitempty" jsonschema:"for an in-person meeting: the place as the owner named it (\"Equator Coffee on Mission\"). The check looks it up and returns place_options"`
-	Place          string        `json:"place,omitempty" jsonschema:"for an in-person meeting: the option the owner picked, copied exactly from place_options. Never write an address yourself"`
-	AskOwner       bool          `json:"ask_owner,omitempty" jsonschema:"only for apps that show no BookMeet cards, ignored otherwise. Create only: when some times are outside the owner's usual hours, send the owner the details (Telegram, or email without it) to confirm with their own tap. Only after the owner says yes to asking"`
+	EventType       string        `json:"event_type,omitempty" jsonschema:"slug of one of the owner's meeting types (list_event_types). Omit it when the owner named no type: the guest then picks from all the owner's meeting types, each where it fits the times"`
+	Windows         []mcpWindowIn `json:"windows" jsonschema:"the times to offer, one entry per day and stretch. Different days can have different times. For one exact time, give a window exactly the meeting's length"`
+	ReplacesLinkID  string        `json:"replaces_link_id,omitempty" jsonschema:"to change the offer on an existing link: its link_id. The link keeps its address, so the guest needs nothing new; if they already booked, they can move the meeting within the new times"`
+	PlaceQuery      string        `json:"place_query,omitempty" jsonschema:"for an in-person meeting: the place as the owner named it (\"Equator Coffee on Mission\"). The check looks it up and returns place_options"`
+	Place           string        `json:"place,omitempty" jsonschema:"for an in-person meeting: the option the owner picked, copied exactly from place_options. Never write an address yourself"`
+	OnlyInsideHours bool          `json:"only_inside_my_hours,omitempty" jsonschema:"set to true when the owner wants the link kept to their usual hours: BookMeet trims each window to the times inside them, leaves out a stretch with nothing inside, and no approval is needed. Never trim times yourself"`
+	AskOwner        bool          `json:"ask_owner,omitempty" jsonschema:"only for apps that show no BookMeet cards, ignored otherwise. Create only: when some times are outside the owner's usual hours, send the owner the details (Telegram, or email without it) to confirm with their own tap. Only after the owner says yes to asking"`
 }
 
 type mcpWindowCheck struct {
@@ -60,6 +61,8 @@ type mcpOfferCheck struct {
 	SkippedDays     []string         `json:"skipped_days,omitempty" jsonschema:"days given without times that the owner does not usually work, left out"`
 	PlaceOptions    []string         `json:"place_options,omitempty" jsonschema:"places found for place_query; show them to the owner and pass the one they pick as place"`
 	Place           string           `json:"place,omitempty" jsonschema:"the confirmed place the link will carry"`
+	LeftOut         []string         `json:"left_out,omitempty" jsonschema:"with only_inside_my_hours: stretches asked for that have nothing inside the owner's hours, left out"`
+	Limited         bool             `json:"limited_to_hours,omitempty" jsonschema:"the windows here were trimmed to the owner's hours (only_inside_my_hours)"`
 	CanHavePlace    bool             `json:"can_have_place,omitempty" jsonschema:"this meeting can be held in person, so place_query is accepted"`
 	PlaceUnverified bool             `json:"place_unverified,omitempty" jsonschema:"this server has no place search, so the place is taken as typed and unchecked"`
 	Advice          string           `json:"advice" jsonschema:"what to tell or ask the owner next"`
@@ -223,6 +226,38 @@ func (h *Handler) checkOffer(ctx context.Context, o *mcpOwner, in mcpOfferIn) (*
 		return nil, nil, nil, fmt.Errorf("place must come from place_options: pass place_query as well, with the place as the owner named it")
 	}
 
+	// "Limit to available hours": the engine trims the windows, and the rest of the check
+	// runs on what is left, so the answer is the same as if those times had been asked for.
+	var leftOut []string
+	if in.OnlyInsideHours {
+		inside, err := h.windowsInsideHours(ctx, et.Slug, o.zone(), windows, place)
+		if err != nil {
+			if errors.Is(err, errCalendarUnavailable) {
+				return nil, nil, nil, fmt.Errorf("the owner's calendar could not be checked just now. Try again in a moment")
+			}
+			return nil, nil, nil, fmt.Errorf("check availability: %w", err)
+		}
+		var kept []win
+		for i, w := range ws {
+			if len(inside[i]) == 0 {
+				leftOut = append(leftOut, o.span(w.start, w.end))
+			}
+			for _, sp := range inside[i] {
+				kept = append(kept, win{date: sp.Start.In(o.Loc).Format("2006-01-02"), start: sp.Start, end: sp.End})
+			}
+		}
+		if len(kept) == 0 {
+			return nil, nil, nil, fmt.Errorf("none of those times are inside the owner's available hours (%s), so nothing is left to offer. Ask the owner for other times, or whether to offer these anyway (without only_inside_my_hours)", strings.Join(leftOut, "; "))
+		}
+		if len(kept) > ownerMaxWindows {
+			return nil, nil, nil, fmt.Errorf("inside the owner's hours that is more than %d stretches of time. Ask the owner to narrow the days down", ownerMaxWindows)
+		}
+		ws = kept
+		windows = make([]personallink.Window, len(ws))
+		for i, w := range ws {
+			windows[i] = personallink.Window{Start: w.start, End: w.end}
+		}
+	}
 	normal, exception, err := h.windowSlotCounts(ctx, et.Slug, o.zone(), windows, place)
 	if err != nil {
 		if errors.Is(err, errCalendarUnavailable) {
@@ -237,7 +272,7 @@ func (h *Handler) checkOffer(ctx context.Context, o *mcpOwner, in mcpOfferIn) (*
 	// whole windows. With it off, the owner's hours decide and only the inside part is
 	// offered. Nothing the agent passes changes either.
 	exceptions := h.assistantExceptions(ctx)
-	out := &mcpOfferCheck{OwnerTimezone: o.zone(), Today: today, Meeting: et.Name, Minutes: et.Minutes, SkippedDays: skipped, CanHavePlace: et.AllowInPerson}
+	out := &mcpOfferCheck{OwnerTimezone: o.zone(), Today: today, Meeting: et.Name, Minutes: et.Minutes, SkippedDays: skipped, CanHavePlace: et.AllowInPerson, LeftOut: leftOut, Limited: in.OnlyInsideHours}
 	var empty []string
 	rules, err := h.loadBookableEventType(ctx, et.Slug)
 	if err != nil {
@@ -310,7 +345,7 @@ func (h *Handler) checkOffer(ctx context.Context, o *mcpOwner, in mcpOfferIn) (*
 		out.CanCreate = false
 		out.Advice = "Show the owner the place_options and ask which one; then pass it, copied exactly, as place."
 	case out.NeedsOwner && out.TimesOffered > 0:
-		out.Advice = "Some of these times are outside the owner's usual hours (see verdict_text). Tell the owner which; if they want them anyway, call create_personal_link with ask_owner set to true and they confirm with their own tap, on Telegram or from an email. Or change the times."
+		out.Advice = "Some of these times are outside the owner's usual hours (see verdict_text). Tell the owner which; if they want them anyway, call create_personal_link with ask_owner set to true and they confirm with their own tap, on Telegram or from an email. If they want only the times inside their hours, call again with only_inside_my_hours set to true: BookMeet trims the windows. Or change the times."
 	case !out.CanCreate:
 		out.Advice = "Nothing in these windows can be offered: " + strings.Join(empty, "; ") + ". Ask the owner for other times." + hint
 	case len(empty) > 0:
