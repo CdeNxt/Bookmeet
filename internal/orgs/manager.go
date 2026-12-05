@@ -65,6 +65,7 @@ func Start(ctx context.Context, cfg *config.Config, secrets Secrets, central, de
 		onChange: onChange,
 	}
 	first := m.build(DefaultOrg, defaultDB, cfg, nil, logger)
+	first.handler.SetOperator(operatorFromEnv()) // organisation 1 alone can hold the operator
 	m.orgs[DefaultOrg] = first
 	m.syncCentral(ctx, first)
 	m.router = m.newRouter(cfg)
@@ -265,6 +266,7 @@ func (m *Manager) platformMail() *handler.SMTPConfig {
 func (m *Manager) build(id int64, database *sql.DB, cfg *config.Config, platformMail *handler.SMTPConfig, logger *slog.Logger) *organisation {
 	h, drain := server.BuildHandler(m.ctx, cfg, database, logger,
 		server.ForOrganisation(id, &claimer{m: m, org: id}, platformMail))
+	h.OnSupportEnd(m.supportEnded)
 	return &organisation{id: id, db: database, handler: h, routes: server.Routes(h, cfg), drain: drain}
 }
 

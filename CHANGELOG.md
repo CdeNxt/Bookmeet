@@ -11,6 +11,19 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ## [Unreleased]
 
+## [Bookmeet 1.29.0] - 2026-12-04
+
+### Added
+- **The operator's console** (`/admin/console`): one page listing every account with its
+  owner, members, when it was created and when it was last active. Only the service
+  operator sees it, named by `BOOKMEET_OPERATOR_EMAIL` and signed in to the first
+  organisation as its owner. Everyone else gets "not found".
+- **Sign in as**: from the console the operator opens an account's web admin as one of its
+  users, to set things up or see what they see. A banner on every page says so, with
+  "Return to my account". It ends after 60 minutes, is written to a central log the console
+  shows, and never reaches that person's AI apps, Telegram, passwords or API keys.
+- Migration 00097 adds `sessions.support_by` and `sessions.support_org`.
+
 ## [Bookmeet 1.28.0] - 2026-12-04
 
 ### Added

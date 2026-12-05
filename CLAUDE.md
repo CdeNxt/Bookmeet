@@ -102,6 +102,7 @@ Read the one you need; do not load them all.
 | Feature flags, gating a major feature per person | `docs/agent-notes/feature-flags.md` |
 | Anything that tells or asks the owner; Live Chat and "Waiting on you" (parked) | `docs/agent-notes/owner-inbox.md`, `docs/parked/live-chat.md` |
 | A new route, MCP tool, public address or package variable; organisations; backups | `docs/agent-notes/organisations.md` |
+| The operator's console, "Sign in as", anything across organisations | `docs/agent-notes/operator-console.md` |
 | `cmd/lab` | `cmd/lab/CLAUDE.md` (loads itself) |
 | `packaging/` | `packaging/CLAUDE.md` (loads itself) |
 | How the whole app fits together | `docs/ARCHITECTURE.md` |

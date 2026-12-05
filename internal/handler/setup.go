@@ -139,6 +139,13 @@ func (h *Handler) GetMe(w http.ResponseWriter, r *http.Request) {
 	if user.AvatarURL != "" {
 		out["avatar_url"] = user.AvatarURL
 	}
+	if user.SupportBy != "" {
+		// The admin shows a banner on every page from this, with "Return to my account".
+		out["support"] = map[string]string{"by": user.SupportBy, "organisation": user.SupportOrg}
+	}
+	if h.isOperator(user) {
+		out["operator"] = true
+	}
 	h.writeJSON(w, http.StatusOK, out)
 }
 
@@ -363,6 +370,13 @@ func (h *Handler) PatchMe(w http.ResponseWriter, r *http.Request) {
 	}
 	if user.AvatarURL != "" {
 		out["avatar_url"] = user.AvatarURL
+	}
+	if user.SupportBy != "" {
+		// The admin shows a banner on every page from this, with "Return to my account".
+		out["support"] = map[string]string{"by": user.SupportBy, "organisation": user.SupportOrg}
+	}
+	if h.isOperator(user) {
+		out["operator"] = true
 	}
 	h.writeJSON(w, http.StatusOK, out)
 }
