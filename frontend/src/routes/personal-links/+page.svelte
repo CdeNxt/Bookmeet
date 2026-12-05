@@ -13,6 +13,7 @@
 	import * as Tooltip from '$lib/components/ui/tooltip';
 	import { toast } from 'svelte-sonner';
 	import { currentUser } from '$lib/stores';
+	import { offerLine } from '$lib/personal-links';
 	import LinksChat from '$lib/components/links-chat/LinksChat.svelte';
 
 	let loading = $state(true);
@@ -84,25 +85,28 @@
 		}
 	});
 
-	// "Tue 17 Nov, 9:00 AM – 10:30 AM", one per window; a long offer is cut short.
-	function offer(l: PersonalLink): string {
-		const parts = l.windows.slice(0, 3).map((w) => `${fmtDateTime(w.start)} – ${fmtTime(w.end)}`);
-		if (l.windows.length > 3) parts.push(`${l.windows.length - 3} more`);
-		return parts.join(' · ');
+	// What each row says under the name, a piece at a time. On a phone every piece gets its
+	// own line and wraps, so nothing is cut off; on a wider screen they run together.
+	function offered(l: PersonalLink): string[] {
+		const parts = [offerLine(l)];
+		if (l.place) parts.push(l.place);
+		if (l.outside_availability) parts.push('outside your usual hours');
+		return parts.filter(Boolean);
 	}
 
-	// Who booked, when they booked it, and when the meeting is.
-	function booked(l: PersonalLink): string {
-		if (!l.booked_start) return 'Booked';
-		const meeting = `Meeting ${fmtDateTime(l.booked_start)}${l.booked_end ? ` – ${fmtTime(l.booked_end)}` : ''}`;
-		const who = l.booked_by_name || l.guest_name;
-		return l.booked_at ? `${meeting} · booked by ${who} on ${fmtDateTime(l.booked_at)}` : meeting;
-	}
-
-	function progress(l: PersonalLink): string {
-		if (l.status === 'booked') return booked(l);
-		if (!l.last_opened_at) return 'Not opened yet';
-		return `Last opened ${fmtDateTime(l.last_opened_at)}`;
+	// For a booked link: when the meeting is, then who booked and when they booked it.
+	function progress(l: PersonalLink): string[] {
+		const parts: string[] = [];
+		if (l.status === 'booked') {
+			if (!l.booked_start) parts.push('Booked');
+			else {
+				parts.push(`Meeting ${fmtDateTime(l.booked_start)}${l.booked_end ? ` – ${fmtTime(l.booked_end)}` : ''}`);
+				if (l.booked_at) parts.push(`booked by ${l.booked_by_name || l.guest_name} on ${fmtDateTime(l.booked_at)}`);
+			}
+		} else parts.push(l.last_opened_at ? `Last opened ${fmtDateTime(l.last_opened_at)}` : 'Not opened yet');
+		if (l.guest_email) parts.push(l.guest_email);
+		if (l.guest_phone) parts.push(l.guest_phone);
+		return parts;
 	}
 
 	async function copyLink(l: PersonalLink) {
@@ -200,21 +204,23 @@
 	{:else}
 		<div class="divide-y rounded-lg border bg-card">
 			{#each filtered as l (l.id)}
-				<div class="flex items-center justify-between gap-4 p-4">
-					<div class="min-w-0">
-						<p class="truncate font-medium">
-							{l.guest_name}
-							<span class="font-normal text-muted-foreground">· {l.event_type_name || 'Meeting'}{l.topic ? ` · ${l.topic}` : ''}</span>
+				<!-- Narrow: the words on top at full width, wrapping; the status and buttons on a
+				     line of their own beneath. Wide: side by side. Nothing is ever cut short. -->
+				<div class="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4" data-link-row={l.id}>
+					<div class="min-w-0 break-words">
+						<p class="font-medium">
+							<span class="block sm:inline">{l.guest_name}</span>
+							<span class="block text-sm font-normal text-muted-foreground sm:inline sm:text-base"><span class="hidden sm:inline">{'· '}</span>{l.event_type_name || 'Meeting'}{l.topic ? ` · ${l.topic}` : ''}</span>
 						</p>
-						<p class="mt-0.5 truncate text-xs text-muted-foreground">
-							{offer(l)}{l.place ? ` · ${l.place}` : ''}{l.outside_availability ? ' · outside your usual hours' : ''}
+						<p class="mt-1 text-xs text-muted-foreground sm:mt-0.5">
+							{#each offered(l) as part, i}<span class="block sm:inline">{#if i > 0}<span class="hidden sm:inline">{' · '}</span>{/if}{part}</span>{/each}
 						</p>
-						<p class="mt-0.5 truncate text-xs text-muted-foreground">
-							{progress(l)}{l.guest_email ? ` · ${l.guest_email}` : ''}{l.guest_phone ? ` · ${l.guest_phone}` : ''}
+						<p class="mt-1 text-xs text-muted-foreground sm:mt-0.5">
+							{#each progress(l) as part, i}<span class="block sm:inline">{#if i > 0}<span class="hidden sm:inline">{' · '}</span>{/if}{part}</span>{/each}
 						</p>
 					</div>
 					<div class="flex shrink-0 items-center gap-1">
-						<span class="mr-2 rounded-full px-2 py-0.5 text-xs font-medium {statusStyle[l.status] ?? 'bg-muted text-muted-foreground'}">
+						<span class="mr-auto rounded-full px-2 py-0.5 text-xs font-medium sm:mr-2 {statusStyle[l.status] ?? 'bg-muted text-muted-foreground'}">
 							{statusLabel[l.status] ?? l.status}
 						</span>
 						{#if hasBooking(l)}

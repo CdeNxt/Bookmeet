@@ -222,6 +222,11 @@ default). Off, links keep to the owner's usual hours and the assistant only repo
   a link's booking as for any other. So the owner may move a link's booking outside the
   windows the guest was offered, exactly as on the Bookings page (the guest's own moves stay
   inside them, `linkAllowsMove`).
+- **A link's row never cuts its words short** (D3, 1.44.0). On the Personal links page the
+  row stacks below `sm` and wraps; do not put `truncate` back on it. What it says about the
+  times offered is `offerLine` in `frontend/src/lib/personal-links.ts` (tested beside it): a
+  link with several windows always says how many, and a booked one names the window that
+  was booked, not the first.
 - **A cancelled booking gives its link back wherever the link is read** (`linkAfterCancel`):
   the guest's page, the admin list and the AI app's link tools all call it, so none of them
   says "booked" for a meeting that is off. It is the one place that applies "one active

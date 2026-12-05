@@ -11,6 +11,16 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ## [Unreleased]
 
+## [Bookmeet 1.44.0] - 2026-12-05
+
+### Changed
+- **Personal links read properly on a phone.** Each row now stacks on a narrow screen: the
+  guest's full name, the meeting type and length, the times offered and the booked time
+  each get their own line and wrap, with the status and buttons on a line beneath. Nothing
+  is cut off any more ("30 Mi…", "04:0…").
+- A link with several windows says so. Before a booking: "2 windows:" and then the times.
+  After one: the window that was booked and "1 of 2 windows", not only the first window.
+
 ## [Bookmeet 1.43.1] - 2026-12-05
 
 ### Security
