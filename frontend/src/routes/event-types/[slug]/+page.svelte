@@ -25,7 +25,10 @@
 		{ value: 'zoom',         label: 'Zoom' },
 		{ value: 'teams',        label: 'Microsoft Teams' },
 		{ value: 'google_meet',  label: 'Google Meet' },
-		{ value: 'livekit',      label: 'Bookmeet Video (LiveKit)' },
+		// BookMeet's own video is not offered (docs/parked/built-in-video.md). It stays in
+		// this list only to name the location of a meeting type that still has it; the picker
+		// below leaves it out for every other type, and the server refuses it.
+		{ value: 'livekit',      label: 'BookMeet video (no longer offered)' },
 		{ value: 'phone',        label: 'Phone call' },
 		{ value: 'link',         label: 'Video link' },
 		{ value: 'in_person',    label: 'In person' },
@@ -758,7 +761,7 @@
 							{LOCATION_TYPES.find((lt) => lt.value === form.location_type)?.label ?? 'Select…'}
 						</Select.Trigger>
 						<Select.Content>
-							{#each LOCATION_TYPES as lt}
+							{#each LOCATION_TYPES.filter((lt) => lt.value !== 'livekit' || form.location_type === 'livekit') as lt}
 								<Select.Item value={lt.value} label={lt.label}>{lt.label}</Select.Item>
 							{/each}
 						</Select.Content>
@@ -806,8 +809,8 @@
 						<Input id="et-loc-val" bind:value={form.location_value} placeholder={zoomAutoGen ? 'Optional fallback link' : 'https://…zoom.us/j/…'} />
 					{:else if form.location_type === 'livekit'}
 						<Label>Video room</Label>
-						<p class="rounded-md border border-green-600/20 bg-green-50 px-3 py-2 text-sm text-green-700">
-							A secure video room is created automatically for each booking — no link needed. Guests join in the browser. (Set up the server in Settings → Video.)
+						<p class="rounded-md border border-amber-600/20 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-950 dark:text-amber-200" data-video-not-offered>
+							BookMeet's own video rooms are no longer offered. Choose another location for this meeting type, such as Google Meet or a video link.
 						</p>
 					{:else}
 						<Label for="et-loc-val">{LOCATION_NEEDS_VALUE[form.location_type] ?? 'Details'}</Label>

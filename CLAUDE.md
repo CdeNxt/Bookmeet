@@ -92,7 +92,7 @@ Read the one you need; do not load them all.
 |---|---|
 | `frontend/` (admin UI, shadcn, visual tests) | `frontend/CLAUDE.md` (loads itself) |
 | `book.html`, `manage.html`, `embed.js`, `booking.css`, the book-by-chat assistant | `docs/agent-notes/booking-surfaces.md` |
-| Video room, recording, LiveKit tokens | `docs/agent-notes/livekit.md` |
+| Video room, recording, LiveKit tokens (parked, not offered) | `docs/parked/built-in-video.md`, `docs/agent-notes/livekit.md` |
 | Locale files, translated strings | `internal/i18n/CLAUDE.md` (loads itself) |
 | Mail transports, invites | `internal/mailer/CLAUDE.md` (loads itself) |
 | Event type create/update/validation | `docs/agent-notes/event-types.md` |

@@ -215,6 +215,12 @@ func (h *Handler) validateLocation(ctx context.Context, ownerID, locType string,
 		}
 		return fmt.Errorf("connect the event type owner's Zoom account to auto-generate meeting links, or enter a Zoom link")
 	case "livekit":
+		// BookMeet's own video is not offered (built_in_video.go): no meeting type can be
+		// newly given it. One that already has it stays editable, because this runs only
+		// when the location changes.
+		if !h.builtInVideoOffered() {
+			return errBuiltInVideoNotOffered
+		}
 		// Built-in video: the room is always minted server-side per booking, so there's no
 		// manual link (that's what the "Video link" type is for). LiveKit must be configured.
 		if h.getLiveKit() != nil {

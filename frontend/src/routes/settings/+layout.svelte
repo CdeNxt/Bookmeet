@@ -15,7 +15,8 @@
 		{ section: 'Workspace', href: `${base}/settings/email`, label: 'Email', adminOnly: true, notHosted: true },
 		{ section: 'Workspace', href: `${base}/settings/google`, label: 'Google OAuth', adminOnly: true, notHosted: true },
 		{ section: 'Workspace', href: `${base}/settings/zoom`, label: 'Zoom', adminOnly: true, notHosted: true },
-		{ section: 'Workspace', href: `${base}/settings/video`, label: 'Video', adminOnly: true, notHosted: true },
+		// No 'Video' entry: BookMeet's own video is not offered (docs/parked/built-in-video.md).
+		// The page is still at /settings/video and says so.
 		{ section: 'Workspace', href: `${base}/settings/storage`, label: 'Storage', adminOnly: true, notHosted: true },
 		{ section: 'Workspace', href: `${base}/settings/payments`, label: 'Payments', adminOnly: true, notHosted: true },
 		{ section: 'Workspace', href: `${base}/settings/ai`, label: 'AI', adminOnly: true, notHosted: true },

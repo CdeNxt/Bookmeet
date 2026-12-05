@@ -171,6 +171,17 @@ func (h *Handler) DuplicateEventType(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, http.StatusInternalServerError, "internal error")
 		return
 	}
+	// BookMeet's own video is not offered (built_in_video.go), so a copy does not inherit it.
+	// The copy is a draft; "in person" is the one location that is valid with nothing
+	// entered, a placeholder for the owner to change.
+	if !h.builtInVideoOffered() {
+		if _, err := tx.ExecContext(r.Context(),
+			`UPDATE event_types SET location_type = 'in_person', location_value = '' WHERE id = ? AND location_type = 'livekit'`, newID); err != nil {
+			h.logger.ErrorContext(r.Context(), "duplicate event type: drop the video room", "error", err)
+			h.writeError(w, http.StatusInternalServerError, "internal error")
+			return
+		}
+	}
 
 	if err := insertEventTypeChildren(r.Context(), tx, newID, children); err != nil {
 		h.logger.ErrorContext(r.Context(), "duplicate event type: copy children", "error", err)
