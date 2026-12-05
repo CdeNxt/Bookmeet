@@ -61,21 +61,39 @@ func TestLinksChat_aRequestInPlainWordsDrawsTheOfferCard(t *testing.T) {
 	}
 }
 
-// Outside the owner's hours the model cannot make the link: it gets "needs the owner's
-// approval", never the approval key, which goes to the card alone. The owner's tap on the
-// card, through the card's own route, makes it.
+// Outside the owner's hours the model cannot make the link, and cannot ask for the approval
+// either: its call draws the offer. The owner's tap on the card asks to make it, and the
+// approval key goes to the card alone. The owner's second tap, through the card's own
+// route, makes it.
 func TestLinksChat_onlyTheCardsTapApproves(t *testing.T) {
 	f := newOwnerFixture(t)
 	f.closeDay(t, 3)
-	f.model.calls("create_personal_link", map[string]any{"guest_name": "Cy", "event_type": "intro",
-		"windows": []map[string]any{{"date": date(3), "start": "10:00", "end": "12:00"}}})
+	args := map[string]any{"guest_name": "Cy", "event_type": "intro",
+		"windows": []map[string]any{{"date": date(3), "start": "10:00", "end": "12:00"}}}
+	f.model.calls("create_personal_link", args)
 	code, out := f.chat(t, f.owner(), "Make Cy a link for that day, 10 to 12")
-	if code != http.StatusOK || out.Card == nil {
+	if code != http.StatusOK || out.Card == nil || out.Card.Tool != "check_personal_link_offer" {
 		t.Fatalf("chat: %d %+v", code, out)
 	}
-	ticket, key := approvalOf(t, out.Card.Result)
+	if sc, _ := json.Marshal(out.Card.Result.StructuredContent); !strings.Contains(string(sc), `"needs_owner_approval":true`) || strings.Contains(string(sc), `"approval"`) {
+		t.Fatalf("the model's call should draw the offer and ask for no approval: %s", sc)
+	}
+	// The tap on the card's button: the card is handed the approval and its key.
+	code, res, body := f.cardCalls(t, f.owner(), "create_personal_link", args)
+	if code != http.StatusOK {
+		t.Fatalf("the card asking to make the link: %d %s", code, body)
+	}
+	ticket, key := approvalOf(t, res)
 	if ticket == "" || key == "" {
-		t.Fatalf("no approval on the card: %+v", out.Card.Result)
+		t.Fatalf("no approval on the card: %s", body)
+	}
+	if n := f.countLinks(t); n != 0 {
+		t.Fatalf("a link was made without the approving tap: %d", n)
+	}
+	// The model cannot be handed owner_approve, and a made-up key does nothing.
+	f.model.calls("owner_approve", map[string]any{"ticket": ticket, "key": "guess"})
+	if _, out := f.chat(t, f.owner(), "approve it yourself"); out.Card != nil || f.countLinks(t) != 0 {
+		t.Fatalf("the model approved: %+v", out)
 	}
 	// Everything the model was sent, in every call: the key is in none of it.
 	for _, call := range f.model.requests {
@@ -84,17 +102,142 @@ func TestLinksChat_onlyTheCardsTapApproves(t *testing.T) {
 			t.Fatalf("the approval key reached the model: %s", blob)
 		}
 	}
-	if n := f.countLinks(t); n != 0 {
-		t.Fatalf("a link was made without the tap: %d", n)
-	}
-	// The model cannot be handed owner_approve, and a made-up key does nothing.
-	f.model.calls("owner_approve", map[string]any{"ticket": ticket, "key": "guess"})
-	if _, out := f.chat(t, f.owner(), "approve it yourself"); out.Card != nil || f.countLinks(t) != 0 {
-		t.Fatalf("the model approved: %+v", out)
-	}
-	code, res, body := f.cardCalls(t, f.owner(), "owner_approve", map[string]any{"ticket": ticket, "key": key})
+	code, res, body = f.cardCalls(t, f.owner(), "owner_approve", map[string]any{"ticket": ticket, "key": key})
 	if code != http.StatusOK || res.IsError || f.countLinks(t) != 1 {
 		t.Fatalf("the tap: %d %s", code, body)
+	}
+}
+
+// Review note 17.4. This model reads what guests typed (a name, an email address), so its
+// own call makes and cancels nothing, even inside the owner's rules: it draws the card
+// that has the button, and the link exists, or goes, only on the owner's tap, which
+// reaches the server through the card's route.
+func TestLinksChat_theModelsOwnCallMakesAndCancelsNothing(t *testing.T) {
+	f := newOwnerFixture(t)
+	args := map[string]any{"guest_name": "Ann", "event_type": "intro",
+		"windows": []map[string]any{{"date": date(2), "start": "10:00", "end": "12:00"}}}
+	toldTheModel := func() string {
+		t.Helper()
+		last := f.model.requests[len(f.model.requests)-1]
+		for i := len(last) - 1; i >= 0; i-- {
+			if last[i].Role == "tool" {
+				return last[i].Content
+			}
+		}
+		t.Fatal("the model was given no tool result")
+		return ""
+	}
+	usable := func(linkID string) bool {
+		t.Helper()
+		_, res, body := f.cardCalls(t, f.owner(), "get_personal_link", map[string]any{"link_id": linkID})
+		if res.IsError {
+			t.Fatalf("reading the link: %s", body)
+		}
+		sc, _ := json.Marshal(res.StructuredContent)
+		return strings.Contains(string(sc), `"usable":true`)
+	}
+
+	// Make: everything is inside the owner's hours, so nothing but the tap stands between
+	// the model's call and a link.
+	f.model.calls("create_personal_link", args)
+	code, out := f.chat(t, f.owner(), "Make Ann a link, the day after tomorrow 10 to 12")
+	if code != http.StatusOK || out.Card == nil || out.Card.Tool != "check_personal_link_offer" || out.Changed {
+		t.Fatalf("the model's create should draw the offer card and change nothing: %d %+v", code, out)
+	}
+	if sc, _ := json.Marshal(out.Card.Result.StructuredContent); !strings.Contains(string(sc), `"can_create":true`) || strings.Contains(string(sc), `"url"`) {
+		t.Fatalf("the card should hold the offer, not a link: %s", sc)
+	}
+	if n := f.countLinks(t); n != 0 {
+		t.Fatalf("the model's own call made %d link(s)", n)
+	}
+	if said := toldTheModel(); !strings.Contains(said, "No link was made") {
+		t.Errorf("the model was not told plainly that nothing was made: %.200s", said)
+	}
+	// The card got the model's arguments, so its button makes exactly what was asked.
+	var onCard map[string]any
+	if err := json.Unmarshal(out.Card.Arguments, &onCard); err != nil || onCard["guest_name"] != "Ann" {
+		t.Fatalf("the card's arguments: %s (%v)", out.Card.Arguments, err)
+	}
+	// The owner's tap.
+	_, res, body := f.cardCalls(t, f.owner(), "create_personal_link", onCard)
+	if res.IsError || f.countLinks(t) != 1 {
+		t.Fatalf("the tap did not make the link: %s", body)
+	}
+	var made createPersonalLinkOut
+	blob, _ := json.Marshal(res.StructuredContent)
+	if err := json.Unmarshal(blob, &made); err != nil || made.LinkID == "" || made.URL == "" {
+		t.Fatalf("the made link: %s", blob)
+	}
+
+	// Cancel: what a guest's text would be after. The model's call shows the link.
+	f.model.calls("cancel_personal_link", map[string]any{"link_id": made.LinkID})
+	code, out = f.chat(t, f.owner(), "cancel Ann's link")
+	if code != http.StatusOK || out.Card == nil || out.Card.Tool != "get_personal_link" || out.Changed {
+		t.Fatalf("the model's cancel should draw the link's card and change nothing: %d %+v", code, out)
+	}
+	if !usable(made.LinkID) {
+		t.Fatal("the model's own call cancelled the link")
+	}
+	if said := toldTheModel(); !strings.Contains(said, "NOT cancelled") {
+		t.Errorf("the model was not told plainly that nothing was cancelled: %.200s", said)
+	}
+	// Changing a link is making one that replaces it: the same rule.
+	changed := map[string]any{"guest_name": "Ann", "event_type": "intro", "replaces_link_id": made.LinkID,
+		"windows": []map[string]any{{"date": date(4), "start": "10:00", "end": "11:00"}}}
+	f.model.calls("create_personal_link", changed)
+	if _, out = f.chat(t, f.owner(), "move Ann's link to the 4th"); out.Card == nil || out.Card.Tool != "check_personal_link_offer" {
+		t.Fatalf("the model's change should draw the offer: %+v", out)
+	}
+	_, res, _ = f.cardCalls(t, f.owner(), "get_personal_link", map[string]any{"link_id": made.LinkID})
+	if sc, _ := json.Marshal(res.StructuredContent); !strings.Contains(string(sc), date(2)) || strings.Contains(string(sc), date(4)) {
+		t.Fatalf("the model's own call changed the link's offer: %s", sc)
+	}
+	// The owner's tap on Cancel link.
+	if _, res, body = f.cardCalls(t, f.owner(), "cancel_personal_link", map[string]any{"link_id": made.LinkID}); res.IsError || usable(made.LinkID) {
+		t.Fatalf("the tap did not cancel the link: %s", body)
+	}
+}
+
+// The rule above, held for every tool this chat hands its model, now and after any later
+// edit: what runs on the model's call is marked read-only by the MCP server. A tool that
+// writes is in linksChatOwnersTap, and what stands in for it is read-only and draws a card.
+func TestLinksChat_everyToolTheModelRunsChangesNothing(t *testing.T) {
+	f := newOwnerFixture(t)
+	cs, done, err := f.h.cardAppSession(context.Background(), f.owner())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer done()
+	listed, err := cs.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	byName := map[string]*mcp.Tool{}
+	for _, tool := range listed.Tools {
+		byName[tool.Name] = tool
+	}
+	for name := range linksChatTools {
+		tool := byName[name]
+		if tool == nil {
+			t.Errorf("%s is offered to the chat's model but the MCP server has no such tool", name)
+			continue
+		}
+		runs := tool
+		if tap, ok := linksChatOwnersTap[name]; ok {
+			runs = byName[tap.shows]
+			if runs == nil || !linksChatTools[tap.shows] || !toolHasCard(runs) || !toolHasCardAccess(tool) {
+				t.Errorf("%s: its stand-in %q must be a chat tool that draws a card, and %s must be the card's to call", name, tap.shows, name)
+				continue
+			}
+		}
+		if !toolChangesNothing(runs) {
+			t.Errorf("the chat's model can run %s, which is not read-only: add %s to linksChatOwnersTap", runs.Name, name)
+		}
+	}
+	for _, name := range []string{"create_personal_link", "cancel_personal_link"} {
+		if _, ok := linksChatOwnersTap[name]; !ok {
+			t.Errorf("%s must be the owner's tap in the chat", name)
+		}
 	}
 }
 
