@@ -70,6 +70,8 @@ func (m *Manager) consoleRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/console/organisations", operator(m.consoleOrganisations))
 	mux.HandleFunc("GET /v1/console/support/log", operator(m.consoleSupportLog))
 	mux.HandleFunc("POST /v1/console/support", operator(m.consoleSignInAs))
+	mux.HandleFunc("GET /v1/console/flags", operator(m.consoleFlags))
+	mux.HandleFunc("PUT /v1/console/flags", operator(m.consoleSetFlag))
 	// Return is for whoever holds a "Sign in as" session: by then the browser's session
 	// is the other person's, so the operator check cannot be made on it.
 	mux.HandleFunc("POST /v1/console/support/end", m.consoleReturn)

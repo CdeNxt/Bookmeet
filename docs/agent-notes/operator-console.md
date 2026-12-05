@@ -53,3 +53,10 @@ The console never opens an organisation's database. It asks the organisation's h
 Through "Sign in as": everything that user can see in the web admin (their settings,
 bookings, guests' names and emails, calendar connection status). Not their passwords, not
 their AI apps or Telegram, and not another account while signed in to one.
+
+## Features per account (1.30)
+
+The console's Features section switches the major features for one account or for all of
+them: `GET` and `PUT /v1/console/flags`, operator only, in `internal/orgs/flags.go`. The
+rules are in `feature-flags.md`. Organisation 1 is not listed: its flags are per person, on
+its own Feature flags page.

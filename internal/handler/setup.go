@@ -146,6 +146,11 @@ func (h *Handler) GetMe(w http.ResponseWriter, r *http.Request) {
 	if h.isOperator(user) {
 		out["operator"] = true
 	}
+	if h.accountFlags != nil {
+		// An account on the shared service, run by the BookMeet operator: the admin leaves
+		// out what only the operator sets. The server refuses those routes on its own.
+		out["hosted_account"] = true
+	}
 	h.writeJSON(w, http.StatusOK, out)
 }
 
@@ -377,6 +382,11 @@ func (h *Handler) PatchMe(w http.ResponseWriter, r *http.Request) {
 	}
 	if h.isOperator(user) {
 		out["operator"] = true
+	}
+	if h.accountFlags != nil {
+		// An account on the shared service, run by the BookMeet operator: the admin leaves
+		// out what only the operator sets. The server refuses those routes on its own.
+		out["hosted_account"] = true
 	}
 	h.writeJSON(w, http.StatusOK, out)
 }

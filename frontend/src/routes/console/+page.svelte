@@ -4,6 +4,7 @@
 	import { fmtDateTime } from '$lib/prefs';
 	import { Button } from '$lib/components/ui/button';
 	import { ConfirmDialog } from '$lib/components/ui/confirm-dialog';
+	import { Switch } from '$lib/components/ui/switch';
 	import { toast } from 'svelte-sonner';
 
 	type ConsoleUser = { id: string; name: string; email: string; role: string };
@@ -27,6 +28,26 @@
 		how: 'active' | 'returned' | 'expired';
 	};
 
+	type Flag = { key: string; name: string; description: string; uses_bookmeet_ai: boolean };
+	type FlagAccount = { id: number; name: string; on: Record<string, boolean>; own: Record<string, boolean> };
+	type Flags = { flags: Flag[]; all_accounts: Record<string, boolean>; accounts: FlagAccount[] };
+
+	let flags = $state<Flags | null>(null);
+	let saving = $state('');
+
+	// organisation 0 is "all accounts": it also clears each account's own setting.
+	async function setFlag(organisation: number, flag: string, on: boolean) {
+		saving = `${organisation}:${flag}`;
+		try {
+			flags = await api.put<Flags>('/v1/console/flags', { organisation, flag, on });
+		} catch (e: any) {
+			toast.error(e.message ?? 'Could not change that');
+			flags = await api.get<Flags>('/v1/console/flags');
+		} finally {
+			saving = '';
+		}
+	}
+
 	let loading = $state(true);
 	let allowed = $state(true);
 	let organisations = $state<Organisation[]>([]);
@@ -40,6 +61,7 @@
 		try {
 			organisations = (await api.get<{ organisations: Organisation[] }>('/v1/console/organisations')).organisations ?? [];
 			log = (await api.get<{ log: LogEntry[] }>('/v1/console/support/log')).log ?? [];
+			flags = await api.get<Flags>('/v1/console/flags');
 		} catch {
 			// Everyone but the operator gets "not found" from the server: say no more than that.
 			allowed = false;
@@ -116,6 +138,54 @@
 			</section>
 		{/each}
 	</div>
+
+	{#if flags}
+		<h2 class="mb-1 mt-10 text-sm font-semibold uppercase tracking-wide text-muted-foreground">Features</h2>
+		<p class="mb-3 text-sm text-muted-foreground">
+			What each account has. Only this page changes it: an account's own owner cannot. "All accounts"
+			also applies to accounts created later, and replaces any account's own setting. Your own
+			account is not here: it keeps its Feature flags page in Settings.
+		</p>
+		<div class="space-y-4">
+			{#each flags.flags as flag (flag.key)}
+				<section class="rounded-lg border bg-card" aria-label={flag.name}>
+					<div class="border-b p-4">
+						<p class="font-medium">{flag.name}</p>
+						<p class="mt-0.5 text-xs text-muted-foreground">
+							{flag.description}{flag.uses_bookmeet_ai ? " Runs on BookMeet's own AI key." : ''}
+						</p>
+					</div>
+					<div class="divide-y">
+						<div class="flex items-center justify-between gap-4 px-4 py-3">
+							<p class="text-sm font-medium">All accounts</p>
+							<Switch
+								checked={flags.all_accounts[flag.key]}
+								disabled={saving !== ''}
+								aria-label={`${flag.name} for all accounts`}
+								onCheckedChange={(v) => setFlag(0, flag.key, v)}
+							/>
+						</div>
+						{#each flags.accounts as account (account.id)}
+							<div class="flex items-center justify-between gap-4 px-4 py-3">
+								<div class="min-w-0">
+									<p class="truncate text-sm">{account.name}</p>
+									<p class="text-xs text-muted-foreground">
+										account {account.id} · {account.own[flag.key] ? 'its own setting' : 'follows all accounts'}
+									</p>
+								</div>
+								<Switch
+									checked={account.on[flag.key]}
+									disabled={saving !== ''}
+									aria-label={`${flag.name} for ${account.name}`}
+									onCheckedChange={(v) => setFlag(account.id, flag.key, v)}
+								/>
+							</div>
+						{/each}
+					</div>
+				</section>
+			{/each}
+		</div>
+	{/if}
 
 	<h2 class="mb-3 mt-10 text-sm font-semibold uppercase tracking-wide text-muted-foreground">Sign in as: log</h2>
 	{#if log.length === 0}

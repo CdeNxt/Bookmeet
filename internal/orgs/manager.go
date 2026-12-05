@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/calnode/calnode/internal/config"
+	"github.com/calnode/calnode/internal/featureflag"
 	"github.com/calnode/calnode/internal/handler"
 	"github.com/calnode/calnode/internal/server"
 )
@@ -44,6 +45,8 @@ type Manager struct {
 	orgs   map[int64]*organisation
 	loadMu sync.Mutex // one organisation is opened at a time
 	failed map[int64]bool
+
+	flags accountFlags // which features each organisation has (flags.go)
 
 	router http.Handler
 	// OnChange runs after organisations are added (the backup follows them).
@@ -268,6 +271,10 @@ func (m *Manager) build(id int64, database *sql.DB, cfg *config.Config, platform
 	h, drain := server.BuildHandler(m.ctx, cfg, database, logger,
 		server.ForOrganisation(id, &claimer{m: m, org: id}, platformMail))
 	h.OnSupportEnd(m.supportEnded)
+	if id != DefaultOrg {
+		// Every other organisation's features are the operator's to switch, not its owner's.
+		h.SetAccountFlags(func(ctx context.Context, k featureflag.Key) bool { return m.flagOn(ctx, id, k) })
+	}
 	return &organisation{id: id, db: database, handler: h, routes: server.Routes(h, cfg), drain: drain}
 }
 

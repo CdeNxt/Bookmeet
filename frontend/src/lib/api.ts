@@ -25,6 +25,8 @@ export type User = {
 	support?: { by: string; organisation: string };
 	/** True for the service operator in their own session: shows the Console. */
 	operator?: boolean;
+	/** True for an account on the shared service: what only the BookMeet operator sets is left out. */
+	hosted_account?: boolean;
 };
 
 export type EventType = {
