@@ -42,6 +42,9 @@ var consolePaths = []struct{ method, path string }{
 	{"POST", "/v1/console/support"},
 	{"GET", "/v1/console/flags"},
 	{"PUT", "/v1/console/flags"},
+	{"GET", "/v1/console/invitations"},
+	{"POST", "/v1/console/invitations"},
+	{"POST", "/v1/console/invitations/withdraw"},
 }
 
 func TestConsole_refusesEveryoneButTheOperator(t *testing.T) {

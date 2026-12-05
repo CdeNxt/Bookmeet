@@ -5,6 +5,8 @@
 	import { Button } from '$lib/components/ui/button';
 	import { ConfirmDialog } from '$lib/components/ui/confirm-dialog';
 	import { Switch } from '$lib/components/ui/switch';
+	import { Input } from '$lib/components/ui/input';
+	import { Label } from '$lib/components/ui/label';
 	import { toast } from 'svelte-sonner';
 
 	type ConsoleUser = { id: string; name: string; email: string; role: string };
@@ -50,6 +52,69 @@
 		}
 	}
 
+	type Invitation = {
+		id: number;
+		name: string;
+		email: string;
+		created_at: string;
+		expires_at: string;
+		status: 'waiting' | 'used' | 'expired' | 'withdrawn';
+		organisation?: number;
+	};
+	let invitations = $state<Invitation[]>([]);
+	let inviteName = $state('');
+	let inviteEmail = $state('');
+	let inviting = $state(false);
+	// The link is shown once, when the invitation is made: the server keeps only its hash.
+	let newLink = $state('');
+	let withdrawOpen = $state(false);
+	let withdrawing = $state<Invitation | null>(null);
+
+	function invitationState(i: Invitation): string {
+		if (i.status === 'used') return `Used · account ${i.organisation}`;
+		if (i.status === 'withdrawn') return 'Withdrawn';
+		if (i.status === 'expired') return `Ran out ${when(i.expires_at)}`;
+		return `Not used yet · works until ${when(i.expires_at)}`;
+	}
+
+	async function invite(e: SubmitEvent) {
+		e.preventDefault();
+		inviting = true;
+		try {
+			const made = await api.post<{ link: string; invitations: Invitation[] }>('/v1/console/invitations', {
+				name: inviteName,
+				email: inviteEmail
+			});
+			newLink = made.link;
+			invitations = made.invitations ?? [];
+			inviteName = '';
+			inviteEmail = '';
+		} catch (e: any) {
+			toast.error(e.message ?? 'Could not make the invitation');
+		} finally {
+			inviting = false;
+		}
+	}
+
+	async function copyLink() {
+		try {
+			await navigator.clipboard.writeText(newLink);
+			toast.success('Link copied');
+		} catch {
+			toast.error('Could not copy. Select the link and copy it.');
+		}
+	}
+
+	async function withdraw() {
+		if (!withdrawing) return;
+		try {
+			const out = await api.post<{ invitations: Invitation[] }>('/v1/console/invitations/withdraw', { id: withdrawing.id });
+			invitations = out.invitations ?? [];
+		} catch (e: any) {
+			toast.error(e.message ?? 'Could not withdraw the invitation');
+		}
+	}
+
 	let loading = $state(true);
 	let allowed = $state(true);
 	let organisations = $state<Organisation[]>([]);
@@ -67,6 +132,7 @@
 			sender = list.sender ?? null;
 			log = (await api.get<{ log: LogEntry[] }>('/v1/console/support/log')).log ?? [];
 			flags = await api.get<Flags>('/v1/console/flags');
+			invitations = (await api.get<{ invitations: Invitation[] }>('/v1/console/invitations')).invitations ?? [];
 		} catch {
 			// Everyone but the operator gets "not found" from the server: say no more than that.
 			allowed = false;
@@ -156,6 +222,55 @@
 		{/each}
 	</div>
 
+	<h2 class="mb-1 mt-10 text-sm font-semibold uppercase tracking-wide text-muted-foreground">Invitations</h2>
+	<p class="mb-3 text-sm text-muted-foreground">
+		An invitation is a link that lets one person create their own account, with the address you give
+		here. It works once, for 14 days. BookMeet sends nothing: you pass the link on yourself.
+	</p>
+	<form class="rounded-lg border bg-card p-4" onsubmit={invite}>
+		<div class="grid gap-4 sm:grid-cols-2">
+			<div class="space-y-1.5">
+				<Label for="invite-name">Who it is for</Label>
+				<Input id="invite-name" bind:value={inviteName} required maxlength={120} autocomplete="off" />
+			</div>
+			<div class="space-y-1.5">
+				<Label for="invite-email">Their email address</Label>
+				<Input id="invite-email" type="email" bind:value={inviteEmail} required autocomplete="off" />
+			</div>
+		</div>
+		<Button type="submit" class="mt-4" disabled={inviting}>{inviting ? 'Making…' : 'Make invitation link'}</Button>
+	</form>
+	{#if newLink}
+		<div class="mt-4 rounded-lg border border-emerald-300 bg-emerald-50 p-4 text-sm text-emerald-950 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-50" role="status">
+			<p class="font-medium">Copy this link now. It is not shown again.</p>
+			<p class="mt-2 break-all font-mono text-xs">{newLink}</p>
+			<Button variant="outline" size="sm" class="mt-3" onclick={copyLink}>Copy link</Button>
+		</div>
+	{/if}
+	{#if invitations.length > 0}
+		<div class="mt-4 divide-y rounded-lg border bg-card">
+			{#each invitations as i (i.id)}
+				<div class="flex items-center justify-between gap-4 px-4 py-3">
+					<div class="min-w-0">
+						<p class="truncate text-sm font-medium">{i.name}</p>
+						<p class="truncate text-xs text-muted-foreground">{i.email} · {invitationState(i)}</p>
+					</div>
+					{#if i.status === 'waiting'}
+						<Button
+							variant="outline"
+							size="sm"
+							class="shrink-0"
+							onclick={() => {
+								withdrawing = i;
+								withdrawOpen = true;
+							}}>Withdraw</Button
+						>
+					{/if}
+				</div>
+			{/each}
+		</div>
+	{/if}
+
 	{#if flags}
 		<h2 class="mb-1 mt-10 text-sm font-semibold uppercase tracking-wide text-muted-foreground">Features</h2>
 		<p class="mb-3 text-sm text-muted-foreground">
@@ -232,4 +347,12 @@
 	description={`You will see and can change what ${chosen?.user.email ?? 'they'} can in ${chosen?.org.name ?? 'their account'}. It is recorded in the log, ends after 60 minutes, and never reaches their AI apps or Telegram.`}
 	confirmText="Sign in as"
 	onConfirm={signInAs}
+/>
+
+<ConfirmDialog
+	bind:open={withdrawOpen}
+	title={`Withdraw the invitation for ${withdrawing?.name ?? 'this person'}?`}
+	description="The link stops working. To invite them again, make a new one."
+	confirmText="Withdraw"
+	onConfirm={withdraw}
 />
