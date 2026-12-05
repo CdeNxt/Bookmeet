@@ -11,6 +11,21 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ## [Unreleased]
 
+## [Bookmeet 1.31.0] - 2026-12-04
+
+### Changed
+- **Platform settings are BookMeet's, not each account's.** On the shared service, every
+  organisation but the first is a hosted account. Its Settings no longer show Email, Google
+  OAuth, Zoom, Video, Storage, Payments or AI, and those routes answer 403 there: the
+  operator sets them once for everyone. Zoom, video and storage are off for hosted accounts,
+  and none can set or use an AI key. The first organisation is unchanged.
+- **Menus for a hosted account**: Scheduling, Connected apps and its own settings (Profile,
+  Notifications, Branding, Tracking). API Keys, Webhooks and the Team section are hidden,
+  and their routes, with invitations, answer 403 until plans exist.
+- **Personal links work from the first day in a hosted account.** The switch that had to
+  be turned on in Settings → AI now follows the operator's flag for the assistant in the
+  owner's AI app; no AI model is needed.
+
 ## [Bookmeet 1.30.0] - 2026-12-04
 
 ### Added

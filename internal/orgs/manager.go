@@ -233,6 +233,8 @@ func (m *Manager) load(u *unlocked) (o *organisation, err error) {
 	// be copied into its database, where its admin would see it.
 	platformMail := m.platformMail()
 	cfg.SMTPHost, cfg.SMTPPass = "", ""
+	// Zoom is off for every organisation but the first: the service's Zoom app is not shared.
+	cfg.ZoomClientID, cfg.ZoomClientSecret = "", ""
 	if cfg.GoogleClientID == "" {
 		first := m.get(DefaultOrg)
 		var key [32]byte
@@ -272,6 +274,7 @@ func (m *Manager) build(id int64, database *sql.DB, cfg *config.Config, platform
 		server.ForOrganisation(id, &claimer{m: m, org: id}, platformMail))
 	h.OnSupportEnd(m.supportEnded)
 	if id != DefaultOrg {
+		h.SetHosted(true)
 		// Every other organisation's features are the operator's to switch, not its owner's.
 		h.SetAccountFlags(func(ctx context.Context, k featureflag.Key) bool { return m.flagOn(ctx, id, k) })
 	}
