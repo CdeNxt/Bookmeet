@@ -157,10 +157,12 @@ func (h *Handler) ResetPassword(w http.ResponseWriter, r *http.Request) {
 	}
 	// Unauthenticated request, so there is no current session to preserve — revoke
 	// everything (a compromised session must not survive the reset), then sign in.
+	support := h.supportSessionsOf(r.Context(), userID)
 	if _, err := h.db.ExecContext(r.Context(),
 		`DELETE FROM sessions WHERE user_id = ?`, userID); err != nil {
 		h.logger.ErrorContext(r.Context(), "password reset: revoke sessions", "error", err, "user_id", userID)
 	}
+	h.noteSupportEnded(r.Context(), support)
 	if err := h.createSession(r.Context(), w, userID); err != nil {
 		// The password IS reset; only the convenience sign-in failed. The login
 		// page bounces to /admin/login without a session, so report success and

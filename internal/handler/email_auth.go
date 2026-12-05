@@ -143,10 +143,14 @@ func (h *Handler) revokeOtherSessions(r *http.Request, userID string) {
 	if c, err := r.Cookie(sessionCookieName); err == nil {
 		currentSessionID = c.Value
 	}
+	// A "Sign in as" session ended this way is told to the log as ended, not left to
+	// read as "expired" an hour later.
+	support := h.supportSessionsOf(r.Context(), userID)
 	if _, err := h.db.ExecContext(r.Context(),
 		`DELETE FROM sessions WHERE user_id = ? AND id != ?`, userID, currentSessionID); err != nil {
 		h.logger.ErrorContext(r.Context(), "revoke other sessions", "error", err, "user_id", userID)
 	}
+	h.noteSupportEnded(r.Context(), support)
 }
 
 // AdminSetPassword handles POST /v1/users/{id}/password — admin resets another
@@ -222,9 +226,11 @@ func (h *Handler) AdminSetPassword(w http.ResponseWriter, r *http.Request) {
 	}
 	// targetID is never the caller (checked above), so there's no "current session" to
 	// preserve — revoke every session the target holds, same reasoning as ChangePassword.
+	support := h.supportSessionsOf(r.Context(), targetID)
 	if _, err := h.db.ExecContext(r.Context(),
 		`DELETE FROM sessions WHERE user_id = ?`, targetID); err != nil {
 		h.logger.ErrorContext(r.Context(), "admin set password: revoke sessions", "error", err, "user_id", targetID)
 	}
+	h.noteSupportEnded(r.Context(), support)
 	h.writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }

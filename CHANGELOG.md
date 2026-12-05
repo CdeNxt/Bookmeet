@@ -11,6 +11,17 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ## [Unreleased]
 
+## [Bookmeet 1.44.2] - 2026-12-05
+
+### Security
+- **What a "Sign in as" support session cannot do, completed** (review note 17.6):
+  - It can no longer copy a personal link's address. The address works for whoever holds
+    it, long after the support hour is over.
+  - It can no longer disconnect the person's AI apps or unlink their Telegram.
+  - When the person's sessions are ended by a password change, an admin setting their
+    password, or a password reset, a support session open at that moment is recorded in
+    the log as ended then, not shown an hour later as "expired".
+
 ## [Bookmeet 1.44.1] - 2026-12-05
 
 ### Security

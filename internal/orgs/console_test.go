@@ -1,7 +1,9 @@
 package orgs
 
 import (
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -9,6 +11,7 @@ import (
 	"time"
 
 	"github.com/calnode/calnode/internal/handler"
+	"github.com/calnode/calnode/internal/uid"
 )
 
 func cookieOf(rec *httptest.ResponseRecorder, name string) string {
@@ -164,6 +167,11 @@ func TestConsole_signInAsAndReturn(t *testing.T) {
 		{"PATCH", "/v1/settings/assistant"},
 		{"POST", "/v1/calendar/caldav/connect"},
 		{"POST", "/v1/users/" + two.userID + "/restore"},
+		// A link's address outlives the hour; AI apps and Telegram are the person's own
+		// (review note 17.6).
+		{"GET", "/v1/personal-links/any/url"},
+		{"DELETE", "/v1/oauth/connections/any"},
+		{"DELETE", "/v1/settings/assistant/telegram/link"},
 	} {
 		if got := w.do(p.method, p.path, map[string]any{"name": "x"}, asSession(support)); got.Code != http.StatusForbidden {
 			t.Errorf("support session: %s %s = %d, want 403: %s", p.method, p.path, got.Code, got.Body)
@@ -266,6 +274,52 @@ func TestConsole_signingOutIsLogged(t *testing.T) {
 	}
 	if ended() == "" {
 		t.Fatal("revoking sessions left no end in the log")
+	}
+}
+
+// However a "Sign in as" session is ended, the log says when: also when the person changes
+// their password, an admin sets it for them, or they reset it from the emailed link. Before,
+// those three left the log saying "expired" an hour later. (Review note 17.6.)
+func TestConsole_aPasswordChangeEndsTheSupportSessionInTheLog(t *testing.T) {
+	w, one, two := consoleWorld(t)
+	member := uid.New()
+	w.exec(2, `INSERT INTO users (id, email, name, iana_timezone) VALUES (?, 'member@beta.example', 'Beta Member', 'UTC')`, member)
+	w.exec(2, `INSERT INTO password_reset_tokens (token_hash, user_id, expires_at) VALUES (?, ?, ?)`,
+		fmt.Sprintf("%x", sha256.Sum256([]byte("reset-token-for-two"))), two.userID, time.Now().UTC().Add(time.Hour).Format(time.RFC3339))
+
+	for _, c := range []struct {
+		name   string
+		as     string // whose account the operator is signed in to
+		change func() *httptest.ResponseRecorder
+	}{
+		{"the person changes their own password", two.userID, func() *httptest.ResponseRecorder {
+			return w.do("POST", "/v1/users/me/password", map[string]any{"current_password": two.password, "new_password": "a-new-password-1"}, asSession(two.session))
+		}},
+		{"an admin sets the person's password", member, func() *httptest.ResponseRecorder {
+			return w.do("POST", "/v1/users/"+member+"/password", map[string]any{"password": "set-by-the-admin-1"}, asSession(two.session))
+		}},
+		{"the person resets their password from the emailed link", two.userID, func() *httptest.ResponseRecorder {
+			return w.do("POST", "/v1/auth/password/reset", map[string]any{"token": "reset-token-for-two", "new_password": "a-reset-password-1"}, nil)
+		}},
+	} {
+		rec := w.do("POST", "/v1/console/support", map[string]any{"organisation": 2, "user_id": c.as}, asSession(one.session))
+		support := cookieOf(rec, handler.SessionCookieName)
+		if rec.Code != http.StatusOK || support == "" {
+			t.Fatalf("%s: sign in as = %d %s", c.name, rec.Code, rec.Body)
+		}
+		var ended string
+		if err := w.central.QueryRow(`SELECT ended_at FROM support_log ORDER BY id DESC LIMIT 1`).Scan(&ended); err != nil || ended != "" {
+			t.Fatalf("%s: before the change the log says ended %q (%v)", c.name, ended, err)
+		}
+		if rec := c.change(); rec.Code != http.StatusOK {
+			t.Fatalf("%s: %d %s", c.name, rec.Code, rec.Body)
+		}
+		if got := w.do("GET", "/v1/users/me", nil, asSession(support)); got.Code != http.StatusUnauthorized {
+			t.Errorf("%s: the support session still works: %d", c.name, got.Code)
+		}
+		if err := w.central.QueryRow(`SELECT ended_at FROM support_log ORDER BY id DESC LIMIT 1`).Scan(&ended); err != nil || ended == "" {
+			t.Errorf("%s: the log has no end for the support session (%v)", c.name, err)
+		}
 	}
 }
 

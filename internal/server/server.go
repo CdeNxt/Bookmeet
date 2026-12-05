@@ -460,10 +460,11 @@ func Routes(h *handler.Handler, cfg *config.Config) *RouteMux {
 	mux.HandleFunc("GET /v1/settings/assistant", h.RequireAuth(h.GetAssistantSettings))
 	mux.HandleFunc("PATCH /v1/settings/assistant", settingsRL(h.RequireAuth(h.NotForSupport(h.PatchAssistantSettings))))
 	mux.HandleFunc("POST /v1/settings/assistant/telegram/link", settingsRL(h.RequireAuth(h.NotForSupport(h.CreateTelegramLinkCode))))
-	mux.HandleFunc("DELETE /v1/settings/assistant/telegram/link", settingsRL(h.RequireAuth(h.DeleteTelegramLink)))
+	mux.HandleFunc("DELETE /v1/settings/assistant/telegram/link", settingsRL(h.RequireAuth(h.NotForSupport(h.DeleteTelegramLink))))
 	// The owner's personal links, for the admin app: look through, copy, cancel.
 	mux.HandleFunc("GET /v1/personal-links", h.RequireAuth(h.ListPersonalLinks))
-	mux.HandleFunc("GET /v1/personal-links/{id}/url", h.RequireAuth(h.GetPersonalLinkURL))
+	// A link's address works for whoever holds it, long after a "Sign in as" hour is over.
+	mux.HandleFunc("GET /v1/personal-links/{id}/url", h.RequireAuth(h.NotForSupport(h.GetPersonalLinkURL)))
 	mux.HandleFunc("DELETE /v1/personal-links/{id}", h.RequireAuth(h.CancelPersonalLink))
 	// The chat on the Personal links page: spends the installation's AI key, so rate-limited.
 	linksChatRL := RateLimit(20, time.Minute)
@@ -638,7 +639,7 @@ func Routes(h *handler.Handler, cfg *config.Config) *RouteMux {
 
 	// Connected apps — MCP OAuth grants the user can review and revoke.
 	mux.HandleFunc("GET /v1/oauth/connections", h.RequireAuth(h.ListOAuthConnections))
-	mux.HandleFunc("DELETE /v1/oauth/connections/{id}", h.RequireAuth(h.RevokeOAuthConnection))
+	mux.HandleFunc("DELETE /v1/oauth/connections/{id}", h.RequireAuth(h.NotForSupport(h.RevokeOAuthConnection)))
 
 	// Demo instance only — one-click login, on-demand reset, and a disallow-all
 	// robots.txt. Never registered on a real deployment.
