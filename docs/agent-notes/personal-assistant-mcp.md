@@ -171,3 +171,24 @@ BookMeet as its own AI app: no second implementation of anything.
 - **Flag `links_chat`**, off by default, uses BookMeet's AI key; it also needs
   `agent_assistant` and an AI model. Organisation 1's owner has it by default, so today it
   is the operator's. Rate-limited per address. `/v1/users/me` says `links_chat: true` when on.
+- **On a phone it takes the screen, in place (1.42.0).** Below `md` the chat is one row
+  (`data-links-chat="folded"`) until tapped, then the same elements become a fixed,
+  full-screen dialog (`"full"`); from `md` up it is `"inline"` and grows with the
+  conversation. It is deliberately **not** a `Sheet` or `Dialog`: those mount their content
+  when opened, and a card frame that is mounted again replays its first tool result and
+  offers "Create link" a second time. Keep it one tree; the frame must survive Back and
+  reopening (`links-chat.test.ts` holds it to that). The page owns `open` through shallow
+  routing (`pushState`, `page.state.linksChat`) so the browser's Back and the iPhone's
+  swipe close it; the component imports no `$app/*`, which is why it mounts in the tests.
+  The box follows `visualViewport` so it stays above the on-screen keyboard.
+- **The mic is the browser's own speech recognition** (`frontend/src/lib/dictation.ts`).
+  No audio and no transcript goes anywhere but the box; it never sends, the owner does. Do
+  not add a server-side or model-based transcription here without the owner's say: "no
+  BookMeet AI key is spent on it" is the rule. Browsers report results differently (Chrome
+  phrase by phrase, Chrome on Android repeating earlier words, Safari the whole text so
+  far), so `heardText` rebuilds the text from the full result list every time; never
+  append piece by piece. A session is never restarted behind the owner's back. Hidden
+  without a recogniser or off HTTPS; put away for the visit after `network` while online
+  or `language-not-supported`. Tests use the stand-in in `dictation-fake.ts`: speaking
+  cannot be automated, and headless Chromium does have `webkitSpeechRecognition`, so a
+  "no mic" test must take it away first.
