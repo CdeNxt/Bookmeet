@@ -15,6 +15,8 @@
 		api_key: string;
 		api_secret_set: boolean;
 		configured: boolean;
+		// false while BookMeet's own video is parked: the server refuses a new video server.
+		offered?: boolean;
 	};
 	type NotetakerSettings = { enabled: boolean; stt_api_key_set: boolean };
 	type StorageStatus = { recordings_storage_ready: boolean; recordings_enabled: boolean };
@@ -93,8 +95,20 @@
 	<p class="text-sm text-muted-foreground">Admin access required.</p>
 {:else if loadingFlag.active}
 	<p class="py-8 text-sm text-muted-foreground">Loading…</p>
+{:else if settings?.offered === false && !settings.configured}
+	<div class="max-w-lg rounded-lg border bg-card p-4 sm:p-6" data-video-not-offered>
+		<h2 class="mb-2 text-sm font-semibold">BookMeet's own video is not offered</h2>
+		<p class="text-sm text-muted-foreground">
+			Meeting links come from Google Meet, Zoom, Microsoft Teams or a link you paste. Choose one as the location on each meeting type.
+		</p>
+	</div>
 {:else}
 	<div class="max-w-lg space-y-4">
+		{#if settings?.offered === false}
+			<div class="rounded-md border border-amber-600/20 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-950 dark:text-amber-200" data-video-not-offered>
+				BookMeet's own video is no longer offered. A video server is still connected here for meetings that already have a room; it can be disconnected, not changed.
+			</div>
+		{/if}
 		{#if !settings?.configured}
 			<div class="rounded-lg border bg-card p-4 sm:p-6">
 				<h2 class="mb-4 text-sm font-semibold">Setup instructions</h2>

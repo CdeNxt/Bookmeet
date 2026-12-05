@@ -1,5 +1,9 @@
 # Built-in video meetings (LiveKit)
 
+**Not offered since 1.45.0** (`docs/parked/built-in-video.md`): no meeting type can be newly
+given the room and the server cannot be set. Everything below still exists and still works
+for meetings that already have a room. Read the parked note before changing any of it.
+
 Moved here unchanged from the root `CLAUDE.md`. The root file lists when to read this.
 
 ## Built-in video meetings (LiveKit)

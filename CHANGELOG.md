@@ -11,6 +11,21 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ## [Unreleased]
 
+## [Bookmeet 1.45.0] - 2026-12-05
+
+### Changed
+- **BookMeet's own video rooms are no longer offered** (owner's decision, part E1). "BookMeet
+  video" is gone from the list of locations on a meeting type, and "Video" is gone from
+  Settings. Meeting links come from Google Meet, Zoom, Microsoft Teams or a link you paste.
+  Simpler: one fewer choice to weigh on every meeting type, and one fewer service to set up.
+- Nothing was removed and nothing existing breaks. A meeting that already has a room keeps
+  it. A meeting type that still has the video room as its location says it is no longer
+  offered and asks for another; it can still be edited. The server refuses to give the
+  video room to any meeting type, a copy of such a type becomes "in person" for you to
+  change, and a video server can be disconnected but not set or changed.
+- At start-up the log says how many meeting types and upcoming meetings still use the
+  video room.
+
 ## [Bookmeet 1.44.2] - 2026-12-05
 
 ### Security

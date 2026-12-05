@@ -311,6 +311,13 @@ func BuildHandler(ctx context.Context, cfg *config.Config, db *sql.DB, logger *s
 	} else {
 		logger.Info("LiveKit not configured — add a server in Settings → Video")
 	}
+	// BookMeet's own video is not offered (handler/built_in_video.go). Say at start-up what
+	// still points at it, so the owner can be told which meeting types to move. Numbers only.
+	if types, upcoming, lvErr := h.BuiltInVideoLeftovers(context.Background()); lvErr != nil {
+		logger.Warn("built-in video: could not count what still uses it", "error", lvErr)
+	} else {
+		logger.Info("built-in video is not offered", "event_types_still_set_to_it", types, "upcoming_bookings_with_a_room", upcoming)
+	}
 
 	return h, drain
 }

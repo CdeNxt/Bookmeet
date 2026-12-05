@@ -61,6 +61,9 @@ func (h *Handler) GetLiveKitSettings(w http.ResponseWriter, r *http.Request) {
 		"api_key":        apiKey,
 		"api_secret_set": secretEnc != "",
 		"configured":     url != "" && apiKey != "" && secretEnc != "",
+		// offered: false while BookMeet's own video is parked (built_in_video.go). The
+		// admin app hides the page's form and the location choice on it.
+		"offered": h.builtInVideoOffered(),
 	})
 }
 
@@ -86,6 +89,12 @@ func (h *Handler) PatchLiveKitSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	req.URL = strings.TrimSpace(req.URL)
 	req.APIKey = strings.TrimSpace(req.APIKey)
+
+	// Not offered: a video server can be removed, not set or changed.
+	if req.URL != "" && !h.builtInVideoOffered() {
+		h.writeError(w, http.StatusConflict, errBuiltInVideoNotOffered.Error())
+		return
+	}
 
 	if req.URL == "" {
 		if _, err := h.db.ExecContext(r.Context(), `

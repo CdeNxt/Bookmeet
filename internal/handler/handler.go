@@ -60,6 +60,7 @@ type Handler struct {
 	stripe              *stripe.Client // nil when payments are unconfigured
 	livekitMu           sync.RWMutex
 	livekit             *livekit.Client // nil when LiveKit video is unconfigured
+	builtInVideo        bool            // BookMeet's own video rooms are offered; off in the product (built_in_video.go)
 	demoMode            bool            // true on the public demo instance: disables calendar/Zoom connect
 	demoResetInterval   time.Duration
 	demoMu              sync.RWMutex
