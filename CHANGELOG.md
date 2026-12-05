@@ -11,6 +11,13 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ## [Unreleased]
 
+## [Bookmeet 1.41.2] - 2026-12-04
+
+### Security
+- Invitation links are no longer written to the request log. This covers the new
+  account invitations (`/join/…`) and the existing invitations to join an organisation
+  (`/v1/invites/…`, `/admin/invite/…`), which the log's redaction list had missed.
+
 ## [Bookmeet 1.41.1] - 2026-12-04
 
 ### Fixed

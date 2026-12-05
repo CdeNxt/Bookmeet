@@ -56,12 +56,26 @@ func Logging(logger *slog.Logger, next http.Handler) http.Handler {
 	})
 }
 
+// tokenPathPrefixes are the paths whose next segment is a credential: whoever holds the
+// address can act with it. A new route that puts a secret in its path is added here, and
+// to TestRedactTokenPaths.
+var tokenPathPrefixes = []string{
+	"/manage/",       // a booking's manage link
+	"/room/",         // a video room
+	"/approve/",      // an owner's approval link
+	"/i/",            // a personal link, and its per-booking key
+	"/join/",         // an invitation to create an account (internal/orgs/invitations.go)
+	"/v1/invites/",   // an invitation to join an organisation: read and claim
+	"/admin/invite/", // the page that invitation opens
+	"/invites/",
+}
+
 // redactTokenPaths replaces bearer credentials carried in URL paths before they
-// reach the logs: manage tokens (/manage/{token}), room join URLs (/room/...),
-// and invite tokens (/invites/{token}) would otherwise land verbatim in stdout
-// and any log drain. Query strings are never logged here (only Path is).
+// reach the logs: they would otherwise land verbatim in stdout and any log drain, where
+// anyone who reads the logs could use them. Query strings are never logged here (only
+// Path is).
 func redactTokenPaths(path string) string {
-	for _, prefix := range []string{"/manage/", "/room/", "/invites/", "/approve/", "/i/"} {
+	for _, prefix := range tokenPathPrefixes {
 		if strings.HasPrefix(path, prefix) {
 			return prefix + "[redacted]"
 		}

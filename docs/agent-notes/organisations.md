@@ -25,6 +25,8 @@ Code: `internal/orgs` (router, manager, central database, backups), `internal/ha
 - **A new public name** (an address with no token) must be claimed with `nameAvailable`
   before it is saved, and listed in `PublicNameList`.
 - **A new credential in a public URL** needs a `Credential` kind in `handler/orgs.go`.
+- **A new secret in a URL path** also goes in `tokenPathPrefixes`
+  (`internal/server/middleware.go`), or the request log writes it out.
 - **Package-level variables in `handler` are shared by all organisations.** Key them by a
   random id and check the owner, or put them on `Handler`.
 - A public name never moves to another organisation, even after a rename or deletion.
