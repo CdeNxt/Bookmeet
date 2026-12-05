@@ -90,7 +90,10 @@
 	function offered(l: PersonalLink): string[] {
 		const parts = [offerLine(l)];
 		if (l.place) parts.push(l.place);
-		if (l.outside_availability) parts.push('outside your usual hours');
+		// The flag is a permission on the whole link, not a fact about each window: it was
+		// made while exceptions were allowed, or you allowed this one with a tap. It does not
+		// say the times offered are outside your hours, so the words must not either.
+		if (l.outside_availability) parts.push('may offer times outside your usual hours');
 		return parts.filter(Boolean);
 	}
 

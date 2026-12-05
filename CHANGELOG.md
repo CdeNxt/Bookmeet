@@ -20,6 +20,9 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
   is cut off any more ("30 Mi…", "04:0…").
 - A link with several windows says so. Before a booking: "2 windows:" and then the times.
   After one: the window that was booked and "1 of 2 windows", not only the first window.
+- A link's row said "outside your usual hours" whenever the link was allowed to offer such
+  times, even when every time it offered was inside your hours. It now says what is true:
+  "may offer times outside your usual hours".
 
 ## [Bookmeet 1.43.1] - 2026-12-05
 
