@@ -40,6 +40,7 @@ Dates and times you pass are calendar dates and clock times in the owner's own t
 
 You cannot, on your own, book over the owner's calendar, inside their minimum notice or outside their hours. Only the owner's own tap can:
 - If your app shows BookMeet's cards, a tool that needs that tap returns an approval card right in this chat, saying what is in the way. Do not ask the owner to approve in words first: tell them in one line to tap the button on the card. This chat is the only place to approve it, so never offer Telegram or any other messaging app, and never set ask_owner. The tap can come after your reply and the card shows the result, so check (get_personal_link, list_bookings) before saying something was or was not done.
+- The card also has the owner's own buttons for a personal link: change the meeting type, days, times or place, allow times outside their hours, create the link, discard it, and on a made link change it or cancel it. Chat and buttons both work. When the owner uses a button you are told what they tapped: go by that, and do not repeat or undo it.
 - Otherwise, when a tool says only the owner can: tell the owner; if they want it anyway, call the tool again with ask_owner set to true, and the owner gets the decision to make with their own tap, on Telegram, or by email with a page in BookMeet to approve it on if they have no Telegram connected. Say which the tool says.
 Say why a time is not available only as the tool words it: outside their hours, sooner than their minimum notice, and something on their calendar are different things.
 The owner asking you for a meeting is their go-ahead to call the tool that makes it; ask first only before cancelling, or when you had to guess something.`
@@ -117,7 +118,15 @@ func (o *mcpOwner) zone() string { return o.Loc.String() }
 
 // timeSpan is a stretch of time as replies carry it: RFC 3339 and the owner's own words.
 func (o *mcpOwner) timeSpan(start, end time.Time) mcpTimeSpan {
-	return mcpTimeSpan{Start: rfc3339OrEmpty(start), End: rfc3339OrEmpty(end), Text: o.span(start, end)}
+	t := mcpTimeSpan{Start: rfc3339OrEmpty(start), End: rfc3339OrEmpty(end), Text: o.span(start, end)}
+	if !start.IsZero() && !end.IsZero() {
+		a, z := start.In(o.Loc), end.In(o.Loc)
+		t.Date, t.From, t.To = a.Format("2006-01-02"), a.Format("15:04"), z.Format("15:04")
+		if z.Format("2006-01-02") != t.Date && t.To == "00:00" {
+			t.To = "23:59" // a window to midnight: 24:00 is not a time a window accepts
+		}
+	}
+	return t
 }
 
 // statusText is a link's status in plain words. It matches what the owner reads on
@@ -150,6 +159,11 @@ type mcpTimeSpan struct {
 	Start string `json:"start" jsonschema:"RFC 3339"`
 	End   string `json:"end" jsonschema:"RFC 3339"`
 	Text  string `json:"text" jsonschema:"the same stretch in the owner's time zone, ready to show"`
+	// The same stretch as a window to pass back (check_personal_link_offer's windows), in the
+	// owner's zone, so nobody converts zones: the card's editor starts from these.
+	Date string `json:"date,omitempty" jsonschema:"the day it starts, YYYY-MM-DD, in the owner's time zone"`
+	From string `json:"from,omitempty" jsonschema:"start, HH:MM 24-hour, in the owner's time zone"`
+	To   string `json:"to,omitempty" jsonschema:"end, HH:MM 24-hour, in the owner's time zone"`
 }
 
 type mcpTimeAt struct {
@@ -189,7 +203,7 @@ func (h *Handler) mcpLinkView(ctx context.Context, o *mcpOwner, l *personallink.
 		b.Meeting = "meeting"
 	}
 	for _, w := range l.Windows {
-		b.Windows = append(b.Windows, mcpTimeSpan{Start: rfc3339OrEmpty(w.Start), End: rfc3339OrEmpty(w.End), Text: o.span(w.Start, w.End)})
+		b.Windows = append(b.Windows, o.timeSpan(w.Start, w.End))
 	}
 	if l.BookingID != "" {
 		var start string
@@ -292,6 +306,7 @@ type getPersonalLinkOut struct {
 	MessageToSend string `json:"message_to_send,omitempty" jsonschema:"a message the owner can paste to the guest, with the address in it"`
 	GuestEmail    string `json:"guest_email,omitempty"`
 	GuestPhone    string `json:"guest_phone,omitempty"`
+	EventType     string `json:"event_type,omitempty" jsonschema:"the meeting type's slug; absent when the guest picks from all the owner's types"`
 }
 
 func (h *Handler) mcpGetPersonalLink(ctx context.Context, _ *mcp.CallToolRequest, in getPersonalLinkIn) (*mcp.CallToolResult, getPersonalLinkOut, error) {
@@ -307,6 +322,9 @@ func (h *Handler) mcpGetPersonalLink(ctx context.Context, _ *mcp.CallToolRequest
 	out := getPersonalLinkOut{
 		mcpLinkBrief:  h.mcpLinkView(ctx, o, l, h.eventTypeNames(ctx, o.UserID)),
 		OwnerTimezone: o.zone(), GuestEmail: l.GuestEmail, GuestPhone: l.GuestPhone,
+	}
+	if !l.AllTypes {
+		_ = h.db.QueryRowContext(ctx, `SELECT slug FROM event_types WHERE id = ? AND user_id = ?`, l.EventTypeID, o.UserID).Scan(&out.EventType)
 	}
 	if l.Active() {
 		token, err := links.Token(ctx, o.UserID, l.ID)

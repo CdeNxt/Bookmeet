@@ -340,6 +340,14 @@ func (h *Handler) addAssistantCards(s *mcp.Server) {
 	}, h.mcpOwnerApprove)
 
 	mcp.AddTool(s, &mcp.Tool{
+		Name:        "card_meeting_types",
+		Title:       "Meeting types (card only)",
+		Description: "Used only by BookMeet's card, for its Meeting type button: the owner's meeting types to choose from. Not for the model, which has list_event_types.",
+		Annotations: toolReadOnly,
+		Meta:        mcp.Meta{"ui": map[string]any{"resourceUri": mcpCardURI, "visibility": []string{"app"}}},
+	}, h.mcpCardMeetingTypes)
+
+	mcp.AddTool(s, &mcp.Tool{
 		Name:        "show_my_calendar",
 		Title:       "Show my calendar (card only)",
 		Description: "Used only by BookMeet's card, for its Show my calendar button: the owner's busy times, usual hours and BookMeet bookings on the days a card is about. Not for the model: calls that do not come from the card are refused.",
@@ -351,4 +359,45 @@ func (h *Handler) addAssistantCards(s *mcp.Server) {
 // linkAddress is a personal link's guest address.
 func (h *Handler) linkAddress(token string) string {
 	return strings.TrimRight(h.publicURL(), "/") + "/i/" + token
+}
+
+// ── card_meeting_types: the card's Meeting type picker ──────────────────────────────
+
+type cardMeetingType struct {
+	Slug     string `json:"slug"`
+	Name     string `json:"name"`
+	Minutes  int    `json:"minutes"`
+	InPerson bool   `json:"in_person" jsonschema:"the meeting can be in person, so a place can be set"`
+}
+
+type cardMeetingTypesOut struct {
+	Types []cardMeetingType `json:"types"`
+}
+
+// mcpCardMeetingTypes lists the meeting types a personal link can be for: the same ones
+// offerType accepts, for the signed-in owner only.
+func (h *Handler) mcpCardMeetingTypes(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, cardMeetingTypesOut, error) {
+	o, err := h.mcpAssistantOwner(ctx)
+	if err != nil {
+		return nil, cardMeetingTypesOut{}, err
+	}
+	rows, err := h.db.QueryContext(ctx, `
+		SELECT slug, name, duration_minutes, location_type, allow_in_person
+		FROM event_types WHERE user_id = ? AND is_active = 1 AND is_public = 1 ORDER BY duration_minutes, name`, o.UserID)
+	if err != nil {
+		return nil, cardMeetingTypesOut{}, fmt.Errorf("owner event types: %w", err)
+	}
+	defer rows.Close()
+	out := cardMeetingTypesOut{Types: []cardMeetingType{}}
+	for rows.Next() {
+		var t cardMeetingType
+		var loc string
+		var inPerson bool
+		if err := rows.Scan(&t.Slug, &t.Name, &t.Minutes, &loc, &inPerson); err != nil {
+			return nil, cardMeetingTypesOut{}, err
+		}
+		t.InPerson = inPerson || loc == "in_person"
+		out.Types = append(out.Types, t)
+	}
+	return nil, out, rows.Err()
 }

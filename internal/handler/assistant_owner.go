@@ -1005,7 +1005,7 @@ func (s *ownerSession) renderPanel(d *ownerDraft) (string, telegram.Markup) {
 		case !s.exceptions:
 			b.WriteString("\n" + exceptionsOffHint)
 		default:
-			b.WriteString("\nYou asked for these outside your usual hours. Tap Allow to confirm you want to offer them.")
+			b.WriteString("\nYou asked for these outside your usual hours. Tap \"Allow outside my availability\" to confirm you want to offer them.")
 		}
 	}
 
@@ -1402,14 +1402,14 @@ func (s *ownerSession) tapDraft(ctx context.Context, d *ownerDraft, op, arg stri
 		// an exception: there would be nothing to offer, or nothing that books.
 		if s.exceptions && len(d.Outside) > 0 && !d.OutsideOK {
 			s.refreshPanel(ctx, d)
-			return "Some of these times are outside your usual hours. Tap Allow to confirm, or change them."
+			return "Some of these times are outside your usual hours. Tap \"Allow outside my availability\" to confirm, or change them."
 		}
 		if d.OutsideAll && !d.OutsideOK {
 			if !s.exceptions {
 				s.say(ctx, "Nothing was made: those times are outside your availability, so the link would offer nothing. "+exceptionsOffHint)
 				return "Outside your availability. No link made."
 			}
-			return "That's outside your availability. Tap Allow, or change the times."
+			return "That's outside your availability. Tap \"Allow outside my availability\", or change the times."
 		}
 		// Count again at the tap: the calendar may have filled since the panel was drawn.
 		s.analyse(ctx, d)

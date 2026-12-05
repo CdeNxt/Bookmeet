@@ -60,6 +60,7 @@ type mcpOfferCheck struct {
 	SkippedDays     []string         `json:"skipped_days,omitempty" jsonschema:"days given without times that the owner does not usually work, left out"`
 	PlaceOptions    []string         `json:"place_options,omitempty" jsonschema:"places found for place_query; show them to the owner and pass the one they pick as place"`
 	Place           string           `json:"place,omitempty" jsonschema:"the confirmed place the link will carry"`
+	CanHavePlace    bool             `json:"can_have_place,omitempty" jsonschema:"this meeting can be held in person, so place_query is accepted"`
 	PlaceUnverified bool             `json:"place_unverified,omitempty" jsonschema:"this server has no place search, so the place is taken as typed and unchecked"`
 	Advice          string           `json:"advice" jsonschema:"what to tell or ask the owner next"`
 }
@@ -236,7 +237,7 @@ func (h *Handler) checkOffer(ctx context.Context, o *mcpOwner, in mcpOfferIn) (*
 	// whole windows. With it off, the owner's hours decide and only the inside part is
 	// offered. Nothing the agent passes changes either.
 	exceptions := h.assistantExceptions(ctx)
-	out := &mcpOfferCheck{OwnerTimezone: o.zone(), Today: today, Meeting: et.Name, Minutes: et.Minutes, SkippedDays: skipped}
+	out := &mcpOfferCheck{OwnerTimezone: o.zone(), Today: today, Meeting: et.Name, Minutes: et.Minutes, SkippedDays: skipped, CanHavePlace: et.AllowInPerson}
 	var empty []string
 	rules, err := h.loadBookableEventType(ctx, et.Slug)
 	if err != nil {
@@ -252,7 +253,7 @@ func (h *Handler) checkOffer(ctx context.Context, o *mcpOwner, in mcpOfferIn) (*
 			}
 		}
 		c := mcpWindowCheck{
-			mcpTimeSpan: mcpTimeSpan{Start: rfc3339OrEmpty(w.start), End: rfc3339OrEmpty(w.end), Text: o.span(w.start, w.end)},
+			mcpTimeSpan: o.timeSpan(w.start, w.end),
 		}
 		offered := normal[i]
 		if exceptions {
@@ -360,6 +361,7 @@ type createPersonalLinkOut struct {
 	Expires       mcpTimeAt      `json:"expires"`
 	Replaced      bool           `json:"replaced,omitempty" jsonschema:"an existing link's offer was changed. It keeps its address, so the guest needs nothing new"`
 	Offer         *mcpOfferCheck `json:"offer"`
+	EventType     string         `json:"event_type,omitempty" jsonschema:"the meeting type's slug; absent when the guest picks from all the owner's types"`
 	// Approval is set instead of a link when only the owner's tap on the card can confirm it.
 	Approval *mcpApprovalOut `json:"approval,omitempty" jsonschema:"no link is made yet: the owner approves on the card"`
 }
@@ -461,7 +463,7 @@ func (h *Handler) mcpCreatePersonalLink(ctx context.Context, req *mcp.CallToolRe
 	return nil, createPersonalLinkOut{
 		LinkID: l.ID, URL: url, MessageToSend: "Here's a link to grab a time with me: " + url,
 		Expires:  mcpTimeAt{At: rfc3339OrEmpty(l.ExpiresAt), Text: o.when(l.ExpiresAt)},
-		Replaced: replaces != "", Offer: check,
+		Replaced: replaces != "", Offer: check, EventType: slugUnlessAll(et),
 	}, nil
 }
 
@@ -471,7 +473,7 @@ func (h *Handler) addAssistantCreateTools(s *mcp.Server) {
 		Title: "Check a personal link offer",
 		Description: "Preview a personal link before making it: check the days and times the owner wants to offer against their availability. " +
 			"Use it when the owner wants to see first or the days are unclear; when the guest and times are clear, call create_personal_link directly, which runs the same check. " +
-			"Pass guest_name when you know it: in apps that show BookMeet's card, the card then has the button that creates the link. " +
+			"In apps that show BookMeet's card, the card has the owner's buttons: change the meeting type, days, times or place, allow times outside their hours, create the link, or discard it; you are told what they tapped. Pass guest_name when you know it, or the card asks the owner for the name. " +
 			"Pass dates and clock times in the owner's own time zone; each window comes back with its weekday and date written out, so you can confirm with the owner that the days are right. " +
 			"Takes the same arguments as create_personal_link. Says per window how many times the guest would be offered, and whether a window is outside the owner's hours, beyond how far ahead they take bookings, or busy throughout. Changes nothing.",
 		Annotations: toolReadOnly,
@@ -518,7 +520,7 @@ func (h *Handler) askOwnerToConfirmLink(ctx context.Context, o *mcpOwner, et *ow
 			d.PlaceQuery = check.Place
 		}
 		s.analyse(ctx, d)
-		s.say(ctx, fmt.Sprintf("Your AI app asked for a link for %s with some times outside your usual hours. Tap Allow, then Create link, if you want it.", name))
+		s.say(ctx, fmt.Sprintf("Your AI app asked for a link for %s with some times outside your usual hours. Tap \"Allow outside my availability\", then \"Create link\", if you want it.", name))
 		if err := s.showPanel(ctx, d); err != nil {
 			h.logger.ErrorContext(ctx, "mcp: show panel to owner", "error", err)
 		}
@@ -538,4 +540,13 @@ func splitPlace(place string) (name, address string) {
 		name = place[:i]
 	}
 	return name, place
+}
+
+// slugUnlessAll is the type's slug to pass back as event_type, or "" when the link lets the
+// guest pick from all the owner's types.
+func slugUnlessAll(et *ownerEventType) string {
+	if et == nil || et.AllTypes {
+		return ""
+	}
+	return et.Slug
 }
