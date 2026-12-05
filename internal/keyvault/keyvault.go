@@ -22,6 +22,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"runtime/debug"
 
 	"golang.org/x/crypto/argon2"
 )
@@ -254,6 +255,10 @@ func deriveKEK(secret string, salt []byte, paramsJSON string) ([32]byte, error) 
 	raw := argon2.IDKey([]byte(secret), salt, p.T, p.M, p.P, 32)
 	var kek [32]byte
 	copy(kek[:], raw)
+	// The derivation just used p.M KiB (64 MB by default). Give it back before the next
+	// one: a new keystore derives twice, and holding both ran a 256 MB machine out of
+	// memory when an organisation was created beside the running server.
+	debug.FreeOSMemory()
 	return kek, nil
 }
 

@@ -11,6 +11,18 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ## [Unreleased]
 
+## [Bookmeet 1.29.1] - 2026-12-04
+
+### Fixed
+- **Creating an organisation no longer runs a small machine out of memory.** `calnode org
+  create` held about 150 MB at once (the new database's migration plus two 64 MB key
+  derivations), which restarted a 256 MB machine. Memory is now given back between the
+  steps; the peak is about 87 MB, and a test fails if it passes 96 MB.
+
+### Added
+- The start-up log says whether the operator console can be reached (`operator console
+  status=ready`, `off`, or that no owner has the operator address), without the address.
+
 ## [Bookmeet 1.29.0] - 2026-12-04
 
 ### Added

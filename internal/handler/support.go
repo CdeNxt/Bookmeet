@@ -30,6 +30,22 @@ func (h *Handler) SetOperator(email string) {
 	h.operatorEmail = strings.ToLower(strings.TrimSpace(email))
 }
 
+// OperatorStatus says, for the start-up log, whether the console can be reached: "off" (no
+// operator named), "ready" (the named address is the owner here) or "no owner has the
+// operator address". It never returns the address.
+func (h *Handler) OperatorStatus(ctx context.Context) string {
+	if h.operatorEmail == "" {
+		return "off"
+	}
+	var one int
+	if h.db.QueryRowContext(ctx, `
+		SELECT 1 FROM users WHERE is_owner = 1 AND archived_at IS NULL AND lower(email) = ?`,
+		h.operatorEmail).Scan(&one) != nil {
+		return "no owner has the operator address"
+	}
+	return "ready"
+}
+
 // isOperator reports whether a signed-in user of this organisation is the service operator:
 // the configured address, the workspace owner, in a browser session of their own.
 func (h *Handler) isOperator(u AuthUser) bool {

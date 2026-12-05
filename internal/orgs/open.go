@@ -42,6 +42,9 @@ func openOrg(l Layout, id int64, s Secrets, devMode bool) (*sql.DB, string, erro
 		_ = database.Close()
 		return nil, "", fmt.Errorf("orgs: migrate organisation %d: %w", id, err)
 	}
+	// Migrating a new database leaves tens of MB to collect. Collect it before the key
+	// derivation takes its 64 MB, not after: on a small machine the two do not fit together.
+	debug.FreeOSMemory()
 	vault, err := keyvault.Open(database, s.Platform, s.Recovery, devMode)
 	if err != nil {
 		_ = database.Close()

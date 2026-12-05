@@ -66,6 +66,7 @@ func Start(ctx context.Context, cfg *config.Config, secrets Secrets, central, de
 	}
 	first := m.build(DefaultOrg, defaultDB, cfg, nil, logger)
 	first.handler.SetOperator(operatorFromEnv()) // organisation 1 alone can hold the operator
+	logger.InfoContext(ctx, "operator console", "status", first.handler.OperatorStatus(ctx))
 	m.orgs[DefaultOrg] = first
 	m.syncCentral(ctx, first)
 	m.router = m.newRouter(cfg)
