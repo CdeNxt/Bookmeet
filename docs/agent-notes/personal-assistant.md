@@ -210,4 +210,20 @@ default). Off, links keep to the owner's usual hours and the assistant only repo
   is fetched for one link on a click (`GET /v1/personal-links/{id}/url`) and only while the
   link still works. Making and changing a link stays with the assistant, where the offer is
   checked against the owner's availability first. The nav entry shows when the assistant is on.
+- **A booked link's row carries its booking, and the Bookings page's own actions** (1.43.0).
+  The list adds who booked, when they booked and the meeting's start and end, read from the
+  booking, never copied onto the link. Reschedule and Cancel on the row are the Bookings
+  page's: one panel and one dialog in `frontend/src/lib/components/bookings`, used by both
+  pages, sending the same two requests (`PATCH /v1/bookings/{id}/reschedule`,
+  `POST /v1/bookings/{id}/cancel`). **Never give the links page its own version of either,
+  and never a links-only endpoint for them**: `booking-actions.test.ts` fails if a page
+  stops using the shared pair or calls the endpoints itself, and
+  `TestBookedLink_sameActionsAsAnyBooking` holds the server to the same result and mail for
+  a link's booking as for any other. So the owner may move a link's booking outside the
+  windows the guest was offered, exactly as on the Bookings page (the guest's own moves stay
+  inside them, `linkAllowsMove`).
+- **A cancelled booking gives its link back wherever the link is read** (`linkAfterCancel`):
+  the guest's page, the admin list and the AI app's link tools all call it, so none of them
+  says "booked" for a meeting that is off. It is the one place that applies "one active
+  booking per link" after a cancel; a new reader of links calls it too.
 - Details panels older than two weeks are deleted (`tidyDrafts`).

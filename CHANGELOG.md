@@ -11,6 +11,22 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ## [Unreleased]
 
+## [Bookmeet 1.43.0] - 2026-12-05
+
+### Added
+- **A booked personal link shows its booking, and you can move or cancel it right there.**
+  On the Personal links page a booked link now says who booked, when they booked it and
+  when the meeting is. Its row has the same Reschedule and Cancel as the Bookings page:
+  the same times offered, the same question before cancelling, the same emails to your
+  guest. They are the Bookings page's own panel and dialog, not a second version.
+- After you cancel, the link is open again at once (one booking at a time per link), so
+  your guest can pick another time until the link runs out. Your AI app's list of links
+  says the same.
+
+### Changed
+- The Reschedule and Cancel buttons on the Bookings page now have names a screen reader
+  can read.
+
 ## [Bookmeet 1.42.1] - 2026-12-05
 
 ### Security

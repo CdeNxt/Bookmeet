@@ -290,6 +290,13 @@ export type PersonalLink = {
 	outside_availability: boolean;
 	booking_id?: string;
 	booked_start?: string;
+	/** The booking made through the link: its end, when the guest booked it, who booked. */
+	booked_end?: string;
+	booked_at?: string;
+	booked_by_name?: string;
+	booked_by_email?: string;
+	/** The booked meeting type, which Reschedule looks times up by. */
+	booked_event_type_slug?: string;
 	last_opened_at?: string;
 	expires_at: string;
 	created_at: string;
