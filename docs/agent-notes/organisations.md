@@ -40,7 +40,7 @@ Code: `internal/orgs` (router, manager, central database, backups), `internal/ha
 | Platform secret and recovery secret | Wraps each organisation's own data key. `rotate-key` and `recover-key` cover every organisation |
 | `BASE_URL`, public URL, proxy settings | One service, one address |
 | Google and Microsoft OAuth app | One registered redirect address. Organisation 1's saved Google keys are used if the environment has none; an organisation's saved keys win |
-| Mail | An organisation with no mail settings sends through organisation 1's (or the environment's). Never copied into its database. Read at load: restart after changing it |
+| Mail: the BookMeet sender (`BOOKMEET_SENDER_ADDRESS`, `_NAME`, `_SMTP_HOST/PORT/USER/PASS/TLS/STARTTLS`, `_RESEND_KEY`) | The service's own address. An organisation with no mail settings of its own sends from it; blanking its settings falls back to it at once. Set when it has an address and a way to deliver. **Unset: such an organisation sends nothing** and the console says "BookMeet sender not set". It is never organisation 1's settings or `EMAIL_SMTP_*` (those are organisation 1's own): no organisation sends as another's owner. Never copied into a database. Server configuration: restart to change it |
 | Zoom app (environment only) | As Google |
 | `BOOKMEET_GOOGLE_PLACES_KEY` / routes key | Environment, shared; each organisation has its own daily cap |
 | Backup replica | See below |
@@ -94,8 +94,8 @@ stay. Without a deploy: set `BOOKMEET_ORGANISATIONS=off`.
   then counts for sign-in by email. Verify addresses first.
 - A sign-in link signs in whichever browser opens it, replacing another organisation's
   session. Ask for confirmation, and name the organisation in the email.
-- Organisations without mail settings send through the platform's mail, with names they
-  chose: needs verification and quotas.
+- Organisations without mail settings send from the BookMeet sender, with names they
+  chose in the text: needs verification and quotas.
 - SMTP, AI, CalDAV and LiveKit addresses may point into the private network. Use the
   strict resolver for organisations after the first.
 - Nothing limits how many public names one organisation takes.
@@ -105,6 +105,6 @@ stay. Without a deploy: set `BOOKMEET_ORGANISATIONS=off`.
   Others sign in by email until sign-up (M2).
 - Finding the owner of a token asks each organisation in turn. Fine for hundreds; index it
   centrally before thousands.
-- Mail, Google keys and workers are read at load; changes to organisation 1's reach others
-  after a restart.
+- Google keys and workers are read at load; changes to organisation 1's reach others
+  after a restart. The BookMeet sender is server configuration: restart to change it.
 - `calnode mcp` (stdio) and `reset-admin` act on organisation 1.

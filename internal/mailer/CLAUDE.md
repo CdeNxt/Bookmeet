@@ -25,3 +25,12 @@ The rule: a Resend API key selects HTTPS, else an SMTP host selects SMTP, else `
   (`TestICSAttachmentKeepsItsMethodParameter`).
 - Adding a secret to email settings: use `storeEmailSecret`, and make the JSON field a
   **pointer** so "omitted" (keep) stays distinguishable from `""` (clear).
+
+## The BookMeet sender
+
+On the shared service an organisation with no mail settings of its own sends from the
+BookMeet sender (`BOOKMEET_SENDER_*`, `Manager.platformMail`, `Handler.SetPlatformMail`).
+Until it is set, such an organisation sends nothing (`Noop`). **Never fall back to another
+organisation's settings**, the first one's included: its owner's address would appear on
+strangers' mail (`internal/orgs/sender_test.go`). The sender goes through `BuildMailer`
+like any other configuration.

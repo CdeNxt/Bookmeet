@@ -382,9 +382,15 @@ func (h *Handler) PatchEmailSettings(w http.ResponseWriter, r *http.Request) {
 			h.writeError(w, http.StatusInternalServerError, "internal error")
 			return
 		}
-		if cfg == nil {
+		switch {
+		case cfg == nil && h.platformMail != nil:
+			// Blank settings fall back to the BookMeet sender at once, no restart.
+			m, _ := h.BuildMailer(*h.platformMail)
+			h.live.Swap(m)
+			h.logger.InfoContext(r.Context(), "mailer: back to the BookMeet sender")
+		case cfg == nil:
 			h.live.Swap(&mailer.Noop{})
-		} else {
+		default:
 			m, transport := h.BuildMailer(*cfg)
 			h.live.Swap(m)
 			h.logger.InfoContext(r.Context(), "mailer: reconfigured", "transport", string(transport))

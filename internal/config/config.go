@@ -39,6 +39,20 @@ type Config struct {
 	EmailFrom       string
 	EmailFromName   string
 
+	// The BookMeet sender: the service's own address, which every organisation sends from
+	// unless it has mail settings of its own. Set when it has an address and a way to
+	// deliver (an SMTP host or a Resend key). Separate from EMAIL_SMTP_*, which seed the
+	// first organisation's own settings.
+	SenderAddress      string
+	SenderName         string
+	SenderSMTPHost     string
+	SenderSMTPPort     string
+	SenderSMTPUser     string
+	SenderSMTPPass     string
+	SenderSMTPTLS      bool
+	SenderSMTPStartTLS bool
+	SenderResendKey    string
+
 	// Google OAuth (calendar + sign-in)
 	GoogleClientID     string
 	GoogleClientSecret string
@@ -128,6 +142,16 @@ func Load() *Config {
 		SMTPStartTLS:    getBool("EMAIL_SMTP_STARTTLS", false),
 		EmailFrom:       getEnv("EMAIL_FROM_ADDRESS", "bookings@localhost"),
 		EmailFromName:   getEnv("EMAIL_FROM_NAME", "Bookmeet"),
+
+		SenderAddress:      getEnv("BOOKMEET_SENDER_ADDRESS", ""),
+		SenderName:         getEnv("BOOKMEET_SENDER_NAME", "BookMeet"),
+		SenderSMTPHost:     getEnv("BOOKMEET_SENDER_SMTP_HOST", ""),
+		SenderSMTPPort:     getEnv("BOOKMEET_SENDER_SMTP_PORT", "587"),
+		SenderSMTPUser:     getEnv("BOOKMEET_SENDER_SMTP_USER", ""),
+		SenderSMTPPass:     getEnv("BOOKMEET_SENDER_SMTP_PASS", ""),
+		SenderSMTPTLS:      getBool("BOOKMEET_SENDER_SMTP_TLS", false),
+		SenderSMTPStartTLS: getBool("BOOKMEET_SENDER_SMTP_STARTTLS", true),
+		SenderResendKey:    getEnv("BOOKMEET_SENDER_RESEND_KEY", ""),
 
 		GoogleClientID:     getEnv("GOOGLE_CLIENT_ID", ""),
 		GoogleClientSecret: getEnv("GOOGLE_CLIENT_SECRET", ""),

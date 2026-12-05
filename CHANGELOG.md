@@ -11,6 +11,22 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ## [Unreleased]
 
+## [Bookmeet 1.32.0] - 2026-12-04
+
+### Added
+- **The BookMeet sender.** The service has its own address to send from, set on the server
+  (`BOOKMEET_SENDER_ADDRESS`, `BOOKMEET_SENDER_NAME`, and either `BOOKMEET_SENDER_SMTP_*`
+  or `BOOKMEET_SENDER_RESEND_KEY`). An organisation with no mail settings of its own sends
+  from it, and blanking its settings falls back to it at once, without a restart.
+- The operator's console says "BookMeet sender not set" until it is, and shows for each
+  account whether its email goes from its own settings, from BookMeet, or not at all.
+
+### Changed
+- **An organisation never sends through another organisation's mail settings.** Before, one
+  without settings sent through the first organisation's, under its owner's address. Now it
+  sends from the BookMeet sender, and nothing until that is set. The first organisation's
+  own settings are untouched.
+
 ## [Bookmeet 1.31.0] - 2026-12-04
 
 ### Changed

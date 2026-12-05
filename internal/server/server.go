@@ -148,17 +148,18 @@ func BuildHandler(ctx context.Context, cfg *config.Config, db *sql.DB, logger *s
 		seedSMTPToDB(db, cfg, encKey, logger)
 
 	case o.platformMail != nil:
-		// An organisation with no mail settings of its own sends through the
-		// service's. Never written to its database, so its admin cannot read them.
+		// An organisation with no mail settings of its own sends from the BookMeet
+		// sender. Never written to its database, so its admin cannot read them.
 		m, _ := h.BuildMailer(*o.platformMail)
 		live.Swap(m)
-		logger.Info("mailer: using the service's mail settings")
+		logger.Info("mailer: using the BookMeet sender")
 
 	default:
 		logger.Info("mailer: not configured — configure SMTP in Settings or set EMAIL_SMTP_HOST")
 	}
 
 	h.SetMailer(live, cfg.BaseURL)
+	h.SetPlatformMail(o.platformMail)
 
 	drain := func() {}
 	whs, err := webhook.New(db, cfg.EncryptionKey)

@@ -67,7 +67,7 @@ func Start(ctx context.Context, cfg *config.Config, secrets Secrets, central, de
 		failed:   map[int64]bool{},
 		onChange: onChange,
 	}
-	first := m.build(DefaultOrg, defaultDB, cfg, nil, logger)
+	first := m.build(DefaultOrg, defaultDB, cfg, m.platformMail(), logger)
 	first.handler.SetOperator(operatorFromEnv()) // organisation 1 alone can hold the operator
 	logger.InfoContext(ctx, "operator console", "status", first.handler.OperatorStatus(ctx))
 	m.orgs[DefaultOrg] = first
@@ -248,24 +248,18 @@ func (m *Manager) load(u *unlocked) (o *organisation, err error) {
 	return m.build(id, u.db, &cfg, platformMail, m.logger.With("organisation", id)), nil
 }
 
-// platformMail is the service's mail settings: organisation 1's saved ones, else the
-// environment's.
+// platformMail is the BookMeet sender: the service's own address and how it delivers, from
+// the server's configuration. Nil until it is set. It is never the first organisation's
+// own mail settings: an organisation must not send as another one's owner.
 func (m *Manager) platformMail() *handler.SMTPConfig {
-	var key [32]byte
-	if b, err := hex.DecodeString(m.cfg.EncryptionKey); err == nil {
-		copy(key[:], b)
-	}
-	if first := m.get(DefaultOrg); first != nil {
-		if s, err := handler.LoadEmailSettingsFromDB(first.db, key); err == nil && s != nil {
-			return s
-		}
-	}
-	if m.cfg.SMTPHost == "" {
+	c := &m.cfg
+	if c.SenderAddress == "" || (c.SenderSMTPHost == "" && c.SenderResendKey == "") {
 		return nil
 	}
 	return &handler.SMTPConfig{
-		Host: m.cfg.SMTPHost, Port: m.cfg.SMTPPort, User: m.cfg.SMTPUser, Pass: m.cfg.SMTPPass,
-		TLS: m.cfg.SMTPTLS, StartTLS: m.cfg.SMTPStartTLS, From: m.cfg.EmailFrom, FromName: m.cfg.EmailFromName,
+		Host: c.SenderSMTPHost, Port: c.SenderSMTPPort, User: c.SenderSMTPUser, Pass: c.SenderSMTPPass,
+		TLS: c.SenderSMTPTLS, StartTLS: c.SenderSMTPStartTLS,
+		From: c.SenderAddress, FromName: c.SenderName, ResendAPIKey: c.SenderResendKey,
 	}
 }
 
