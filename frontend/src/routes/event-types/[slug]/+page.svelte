@@ -4,7 +4,7 @@
 	import { goto } from '$app/navigation';
 	import { base } from '$app/paths';
 	import { api, type EventType, type EventTypeHost, type TeamMember, type Team, type CalendarStatus, type ZoomStatus } from '$lib/api';
-	import { locationValueAfterTypeChange } from '$lib/event-type-location';
+	import { locationChoices, locationValueAfterTypeChange, someChoiceNeedsConnecting, LOCATION_LABELS } from '$lib/event-type-location';
 	import { currentUser } from '$lib/stores';
 	import { Button, buttonVariants } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
@@ -19,21 +19,6 @@
 	import QuestionsPanel from '$lib/components/event-types/QuestionsPanel.svelte';
 	import EmbedPanel from '$lib/components/event-types/EmbedPanel.svelte';
 	import { ConfirmDialog } from '$lib/components/ui/confirm-dialog';
-
-	// Ordered by expected usage. 'custom_video' is retired from the picker but the
-	// backend still renders any legacy event types that use it.
-	const LOCATION_TYPES = [
-		{ value: 'zoom',         label: 'Zoom' },
-		{ value: 'teams',        label: 'Microsoft Teams' },
-		{ value: 'google_meet',  label: 'Google Meet' },
-		// BookMeet's own video is not offered (docs/parked/built-in-video.md). It stays in
-		// this list only to name the location of a meeting type that still has it; the picker
-		// below leaves it out for every other type, and the server refuses it.
-		{ value: 'livekit',      label: 'BookMeet video (no longer offered)' },
-		{ value: 'phone',        label: 'Phone call' },
-		{ value: 'link',         label: 'Video link' },
-		{ value: 'in_person',    label: 'In person' },
-	];
 
 	const LOCATION_NEEDS_VALUE: Record<string, string> = {
 		link: 'Meeting URL', zoom: 'Zoom link', google_meet: 'Meet link',
@@ -116,6 +101,11 @@
 
 	// Price is edited in major units (e.g. dollars); stored as integer cents.
 	let priceMajor = $state('0');
+
+	// The location list comes from the server with what works for this meeting type's
+	// owner (spec E4); see locationChoices.
+	const locChoices = $derived(locationChoices(et?.location_options, et?.location_type));
+	const locNeedsConnecting = $derived(someChoiceNeedsConnecting(et?.location_options, et?.location_type));
 
 	// Choosing a different kind of place empties the field (see locationValueAfterTypeChange).
 	function locationTypeChanged(next: string) {
@@ -637,7 +627,7 @@
 		{#if et.slot_interval_minutes !== et.duration_minutes}
 			<dt class="text-muted-foreground">Slot interval</dt><dd>{et.slot_interval_minutes} min</dd>
 		{/if}
-		<dt class="text-muted-foreground">Location</dt><dd>{LOCATION_TYPES.find((l) => l.value === et?.location_type)?.label ?? et.location_type}{#if et.location_value} · {et.location_value}{/if}</dd>
+		<dt class="text-muted-foreground">Location</dt><dd>{LOCATION_LABELS[et.location_type] ?? et.location_type}{#if et.location_value} · {et.location_value}{/if}</dd>
 		<dt class="text-muted-foreground">Routing</dt><dd class="capitalize">{et.routing_mode.replace('_', ' ')}</dd>
 		<dt class="text-muted-foreground">Status</dt><dd>{et.is_active ? 'Active' : 'Inactive'} · {et.is_public ? 'Shown on booking page' : 'Not listed on booking page; still bookable by its own link'}</dd>
 		<dt class="text-muted-foreground">Booking page</dt><dd><a href="/book/{et.slug}" target="_blank" rel="noopener" class="text-primary underline">/book/{et.slug}</a></dd>
@@ -768,14 +758,22 @@
 					<Label for="et-loc">Type</Label>
 					<Select.Root type="single" value={form.location_type} onValueChange={locationTypeChanged}>
 						<Select.Trigger id="et-loc" class="w-full">
-							{LOCATION_TYPES.find((lt) => lt.value === form.location_type)?.label ?? 'Select…'}
+							{LOCATION_LABELS[form.location_type] ?? 'Select…'}
 						</Select.Trigger>
 						<Select.Content>
-							{#each LOCATION_TYPES.filter((lt) => lt.value !== 'livekit' || form.location_type === 'livekit') as lt}
-								<Select.Item value={lt.value} label={lt.label}>{lt.label}</Select.Item>
+							{#each locChoices as lt}
+								<Select.Item value={lt.value} label={lt.label} disabled={lt.disabled} data-location-choice={lt.value}>
+									<span>{lt.label}</span>
+									{#if lt.hint}<span class="ml-2 text-xs text-muted-foreground" data-location-hint>{lt.hint}</span>{/if}
+								</Select.Item>
 							{/each}
 						</Select.Content>
 					</Select.Root>
+					{#if locNeedsConnecting && !editingForOwner}
+						<p class="text-xs text-muted-foreground" data-location-connect>
+							Greyed choices need connecting first, on the <a href="{base}/calendar" class="underline">Calendar page</a>.
+						</p>
+					{/if}
 				</div>
 				<div class="space-y-1.5">
 					{#if isOnlineMeeting(form.location_type)}

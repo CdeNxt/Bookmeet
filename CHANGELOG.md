@@ -11,6 +11,21 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ## [Unreleased]
 
+## [Bookmeet 1.47.0] - 2026-12-05
+
+### Changed
+- **The location list shows what works (part E4).** On a meeting type, Google Meet, Zoom
+  and Microsoft Teams are greyed when BookMeet can't make their link for this person yet,
+  each with the next step beside it: "Connect Google Calendar", "Connect Zoom", "Connect
+  Microsoft", or "Not available yet" where there is nothing to connect. A greyed choice
+  can't be picked. A line under the list points to the Calendar page.
+- **Google Meet is first in the list.** A new meeting type already starts on Google Meet
+  when a Google Calendar is connected; a test now holds that it wins over Zoom.
+- The list and what works come from the server (`location_options` on a meeting type), for
+  the meeting type's owner, so the page and the save check can't disagree. A meeting type
+  saved with a pasted Zoom, Meet or Teams link keeps it and can still be saved. A pasted
+  link for a new one goes under "Video link".
+
 ## [Bookmeet 1.46.0] - 2026-12-05
 
 ### Changed

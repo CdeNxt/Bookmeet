@@ -96,6 +96,9 @@ type eventTypeJSON struct {
 	// after the event type switched to Calnode-sent invites: bookers get no invite until
 	// Settings → Email is fixed, so the editor warns.
 	InviteSenderReady bool `json:"invite_sender_ready"`
+	// LocationOptions is, on the single-event-type GET, the location list for this
+	// meeting type's owner and which choices can work for them (location_options.go).
+	LocationOptions []LocationOption `json:"location_options,omitempty"`
 }
 
 type rowScanner interface {
@@ -506,6 +509,7 @@ func (h *Handler) GetEventType(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	et.InviteSenderReady = h.inviteSenderReady(r.Context())
+	et.LocationOptions = h.locationOptions(r.Context(), et.OwnerID)
 	if err := h.loadReminders(r.Context(), et.ID, et); err != nil {
 		h.logger.ErrorContext(r.Context(), "get event type: load reminders", "error", err)
 		h.writeError(w, http.StatusInternalServerError, "internal error")
