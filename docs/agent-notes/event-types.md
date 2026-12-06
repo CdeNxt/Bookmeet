@@ -74,3 +74,21 @@ calendar permission already asked for.
   the call fails, the guest's email carries the typed-in fallback link or none, and nothing
   re-sends it. The save check looks at the owner's calendar; a round-robin host without
   Google gets no Meet link.
+
+## The location list shows what works (`location_options`, 1.47.0)
+
+`locationOptions` (`internal/handler/location_options.go`) is the one list of locations a
+meeting type can have, in page order (Google Meet first), each with `works` and, when it
+can't, `needs` (`connect_google`, `connect_microsoft`, `connect_zoom`, `not_available`). It
+is worked out for the meeting type's **owner** and sent on the single meeting type GET. The
+admin greys what doesn't work and shows the next step (`locationChoices` in
+`frontend/src/lib/event-type-location.ts`); it never greys the type a meeting type is saved
+with.
+
+- **It must agree with `validateLocation`** for an empty link: "works" means saving it with
+  nothing typed in is accepted. `TestLocationOptions_agreeWithWhatSavingAccepts` saves each
+  one and compares. Change one, change the other.
+- **A new kind of location** is added in `locationOptions` and `LOCATION_LABELS`, not in the
+  page.
+- The server still accepts Zoom, Meet or Teams with a pasted link through the API and for a
+  meeting type that already has one. The page steers a new pasted link to "Video link".

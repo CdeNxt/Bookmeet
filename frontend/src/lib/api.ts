@@ -61,6 +61,9 @@ export type EventType = {
 	invite_sender_ready?: boolean;
 	location_type: string;
 	location_value?: string;
+	/** The location list for this meeting type's owner and which choices can work for
+	 *  them. Only returned on the single event type GET. */
+	location_options?: import('./event-type-location').LocationOption[];
 	buffer_before_minutes: number;
 	buffer_after_minutes: number;
 	/** Extra time reserved only for in-person bookings, on top of the basic buffers. */
