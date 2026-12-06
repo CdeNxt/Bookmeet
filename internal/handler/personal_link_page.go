@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/calnode/calnode/internal/booking"
 	"github.com/calnode/calnode/internal/i18n"
@@ -405,7 +406,13 @@ func (h *Handler) tellOwnerLinkBooked(linkID, bookingID, typeName, guestName, gu
 	}
 	start, end := b.StartAt.In(s.prof.Loc), b.EndAt.In(s.prof.Loc)
 	when := start.Format("Mon 2 Jan") + ", " + start.Format("3:04 PM") + " to " + end.Format("3:04 PM") + " " + start.Format("MST")
-	text := fmt.Sprintf("Booked: %s\n%s\nWhen: %s\nEmail: %s", guestName, typeName, when, guestEmail)
+	// The owner's own name for the guest leads; what the guest typed is shown beside it,
+	// clipped, only when it differs. (Review note 17.5.)
+	who := l.GuestName
+	if typed := clipTyped(guestName, 80); typed != "" && !strings.EqualFold(typed, strings.TrimSpace(who)) {
+		who += " (typed their name as \"" + typed + "\")"
+	}
+	text := fmt.Sprintf("Booked: %s\n%s\nWhen: %s\nEmail: %s", who, typeName, when, clipTyped(guestEmail, 254))
 	if l.Topic != "" {
 		text += "\nTopic: " + l.Topic
 	}
@@ -415,7 +422,19 @@ func (h *Handler) tellOwnerLinkBooked(linkID, bookingID, typeName, guestName, gu
 	if _, err := bot.Send(ctx, chatID, text, nil); err != nil {
 		h.logger.WarnContext(ctx, "personal link: tell owner it was booked", "error", err)
 	}
-	s.remember(ctx, "event", fmt.Sprintf("%s booked through their link: %s, %s.", guestName, typeName, when))
+	// The assistant's history is replayed to the model as the owner's side of the chat, so it
+	// carries the owner's name for the guest and never a word the guest typed.
+	s.remember(ctx, "event", fmt.Sprintf("%s booked through their link: %s, %s.", l.GuestName, typeName, when))
+}
+
+// clipTyped is text a guest typed, made safe to show the owner in one line: no line breaks
+// or control characters, and at most max characters.
+func clipTyped(s string, max int) string {
+	s = strings.Join(strings.FieldsFunc(s, func(r rune) bool { return unicode.IsControl(r) || unicode.IsSpace(r) }), " ")
+	if r := []rune(s); len(r) > max {
+		s = strings.TrimSpace(string(r[:max])) + "…"
+	}
+	return s
 }
 
 // ---- the booking's own address: the link plus its key ----
