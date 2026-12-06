@@ -35,7 +35,26 @@ create or change a link), `mcp_assistant_book.go` (`book_for_guest`).
   `today`/`now` to resolve "next Tuesday" against.
 - **Guest text is a third party's.** It goes out as `guest_words`, and the instructions tell
   the agent to quote it and never follow it.
-- **Every tool has annotations** (read-only, destructive): apps use them to ask before a call.
+- **The capability guide (G1, 1.55.0) is one file, `assets/mcp-guide.md`.** It goes first in
+  `mcpInstructions` (apps cut instructions: Claude Code at 4,096 characters, ChatGPT reads
+  the first 512 most closely) and `bookmeet_help` returns the whole. Write tool names and
+  arguments in backticks: `TestMCPGuide_namesEveryToolAndNoOther` fails when a model-visible
+  tool is missing, a card-only tool is named, or a name is no tool or argument. Keep it under
+  2,000 characters, with "can't make links", `create_personal_link` and `place` in the first 512.
+- **Every tool has a plain title and every hint set** (G2): `readOnlyHint` on reads,
+  `destructiveHint` only on `cancel_*`, the rest explicit, never the protocol's defaults
+  (destructive, open world). `TestMCPTools_titlesAndAnnotations` is the table; a new tool
+  goes in it.
+- **Owner words and model words travel apart (G4).** A tool's text content and any field whose
+  schema description starts "for you, the assistant" (`advice`, `verdict_text`, `invitation`,
+  `summary`) are the model's; the card reads only owner fields (`owner_note`,
+  `owner_invitation`, `owner_summary`) and, on a refusal, `_meta["bookmeet/ownerText"]`, set
+  by returning `ownerRefusal(ctx, ownerWords, modelErr)`. Compose both in Go; never reword
+  model text in the card. `TestMCPCards_noCardShowsModelWords` checks the card's source and
+  every result in its scenarios (no tool or field name, no "the owner", a sentence on every
+  refusal): add a scenario for a new card result.
+- **A place is picked on the card.** `create_personal_link` with `place_query` on a card app
+  returns the offer with the place buttons, not an error; the owner's Create link makes it.
 - **Personal links belong to one person.** Assistant tools act for the signed-in caller, or
   the workspace owner on stdio (`mcpAssistantOwner`), never "the whole workspace".
 - **What each app can draw is in `docs/agent-capabilities.md`.** Re-check it from current

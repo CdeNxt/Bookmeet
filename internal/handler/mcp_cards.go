@@ -332,7 +332,7 @@ func (h *Handler) addAssistantCards(s *mcp.Server) {
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name:  "owner_approve",
-		Title: "Owner approval (card only)",
+		Title: "Approve (BookMeet card only)",
 		Description: "Used only by BookMeet's card, when the owner taps Allow. Not for the model: calls that do not come from the card are refused. " +
 			"To ask for an approval, call the tool the owner wanted (create_personal_link or book_for_guest); the card shows the Allow button.",
 		Annotations: toolWrites,
@@ -349,7 +349,7 @@ func (h *Handler) addAssistantCards(s *mcp.Server) {
 
 	mcp.AddTool(s, withCard(&mcp.Tool{
 		Name:  "show_calendar",
-		Title: "Show my calendar (BookMeet)",
+		Title: "Show my calendar in BookMeet",
 		Description: "Show the owner's calendar for a day or up to a week the way BookMeet sees it: the hours they take meetings, when they are busy, and when a meeting could be booked. " +
 			"In apps that show BookMeet's cards it draws the calendar card; everywhere the reply also says each day in words. " +
 			"Use this, rather than a Google Calendar or other calendar connector, when the owner asks to see their calendar, availability, free time or booking hours and BookMeet, booking, a meeting they might offer or a personal link is what they are talking about: only BookMeet knows their booking hours, minimum notice, buffers and bookings. " +

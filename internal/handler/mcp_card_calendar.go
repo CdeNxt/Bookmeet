@@ -306,7 +306,9 @@ type showCalendarDay struct {
 	Hours   []string `json:"booking_hours" jsonschema:"the hours the owner takes meetings that day; empty on a day off"`
 	Busy    []string `json:"busy" jsonschema:"when the owner is busy, from their calendars and their BookMeet bookings; times only"`
 	Open    []string `json:"open" jsonschema:"when the meeting could be booked, after the owner's hours, minimum notice, buffers and busy times"`
-	Summary string   `json:"summary" jsonschema:"the day in one sentence, ready to say"`
+	Summary string   `json:"summary" jsonschema:"for you, the assistant, not shown to the owner: the day in one sentence, ready to say"`
+	// OwnerSummary is the same sentence to the owner, for BookMeet's card.
+	OwnerSummary string `json:"owner_summary" jsonschema:"the same in the owner's words, for BookMeet's card"`
 }
 
 type showCalendarOut struct {
@@ -412,7 +414,8 @@ func (h *Handler) mcpShowCalendar(ctx context.Context, _ *mcp.CallToolRequest, i
 			day.Open = append(day.Open, stretch(w.Start, w.End))
 		}
 		var parts []string
-		if len(day.Hours) == 0 {
+		dayOff := len(day.Hours) == 0
+		if dayOff {
 			parts = append(parts, "not a day the owner takes meetings")
 		} else {
 			parts = append(parts, "booking hours "+strings.Join(day.Hours, " and "))
@@ -426,6 +429,10 @@ func (h *Handler) mcpShowCalendar(ctx context.Context, _ *mcp.CallToolRequest, i
 			parts = append(parts, "no time open for "+name)
 		}
 		day.Summary = day.Text + ": " + strings.Join(parts, "; ") + "."
+		if dayOff {
+			parts[0] = "not a day you take meetings"
+		}
+		day.OwnerSummary = day.Text + ": " + strings.Join(parts, "; ") + "."
 		out.Days = append(out.Days, day)
 		out.Dates = append(out.Dates, day.Date)
 	}

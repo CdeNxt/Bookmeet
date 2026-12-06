@@ -258,6 +258,7 @@ func toolCases(v *tenant) map[string]map[string]any {
 	window := []map[string]any{{"date": "2031-03-03", "start": "10:00", "end": "11:00"}}
 	return map[string]map[string]any{
 		"list_event_types":          {},
+		"bookmeet_help":             {},
 		"get_event_type":            {"event_type_id": v.slug},
 		"get_available_slots":       {"event_type_id": v.slug},
 		"get_booking":               {"booking_id": v.bookingID},
