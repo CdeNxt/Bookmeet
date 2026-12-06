@@ -1,3 +1,16 @@
+{{/*
+  siteIcons: BookMeet's own tab and home-screen icons, on every public page. An
+  organisation's logo (/branding/logo) is shown in the page, never as the tab icon, so
+  there is nothing of theirs to keep here. The PNGs are the admin's static files: they are
+  served under /admin/ to anyone, signed in or not, and so need no route of their own.
+  No manifest: only the admin installs as an app.
+*/}}
+{{define "siteIcons"}}<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="/admin/icons/favicon-32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="/admin/icons/favicon-16.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/admin/icons/apple-touch-icon.png">{{end}}
+
 {{/* Native skin/config must be shared by every public page, including directories. */}}
 {{define "publicSkinHead"}}
 <meta name="bookmeet-theme" content="{{.PublicTheme}}">
