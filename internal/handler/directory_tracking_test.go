@@ -60,8 +60,13 @@ func TestDirectoryPages_headHTMLAndCSP(t *testing.T) {
 			manageReq.SetPathValue("token", "invalid")
 			h.ManagePage(manageRec, manageReq)
 			wantCSP := bookRec.Header().Get("Content-Security-Policy")
-			if bookRec.Code != http.StatusOK || manageRec.Code != http.StatusOK || wantCSP == "" || manageRec.Header().Get("Content-Security-Policy") != wantCSP {
-				t.Fatal("booking/manage CSP baseline missing or inconsistent")
+			if bookRec.Code != http.StatusOK || manageRec.Code != http.StatusOK || wantCSP == "" {
+				t.Fatal("booking/manage CSP baseline missing")
+			}
+			// The manage page's address carries the booking's key, so it loads no tracking
+			// and keeps the strict policy whatever is configured (review note 17.3).
+			if got := manageRec.Header().Get("Content-Security-Policy"); got != strictCSP {
+				t.Fatalf("manage page CSP = %q; want the strict policy", got)
 			}
 			if tc.strict && wantCSP != strictCSP {
 				t.Fatalf("empty settings must preserve strict CSP: %q", wantCSP)

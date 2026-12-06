@@ -256,3 +256,9 @@ default). Off, links keep to the owner's usual hours and the assistant only repo
 - Filtering is done in the browser over the list the server already sent: the list is one
   person's own links, so there is nothing to withhold. If the list is ever paged, the
   filter and search must move to the server with it.
+
+## What a guest typed never goes into the assistant's history
+
+`assistant_messages` rows with role `event` are replayed to the model as the owner's side of
+the chat. Write them with the owner's own name for the guest (`l.GuestName`), never with text
+a guest typed. Text a guest typed that is shown to the owner goes through `clipTyped`.

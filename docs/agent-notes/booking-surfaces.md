@@ -49,3 +49,9 @@ the LLM does NL→constraints only (never time math), sees only computed availab
 raw calendar data), and `<think>` reasoning is stripped. Shared `.asst-*` styles are in
 `booking.css`; the base prompt (`assistantBaseRules`) is code-owned, admins only append
 "Additional instructions". Off by default — `getLLM()` nil → the picker is the fallback.
+
+## Pages whose address is a secret load no tracking
+
+`/i/{token}` and `/manage/{token}` get their tracking from `trackingForPage(ctx, true)`, which
+is always empty: no Google tags and no custom head HTML, because both would see the address.
+A new public page reached by a token does the same; never call `loadTrackingSettings` on one.

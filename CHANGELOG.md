@@ -11,6 +11,19 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ## [Unreleased]
 
+## [Bookmeet 1.49.1] - 2026-12-05
+
+### Security
+- **No tracking on a page whose address is a secret (review note 17.3).** A personal link
+  (`/i/{token}`) and a booking's manage page (`/manage/{token}`) no longer load Google
+  Analytics, Google Tag Manager or the custom head HTML, whatever the tracking settings say.
+  Those tags send the page's address with every hit, which would hand the link or the
+  cancel-and-reschedule key to a third party. Public booking pages are unchanged.
+- **A guest's typed name stays out of the assistant's history (review note 17.5).** When a
+  guest books through a personal link, the line left for the Telegram assistant names them
+  as the owner did, never as they typed. The owner's Telegram note shows the typed name
+  beside it only when it differs, on one line and cut to 80 characters.
+
 ## [Bookmeet 1.49.0] - 2026-12-05
 
 ### Added

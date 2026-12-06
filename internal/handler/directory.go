@@ -48,9 +48,12 @@ type directoryPageData struct {
 	Members   []directoryMember // team page only
 	Items     []directoryItem
 	// Notice replaces the list with one sentence: a personal link that cannot be booked.
-	Notice     string
-	CSSVersion string
-	T          func(string) string
+	Notice string
+	// SecretAddress marks a page served at an address that is itself a secret (a personal
+	// link): it loads no tracking. See trackingForPage.
+	SecretAddress bool
+	CSSVersion    string
+	T             func(string) string
 
 	HeadHTML         template.HTML
 	GTMContainerID   string
@@ -100,7 +103,7 @@ func (h *Handler) directoryItems(ctx context.Context, loc *i18n.Locale, where st
 }
 
 func (h *Handler) renderDirectory(w http.ResponseWriter, r *http.Request, data directoryPageData) {
-	track := h.loadTrackingSettings(r.Context())
+	track := h.trackingForPage(r.Context(), data.SecretAddress)
 	brand := h.loadBranding(r.Context())
 	loc := h.resolveLocaleWithFallback(r, brand.FallbackLocale)
 	data.Locale = loc.Code
