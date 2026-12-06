@@ -11,6 +11,15 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ## [Unreleased]
 
+## [Bookmeet 1.51.0] - 2026-12-05
+
+### Added
+- **BookMeet's logo in the browser tab and on the home screen** (J, 2026-12-05, F9). The admin
+  has a real `.ico`, PNG tab icons, a 180 px iPhone home-screen icon and an app manifest with
+  192 and 512 icons (plain and maskable), so "Add to Home Screen" and "Install app" save the
+  logo under the name BookMeet. Public booking pages carry the tab icons too. `/favicon.ico`
+  now answers with a real `.ico` instead of the SVG.
+
 ## [Bookmeet 1.50.0] - 2026-12-05
 
 From J's phone testing (spec items F3, F4, F5, F7, F8).
