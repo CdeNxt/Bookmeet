@@ -63,9 +63,10 @@ Code: `internal/orgs/console_tailnet.go`, tests `console_tailnet_test.go`, start
   `<meta name="bookmeet-console">` in the page it serves there; `$lib/console-door.ts` reads
   it and the layout then draws only the console (no navigation, no sign-in, no call to the
   customer app). It is a hint for what to draw. The listener authorises every request.
-- **On Fly** (`entrypoint.sh`, `TAILSCALE_SERVE`): production joins as `bookmeet-console`
-  and serves the console on 443 and nothing else (`console`); staging keeps the app on 443
-  and adds the console on 8443 (`app+console`). `tailscale serve reset` runs first on every
+- **On Fly** (`entrypoint.sh`, `TAILSCALE_SERVE`): staging keeps the app on 443 and adds the console on 8443
+  (`app+console`). **Production is not switched on yet**: its `fly.toml` gets `TAILSCALE=1`,
+  `BOOKMEET_CONSOLE=tailnet`, `TAILSCALE_HOSTNAME=bookmeet-console` and `TAILSCALE_SERVE=console`
+  (the console on 443 and nothing else) only once the owner has approved the tailnet side. `tailscale serve reset` runs first on every
   start, because settings made with `--bg` are kept in the state directory. Without
   `TAILSCALE_AUTHKEY` nothing joins. The tailnet's own access rules decide who can reach
   the node at all; the login list is the second lock, not the only one.

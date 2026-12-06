@@ -11,6 +11,18 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ## [Unreleased]
 
+## [Bookmeet 1.52.0] - 2026-12-05
+
+### Added
+- **The operator console's own door, staging only for now** (J, 2026-12-05, Part F, F-access).
+  With `BOOKMEET_CONSOLE=tailnet` the server opens a second listener on `127.0.0.1` that
+  serves the console and nothing else, for `tailscale serve` on the same machine. It answers
+  only when Tailscale's `Tailscale-User-Login` header names the operator
+  (`BOOKMEET_OPERATOR_EMAIL`) or a login in `BOOKMEET_CONSOLE_LOGINS`; everyone else gets 404
+  on every path. No cookie, API key or AI-app token is read there, and the public listener
+  never reads the header. Read-only in this step: accounts and the "Sign in as" log. The
+  console inside the app is unchanged. Production's packaging is not changed yet.
+
 ## [Bookmeet 1.51.0] - 2026-12-05
 
 ### Added
