@@ -1,52 +1,54 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { api, type Booking } from '$lib/api';
-	import { currentUser } from '$lib/stores';
-	import { prefs, fmtDateTime } from '$lib/prefs';
-	import { Button, buttonVariants } from '$lib/components/ui/button';
-	import { Badge } from '$lib/components/ui/badge';
-	import * as Tooltip from '$lib/components/ui/tooltip';
+	import { Button } from '$lib/components/ui/button';
+	import { Input } from '$lib/components/ui/input';
+	import { DatePicker } from '$lib/components/ui/date-picker';
 	import * as Select from '$lib/components/ui/select';
+	import BookingCard from '$lib/components/bookings/BookingCard.svelte';
 	import BookingReschedule from '$lib/components/bookings/BookingReschedule.svelte';
 	import BookingCancelDialog from '$lib/components/bookings/BookingCancelDialog.svelte';
+	import { toast } from 'svelte-sonner';
+	import {
+		ALL_GROUPS, BOOKING_GROUPS, DATE_RANGES, cleanCounts, cleanView, datesOn, hiddenMatches, isAll, listQuery,
+		moneyWords, rangeLabel, toggleGroup, viewWords,
+		type BookingGroup, type DateRange, type GroupCounts
+	} from '$lib/bookings';
+	import { whenWords } from '$lib/personal-links';
 
+	// A person's own bookings: the ones they host. Nobody's role shows anyone else's.
 	let items: Booking[] = $state([]);
 	let loading = $state(true);
 	let error = $state('');
 
-	// Members see only their own hosted bookings. Owners/admins can switch to a
-	// workspace-wide view (?scope=all) for oversight.
-	const isAdmin = $derived($currentUser?.is_admin ?? false);
-	let scope = $state<'mine' | 'all'>('mine');
+	// The chips the person chose. Theirs, saved on the server, so it is the same on their
+	// phone and their laptop. Until the first answer arrives the server is asked for the
+	// saved choice itself.
+	let view = $state<BookingGroup[]>(cleanView(null));
+	let viewKnown = false;
+	// Their one tap to look in every group when the chosen ones hold no match. It lasts for
+	// that search only: a new chip, or clearing the search and dates, puts the chips back.
+	let everywhere = $state(false);
 
-	// Filtering, sorting and paging all happen in SQL now. They used to happen here,
-	// over a response that contained every booking the user could see - which meant
-	// the page got slower with every booking ever made, and the server did unbounded
-	// work to render 25 rows.
-	let timeFilter = $state<'upcoming' | 'past'>('upcoming');
-	let fEventType = $state('');
-	let fHost = $state('');
-	let fTeam = $state('');
-	let fStatus = $state('');
+	// Searching, the dates and paging all happen on the server: the list is paged, so a
+	// search in the browser would only ever search the page on screen.
+	let search = $state('');
+	let range = $state<DateRange>('');
+	let from = $state('');
+	let to = $state('');
 
 	const PAGE_SIZE = 25;
 	let offset = $state(0);
 	let total = $state(0);
-	let counts = $state({ upcoming: 0, past: 0 });
+	let counts = $state<GroupCounts>(cleanCounts(null));
 
-	// Options for the filter selects, fetched once.
-	let eventTypes = $state<{ slug: string; name: string }[]>([]);
-	let members = $state<{ id: string; name: string }[]>([]);
-	let teams = $state<{ id: string; name: string }[]>([]);
-
-	const hasFilters = $derived(!!(fEventType || fHost || fTeam || fStatus));
+	const narrowed = $derived(search.trim() !== '' || datesOn({ range, from, to }));
+	const shown = $derived(everywhere && narrowed ? ALL_GROUPS : view);
 	const pageStart = $derived(total === 0 ? 0 : offset + 1);
 	const pageEnd = $derived(Math.min(offset + items.length, total));
-	const eventTypeName = $derived(
-		(slug: string) => eventTypes.find((e) => e.slug === slug)?.name ?? slug
-	);
+	const noneAnywhere = $derived(counts.upcoming + counts.past + counts.cancelled === 0);
 
-	// Reschedule and Cancel are shared with the Personal links page
+	// Moving and cancelling are shared with the Personal links page
 	// ($lib/components/bookings): one implementation, so the two cannot drift.
 	let reschedulingId = $state<string | null>(null);
 
@@ -70,25 +72,9 @@
 		}
 	}
 
-	function query(): string {
-		const p = new URLSearchParams();
-		if (scope === 'all' && isAdmin) p.set('scope', 'all');
-		p.set('when', timeFilter);
-		// Past reads most-recent-first, upcoming soonest-first. Server-side now: sorting
-		// a page in the browser would only ever sort that page.
-		p.set('order', timeFilter === 'past' ? 'desc' : 'asc');
-		if (fEventType) p.set('event_type', fEventType);
-		if (fHost) p.set('host', fHost);
-		if (fTeam) p.set('team', fTeam);
-		if (fStatus) p.set('status', fStatus);
-		p.set('limit', String(PAGE_SIZE));
-		p.set('offset', String(offset));
-		return p.toString();
-	}
-
-	// Filter changes can outrun their responses: pick an event type, then a status a
-	// moment later, and the slower first reply would otherwise land last and overwrite
-	// the newer one. Only the most recent request is allowed to apply.
+	// A change to what is asked for can outrun its answer: type a word, then tap a chip a
+	// moment later, and the slower first reply would otherwise land last and overwrite the
+	// newer one. Only the most recent request is allowed to apply.
 	let loadSeq = 0;
 
 	async function load() {
@@ -97,18 +83,22 @@
 			const res = await api.get<{
 				items: Booking[];
 				total: number;
-				counts: { upcoming: number; past: number };
-			}>(`/v1/bookings?${query()}`);
+				counts: unknown;
+				view?: unknown;
+			}>(`/v1/bookings?${listQuery({ show: viewKnown ? shown : null, search, range, from, to, limit: PAGE_SIZE, offset })}`);
 			if (seq !== loadSeq) return;
 			items = res.items ?? [];
 			total = res.total ?? 0;
-			counts = res.counts ?? { upcoming: 0, past: 0 };
+			counts = cleanCounts(res.counts);
+			if (!viewKnown) {
+				view = cleanView(res.view);
+				viewKnown = true;
+			}
 			error = '';
 
-			// The current page can fall off the end of the result set: cancel the only
-			// booking on the last page and offset now points past it, which renders an
-			// empty table under a "Showing 26-25 of 25" label with Next still enabled.
-			// Step back to the last real page instead. offset > 0 bounds the recursion.
+			// The current page can fall off the end of the list: cancel the only booking
+			// on the last page and offset now points past it. Step back to the last real
+			// page instead. offset > 0 bounds the recursion.
 			if (items.length === 0 && offset > 0 && total > 0) {
 				offset = Math.max(0, (Math.ceil(total / PAGE_SIZE) - 1) * PAGE_SIZE);
 				await load();
@@ -122,59 +112,77 @@
 		}
 	}
 
-	// Any change to what is being asked for starts again at the first page - staying on
-	// page 3 of a filter that now matches four things shows an empty table.
+	// Any change to what is being asked for starts again at the first page.
 	async function reload() {
 		offset = 0;
-		loading = true;
+		reschedulingId = null;
 		await load();
 	}
 
-	async function setScope(s: 'mine' | 'all') {
-		if (scope === s) return;
-		scope = s;
-		// Host and team only mean anything across the workspace.
-		if (s === 'mine') { fHost = ''; fTeam = ''; }
-		await reload();
+	async function chooseView(next: BookingGroup[]) {
+		view = next;
+		viewKnown = true;
+		everywhere = false;
+		const listed = reload();
+		try {
+			await api.put('/v1/bookings/view', { view: next });
+		} catch {
+			// The choice still holds on this screen; it is only not remembered. A support
+			// session is refused here on purpose: it looks, it does not rearrange.
+		}
+		await listed;
 	}
 
-	async function setTimeFilter(t: 'upcoming' | 'past') {
-		if (timeFilter === t) return;
-		timeFilter = t;
-		await reload();
+	// Typing asks the server once the person pauses, not on every letter.
+	let searchTimer: ReturnType<typeof setTimeout> | undefined;
+	function searchChanged() {
+		clearTimeout(searchTimer);
+		searchTimer = setTimeout(filtersChanged, 250);
 	}
+
+	function filtersChanged() {
+		if (!narrowed) everywhere = false;
+		reload();
+	}
+
+	function chooseRange(next: string) {
+		range = (next as DateRange) ?? '';
+		if (range !== 'custom') from = to = '';
+		filtersChanged();
+	}
+
+	// The two day pickers are bound; ask again when either changes.
+	let askedDays = '|';
+	$effect(() => {
+		const days = `${from}|${to}`;
+		if (range === 'custom' && days !== askedDays) {
+			askedDays = days;
+			filtersChanged();
+		} else if (range !== 'custom') {
+			askedDays = '|';
+		}
+	});
 
 	function clearFilters() {
-		fEventType = fHost = fTeam = fStatus = '';
+		clearTimeout(searchTimer);
+		search = '';
+		range = '';
+		from = to = '';
+		everywhere = false;
+		reload();
+	}
+
+	function searchAll() {
+		everywhere = true;
 		reload();
 	}
 
 	async function goTo(newOffset: number) {
 		offset = Math.max(0, newOffset);
-		loading = true;
 		await load();
 	}
 
-	// Filter options. Failures are silent: a missing dropdown is a smaller problem than
-	// an error banner over a working table, and members can't list users anyway.
-	async function loadFilterOptions() {
-		try {
-			const res = await api.get<{ items: { slug: string; name: string }[] }>('/v1/event-types');
-			eventTypes = res.items ?? [];
-		} catch { /* leave the dropdown empty */ }
-		if (!isAdmin) return;
-		try {
-			// /v1/users returns a bare array, not an { items } envelope like the others.
-			// Archived members are excluded by default, which is what we want here.
-			members = (await api.get<{ id: string; name: string }[]>('/v1/users')) ?? [];
-		} catch { /* leave the dropdown empty */ }
-		try {
-			const res = await api.get<{ items: { id: string; name: string }[] }>('/v1/teams');
-			teams = res.items ?? [];
-		} catch { /* leave the dropdown empty */ }
-	}
-
-	// Refresh re-fetches in place (no full-page "Loading…" flash) — just spins the button.
+	// Refresh re-fetches in place (no full-page "Loading…" flash) and just spins the button.
 	let refreshing = $state(false);
 	async function refresh() {
 		if (refreshing) return;
@@ -186,7 +194,7 @@
 
 	onMount(() => {
 		load();
-		loadFilterOptions();
+		return () => clearTimeout(searchTimer);
 	});
 
 	let confirmOpen = $state(false);
@@ -197,32 +205,13 @@
 		confirmOpen = true;
 	}
 
-	function startReschedule(b: Booking) {
-		reschedulingId = b.id;
-	}
-
-	function cancelReschedule() {
+	async function changed(message: string) {
 		reschedulingId = null;
-	}
-
-	async function rescheduled() {
-		reschedulingId = null;
+		toast.success(message);
 		await load();
 	}
 
-	function fmt(iso: string) { return fmtDateTime(iso, $prefs); }
-	function fmtMoney(cents?: number, cur?: string) {
-		if (!cents) return '';
-		const amt = (cents / 100).toFixed(2);
-		const c = (cur || 'usd').toUpperCase();
-		const sym: Record<string, string> = { USD: '$', EUR: '€', GBP: '£', AUD: 'A$', CAD: 'C$', NZD: 'NZ$' };
-		return sym[c] ? sym[c] + amt : amt + ' ' + c;
-	}
-	const payLabel: Record<string, string> = { paid: 'Paid', refunded: 'Refunded', pending: 'Pending payment' };
-
-	function todayISO() {
-		return new Date().toISOString().slice(0, 10);
-	}
+	const payLabel: Record<string, string> = { paid: 'Paid', refunded: 'Refunded', pending: 'Not paid yet' };
 </script>
 
 <svelte:head><title>Bookings — Bookmeet</title></svelte:head>
@@ -230,318 +219,188 @@
 <div class="mb-6 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4 md:mb-8">
 	<div>
 		<h1 class="text-2xl font-semibold tracking-tight">Bookings</h1>
-		<p class="mt-1 text-sm text-muted-foreground">
-			{scope === 'all' ? 'All meetings across the workspace.' : 'Meetings you are hosting.'}
-		</p>
+		<p class="mt-1 text-sm text-muted-foreground">Meetings you are hosting: what is coming, what has been, and what was cancelled.</p>
 	</div>
 	<div class="flex shrink-0 flex-wrap items-center gap-2">
-		<Button variant="outline" size="sm" onclick={refresh} disabled={refreshing} aria-label="Refresh bookings">
-			<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class={refreshing ? 'animate-spin' : ''}><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M3 21v-5h5"/></svg>
+		<Button variant="outline" size="sm" onclick={refresh} disabled={refreshing}>
+			<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class={refreshing ? 'animate-spin' : ''} aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M3 21v-5h5"/></svg>
 			Refresh
 		</Button>
-		{#if isAdmin}
-			<div class="inline-flex rounded-md border p-0.5">
-				<button
-					class="rounded px-3 py-1 text-sm font-medium transition-colors {scope === 'mine' ? 'bg-secondary text-secondary-foreground' : 'text-muted-foreground hover:text-foreground'}"
-					onclick={() => setScope('mine')}
-				>My bookings</button>
-				<button
-					class="rounded px-3 py-1 text-sm font-medium transition-colors {scope === 'all' ? 'bg-secondary text-secondary-foreground' : 'text-muted-foreground hover:text-foreground'}"
-					onclick={() => setScope('all')}
-				>All bookings</button>
-			</div>
-		{/if}
 	</div>
 </div>
 
 {#if error}<p class="mb-4 rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>{/if}
 
-<!-- "No bookings yet" is a claim about the workspace, so it must not be shown when the
-     request failed and the counts are simply unknown - that reads as data loss. -->
-{#if counts.upcoming === 0 && counts.past === 0 && !hasFilters && !loading && !error}
+<!-- "No bookings yet" is a claim about every booking the person has, so it must not be
+     shown when the request failed, or when a search or dates are what emptied the list. -->
+{#if loading}
+	<p class="py-8 text-sm text-muted-foreground">Loading…</p>
+{:else if noneAnywhere && !narrowed && !error}
 	<div class="rounded-lg border border-dashed bg-card p-8 text-center sm:p-12">
 		<p class="text-sm font-medium">No bookings yet</p>
-		<p class="mt-1 text-sm text-muted-foreground">Bookings will appear here once attendees schedule time with you.</p>
+		<p class="mt-1 text-sm text-muted-foreground">Bookings will appear here once guests schedule time with you.</p>
 	</div>
 {:else}
-	<div class="mb-4 flex flex-wrap items-center gap-2">
-		<div class="inline-flex rounded-md border p-0.5 text-sm">
-			<button type="button" class="rounded px-3 py-1 transition-colors {timeFilter === 'upcoming' ? 'bg-muted font-medium' : 'text-muted-foreground hover:text-foreground'}" onclick={() => setTimeFilter('upcoming')}>Upcoming ({counts.upcoming})</button>
-			<button type="button" class="rounded px-3 py-1 transition-colors {timeFilter === 'past' ? 'bg-muted font-medium' : 'text-muted-foreground hover:text-foreground'}" onclick={() => setTimeFilter('past')}>Past ({counts.past})</button>
+	<div class="mb-4 flex flex-col gap-3">
+		<!-- One tap each, and more than one can be on. The number is what the chip holds
+		     for the search and dates in force. -->
+		<div class="flex flex-wrap gap-2" role="group" aria-label="Show bookings that are" data-booking-chips>
+			{#each BOOKING_GROUPS as g (g.key)}
+				<Button
+					size="sm"
+					variant={view.includes(g.key) ? 'default' : 'outline'}
+					class="rounded-full"
+					aria-pressed={view.includes(g.key)}
+					onclick={() => chooseView(toggleGroup(view, g.key))}
+					data-chip={g.key}
+				>{g.label} <span class="tabular-nums opacity-80">({counts[g.key]})</span></Button>
+			{/each}
 		</div>
-
-		<div class="ml-auto flex flex-wrap items-center gap-2">
-			<Select.Root type="single" bind:value={fEventType} onValueChange={reload}>
-				<Select.Trigger class="h-9 w-[170px]" aria-label="Filter by event type">
-					{fEventType ? eventTypeName(fEventType) : 'All event types'}
-				</Select.Trigger>
+		<div class="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+			<Input
+				type="search"
+				placeholder="Search by guest, email or meeting…"
+				aria-label="Search bookings by guest, email or meeting"
+				bind:value={search}
+				oninput={searchChanged}
+				class="sm:max-w-xs"
+			/>
+			<Select.Root type="single" value={range} onValueChange={chooseRange}>
+				<Select.Trigger class="h-9 w-full sm:w-[160px]" aria-label="Dates">{rangeLabel(range)}</Select.Trigger>
 				<Select.Content>
-					<Select.Item value="" label="All event types">All event types</Select.Item>
-					{#each eventTypes as et}
-						<Select.Item value={et.slug} label={et.name}>{et.name}</Select.Item>
+					{#each DATE_RANGES as r (r.key)}
+						<Select.Item value={r.key} label={r.label}>{r.label}</Select.Item>
 					{/each}
 				</Select.Content>
 			</Select.Root>
-
-			{#if isAdmin && scope === 'all'}
-				<Select.Root type="single" bind:value={fHost} onValueChange={reload}>
-					<Select.Trigger class="h-9 w-[150px]" aria-label="Filter by host">
-						{members.find((m) => m.id === fHost)?.name ?? 'All hosts'}
-					</Select.Trigger>
-					<Select.Content>
-						<Select.Item value="" label="All hosts">All hosts</Select.Item>
-						{#each members as m}
-							<Select.Item value={m.id} label={m.name}>{m.name}</Select.Item>
-						{/each}
-					</Select.Content>
-				</Select.Root>
-
-				{#if teams.length > 0}
-					<Select.Root type="single" bind:value={fTeam} onValueChange={reload}>
-						<Select.Trigger class="h-9 w-[140px]" aria-label="Filter by team">
-							{teams.find((tm) => tm.id === fTeam)?.name ?? 'All teams'}
-						</Select.Trigger>
-						<Select.Content>
-							<Select.Item value="" label="All teams">All teams</Select.Item>
-							{#each teams as tm}
-								<Select.Item value={tm.id} label={tm.name}>{tm.name}</Select.Item>
-							{/each}
-						</Select.Content>
-					</Select.Root>
-				{/if}
+			{#if range === 'custom'}
+				<div class="flex flex-wrap items-center gap-2" data-pick-dates>
+					<span class="text-sm text-muted-foreground">From</span>
+					<DatePicker bind:value={from} placeholder="First day" class="w-[150px]" />
+					<span class="text-sm text-muted-foreground">to</span>
+					<DatePicker bind:value={to} placeholder="Last day" class="w-[150px]" />
+				</div>
 			{/if}
-
-			<Select.Root type="single" bind:value={fStatus} onValueChange={reload}>
-				<Select.Trigger class="h-9 w-[140px]" aria-label="Filter by status">
-					{fStatus || 'Any status'}
-				</Select.Trigger>
-				<Select.Content>
-					<Select.Item value="" label="Any status">Any status</Select.Item>
-					<Select.Item value="confirmed" label="Confirmed">Confirmed</Select.Item>
-					<Select.Item value="rescheduled" label="Rescheduled">Rescheduled</Select.Item>
-					<Select.Item value="cancelled" label="Cancelled">Cancelled</Select.Item>
-				</Select.Content>
-			</Select.Root>
-
-			{#if hasFilters}
+			{#if narrowed}
 				<Button variant="ghost" size="sm" onclick={clearFilters}>Clear</Button>
 			{/if}
 		</div>
 	</div>
 
-	{#if loading}
-		<p class="py-8 text-sm text-muted-foreground">Loading…</p>
-	{:else if items.length === 0}
-		<div class="rounded-lg border border-dashed bg-card p-8 text-center sm:p-12">
-			<p class="text-sm text-muted-foreground">
-				{hasFilters ? 'No bookings match these filters.' : `No ${timeFilter} bookings.`}
-			</p>
-			{#if hasFilters}
-				<Button variant="outline" size="sm" class="mt-3" onclick={clearFilters}>Clear filters</Button>
+	{#if items.length === 0}
+		<div class="rounded-lg border bg-card p-8 text-center" data-bookings-empty>
+			{#if narrowed}
+				<p class="text-sm text-muted-foreground">No matches in {viewWords(shown)}.</p>
+				{#if !isAll(shown) && hiddenMatches(counts, shown) > 0}
+					<Button variant="outline" size="sm" class="mt-3" onclick={searchAll}>Search all</Button>
+				{:else}
+					<Button variant="outline" size="sm" class="mt-3" onclick={clearFilters}>Clear search and dates</Button>
+				{/if}
+			{:else}
+				<p class="text-sm text-muted-foreground">No bookings in {viewWords(shown)}.</p>
+				<Button variant="outline" size="sm" class="mt-3" onclick={() => chooseView([...ALL_GROUPS])}>Show all</Button>
 			{/if}
 		</div>
 	{:else}
-	<div class="rounded-lg border bg-card overflow-hidden">
-		<table class="table-stack w-full text-sm">
-			<thead>
-				<tr class="border-b">
-					<th class="px-4 pb-3 pt-3 text-left text-xs font-medium text-muted-foreground">Attendee</th>
-					{#if scope === 'all'}<th class="px-4 pb-3 pt-3 text-left text-xs font-medium text-muted-foreground">Host</th>{/if}
-					<th class="px-4 pb-3 pt-3 text-left text-xs font-medium text-muted-foreground">Event</th>
-					<th class="px-4 pb-3 pt-3 text-left text-xs font-medium text-muted-foreground">Start time</th>
-					<th class="px-4 pb-3 pt-3 text-left text-xs font-medium text-muted-foreground">Status</th>
-					<th class="px-4 pb-3 pt-3"></th>
-				</tr>
-			</thead>
-			<tbody class="divide-y">
-				{#each items as b}
-					<tr class="transition-colors hover:bg-muted/30">
-						<td class="px-4 py-3">
-							{#if b.attendees && b.attendees.length > 0}
-								<div class="font-medium">{b.attendees[0].name}</div>
-								<div class="text-xs text-muted-foreground">{b.attendees[0].email}</div>
-							{:else}
-								<span class="text-muted-foreground">—</span>
-							{/if}
-						</td>
-						{#if scope === 'all'}<td data-label="Host" class="px-4 py-3 text-muted-foreground">{b.host_name || '—'}</td>{/if}
-						<td data-label="Event" class="px-4 py-3 font-mono text-xs text-muted-foreground">{b.event_type_slug ?? '—'}</td>
-						<td data-label="Start" class="px-4 py-3 text-muted-foreground">{fmt(b.start_at)}</td>
-						<td class="px-4 py-3">
-							<div class="flex flex-wrap items-center gap-1.5">
-								{#if b.status === 'confirmed'}
-									<Badge class="bg-green-50 text-green-700 border-green-200">{b.status}</Badge>
-								{:else if b.status === 'cancelled'}
-									<Badge variant="destructive" class="bg-destructive/10 text-destructive border-transparent">{b.status}</Badge>
-								{:else}
-									<Badge variant="secondary">{b.status}</Badge>
-								{/if}
-								{#if b.payment_status === 'paid'}
-									<Badge class="border-emerald-200 bg-emerald-50 text-emerald-700">{fmtMoney(b.amount_paid_cents, b.amount_paid_currency)}</Badge>
-								{:else if b.payment_status === 'refunded'}
-									<Badge variant="secondary" class="text-muted-foreground">refunded</Badge>
-								{:else if b.payment_status === 'pending'}
-									<Badge class="border-amber-200 bg-amber-50 text-amber-700">unpaid</Badge>
-								{/if}
-								{#if b.status === 'confirmed' && b.rsvp_status === 'accepted'}
-									<Badge class="border-green-200 bg-green-50 text-green-700">guest accepted</Badge>
-								{:else if b.status === 'confirmed' && b.rsvp_status === 'tentative'}
-									<Badge class="border-amber-200 bg-amber-50 text-amber-700">guest maybe</Badge>
-								{:else if b.status === 'confirmed' && b.rsvp_status === 'declined'}
-									<Badge class="border-transparent bg-destructive/10 text-destructive">guest declined</Badge>
-								{/if}
+		<div class="divide-y rounded-lg border bg-card" data-bookings-list>
+			{#each items as b (b.id)}
+				<BookingCard
+					booking={b}
+					moving={reschedulingId === b.id}
+					detailsOpen={expandedId === b.id}
+					onmove={() => (reschedulingId = b.id)}
+					onclosemove={() => (reschedulingId = null)}
+					oncancel={() => requestCancel(b.id)}
+					ondetails={() => toggleExpand(b.id)}
+				/>
+
+				{#if expandedId === b.id}
+					<div class="bg-muted/20 px-4 py-3" id="booking-details-{b.id}" data-booking-details>
+						<p class="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Details</p>
+						<dl class="mb-3 space-y-1.5 text-sm">
+							<div class="flex flex-col gap-0.5 sm:flex-row sm:gap-4">
+								<dt class="shrink-0 font-medium text-foreground sm:w-48">Booked on</dt>
+								<dd class="text-muted-foreground">{whenWords(b.created_at)}</dd>
 							</div>
-						</td>
-						<td class="px-4 py-3">
-							<Tooltip.Provider>
-								<div class="flex items-center justify-end gap-1">
-									<Tooltip.Root>
-										<Tooltip.Trigger
-											class={buttonVariants({ variant: 'ghost', size: 'icon' })}
-											onclick={() => toggleExpand(b.id)}
-											aria-expanded={expandedId === b.id}
-										>
-											<svg
-												xmlns="http://www.w3.org/2000/svg" width="16" height="16"
-												viewBox="0 0 24 24" fill="none" stroke="currentColor"
-												stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
-												style="transition:transform .15s;transform:rotate({expandedId === b.id ? 180 : 0}deg)"
-											><polyline points="6 9 12 15 18 9"/></svg>
-										</Tooltip.Trigger>
-										<Tooltip.Content>{expandedId === b.id ? 'Hide responses' : 'Show responses'}</Tooltip.Content>
-									</Tooltip.Root>
-
-									{#if b.status === 'confirmed'}
-										{#if reschedulingId === b.id}
-											<Button variant="outline" size="sm" onclick={cancelReschedule}>
-												Cancel reschedule
-											</Button>
-										{:else}
-											<Tooltip.Root>
-												<Tooltip.Trigger
-													class={buttonVariants({ variant: 'ghost', size: 'icon' })}
-													aria-label="Reschedule"
-													onclick={() => startReschedule(b)}
-												>
-													<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-												</Tooltip.Trigger>
-												<Tooltip.Content>Reschedule</Tooltip.Content>
-											</Tooltip.Root>
-
-											<Tooltip.Root>
-												<Tooltip.Trigger
-													class={buttonVariants({ variant: 'ghost', size: 'icon' })}
-													aria-label="Cancel booking"
-													onclick={() => requestCancel(b.id)}
-												>
-													<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-												</Tooltip.Trigger>
-												<Tooltip.Content>Cancel booking</Tooltip.Content>
-											</Tooltip.Root>
-										{/if}
-									{/if}
+							{#if b.payment_status}
+								<div class="flex flex-col gap-0.5 sm:flex-row sm:gap-4">
+									<dt class="shrink-0 font-medium text-foreground sm:w-48">Payment</dt>
+									<dd class="text-muted-foreground">
+										{payLabel[b.payment_status] ?? b.payment_status}{#if b.amount_paid_cents} · {moneyWords(b.amount_paid_cents, b.amount_paid_currency)}{/if}
+									</dd>
 								</div>
-							</Tooltip.Provider>
-						</td>
-					</tr>
-
-					{#if expandedId === b.id}
-						<tr>
-							<td colspan={scope === 'all' ? 6 : 5} class="p-0">
-								<div class="border-t bg-muted/20 px-4 py-3">
-									<p class="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Details</p>
-									<dl class="mb-3 space-y-1.5 text-sm">
-										<div class="flex gap-4">
-											<dt class="w-48 shrink-0 font-medium text-foreground">Booked on</dt>
-											<dd class="text-muted-foreground">{fmt(b.created_at)}</dd>
-										</div>
-										{#if b.payment_status}
-											<div class="flex gap-4">
-												<dt class="w-48 shrink-0 font-medium text-foreground">Payment</dt>
-												<dd class="text-muted-foreground">
-													{payLabel[b.payment_status] ?? b.payment_status}{#if b.amount_paid_cents} · {fmtMoney(b.amount_paid_cents, b.amount_paid_currency)}{/if}
-												</dd>
-											</div>
-										{/if}
-										{#if b.physical_location || b.location_value}
-											<div class="flex gap-4">
-												<dt class="w-48 shrink-0 font-medium text-foreground">Location</dt>
-												<dd class="break-all text-muted-foreground">
-													{#if b.physical_location}<div class="break-words">{b.physical_location}</div>{/if}
-                                            {#if b.location_value && b.location_value !== b.physical_location && /^https?:/.test(b.location_value)}
-														<a href={b.location_value} target="_blank" rel="noopener noreferrer" class="text-primary underline">{b.location_value}</a>
-													{:else if b.location_value !== b.physical_location}{b.location_value}{/if}
-												</dd>
-											</div>
-										{/if}
-									</dl>
-									<p class="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Intake responses</p>
-									{#if answersLoading[b.id]}
-										<p class="text-sm text-muted-foreground">Loading…</p>
-									{:else if !answersCache[b.id] || answersCache[b.id].length === 0}
-										<p class="text-sm text-muted-foreground">No intake responses for this booking.</p>
-									{:else}
-										<dl class="space-y-2">
-											{#each answersCache[b.id] as a}
-												<div class="flex gap-4 text-sm">
-													<dt class="w-48 shrink-0 font-medium text-foreground">{a.label}</dt>
-													<dd class="text-muted-foreground {a.type !== 'checkbox' ? 'whitespace-pre-wrap' : ''}">
-														{#if a.type === 'checkbox'}
-															<!-- Liberal comparison on purpose. Checkbox answers are canonicalised to
-															     "yes"/"no" on the way in now, but rows created before that landed hold
-															     whatever the surface sent - the embed widget sent "Yes". A strict
-															     === 'yes' renders those as "No", i.e. the opposite of what the guest
-															     ticked, which matters when the question is a consent checkbox. -->
-															{['yes', 'true', '1', 'on', 'checked'].includes(String(a.value).trim().toLowerCase()) ? 'Yes' : 'No'}
-														{:else}
-															{a.value || '—'}
-														{/if}
-													</dd>
-												</div>
-											{/each}
-										</dl>
-									{/if}
+							{/if}
+							{#if b.physical_location || b.location_value}
+								<div class="flex flex-col gap-0.5 sm:flex-row sm:gap-4">
+									<dt class="shrink-0 font-medium text-foreground sm:w-48">Location</dt>
+									<dd class="break-all text-muted-foreground">
+										{#if b.physical_location}<div class="break-words">{b.physical_location}</div>{/if}
+										{#if b.location_value && b.location_value !== b.physical_location && /^https?:/.test(b.location_value)}
+											<a href={b.location_value} target="_blank" rel="noopener noreferrer" class="text-primary underline">{b.location_value}</a>
+										{:else if b.location_value !== b.physical_location}{b.location_value}{/if}
+									</dd>
 								</div>
-							</td>
-						</tr>
-					{/if}
+							{/if}
+						</dl>
+						<p class="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Intake responses</p>
+						{#if answersLoading[b.id]}
+							<p class="text-sm text-muted-foreground">Loading…</p>
+						{:else if !answersCache[b.id] || answersCache[b.id].length === 0}
+							<p class="text-sm text-muted-foreground">No intake responses for this booking.</p>
+						{:else}
+							<dl class="space-y-2">
+								{#each answersCache[b.id] as a}
+									<div class="flex flex-col gap-0.5 text-sm sm:flex-row sm:gap-4">
+										<dt class="shrink-0 font-medium text-foreground sm:w-48">{a.label}</dt>
+										<dd class="break-words text-muted-foreground {a.type !== 'checkbox' ? 'whitespace-pre-wrap' : ''}">
+											{#if a.type === 'checkbox'}
+												<!-- Liberal comparison on purpose. Checkbox answers are canonicalised to
+												     "yes"/"no" on the way in now, but rows created before that landed hold
+												     whatever the surface sent - the embed widget sent "Yes". A strict
+												     === 'yes' renders those as "No", i.e. the opposite of what the guest
+												     ticked, which matters when the question is a consent checkbox. -->
+												{['yes', 'true', '1', 'on', 'checked'].includes(String(a.value).trim().toLowerCase()) ? 'Yes' : 'No'}
+											{:else}
+												{a.value || '—'}
+											{/if}
+										</dd>
+									</div>
+								{/each}
+							</dl>
+						{/if}
+					</div>
+				{/if}
 
-					{#if reschedulingId === b.id}
-						<tr>
-							<td colspan={scope === 'all' ? 6 : 5} class="p-0">
-								<BookingReschedule
-									bookingId={b.id}
-									eventTypeSlug={b.event_type_slug ?? ''}
-									attendeeName={b.attendees?.[0]?.name ?? ''}
-									ondone={rescheduled}
-									oncancel={cancelReschedule}
-								/>
-							</td>
-						</tr>
-					{/if}
-				{/each}
-			</tbody>
-		</table>
-	</div>
-	{#if total > PAGE_SIZE}
-		<div class="mt-4 flex items-center justify-between gap-4">
-			<p class="text-sm text-muted-foreground">Showing {pageStart}–{pageEnd} of {total}</p>
-			<div class="flex items-center gap-2">
-				<Button variant="outline" size="sm" disabled={offset === 0} onclick={() => goTo(offset - PAGE_SIZE)}>
-					Previous
-				</Button>
-				<Button variant="outline" size="sm" disabled={pageEnd >= total} onclick={() => goTo(offset + PAGE_SIZE)}>
-					Next
-				</Button>
-			</div>
+				{#if reschedulingId === b.id}
+					<BookingReschedule
+						bookingId={b.id}
+						eventTypeSlug={b.event_type_slug ?? ''}
+						attendeeName={b.attendees?.[0]?.name ?? ''}
+						ondone={() => changed('Booking moved')}
+						oncancel={() => (reschedulingId = null)}
+					/>
+				{/if}
+			{/each}
 		</div>
-	{/if}
+		{#if total > PAGE_SIZE}
+			<div class="mt-4 flex items-center justify-between gap-4">
+				<p class="text-sm text-muted-foreground">Showing {pageStart}–{pageEnd} of {total}</p>
+				<div class="flex items-center gap-2">
+					<Button variant="outline" size="sm" disabled={offset === 0} onclick={() => goTo(offset - PAGE_SIZE)}>
+						Previous
+					</Button>
+					<Button variant="outline" size="sm" disabled={pageEnd >= total} onclick={() => goTo(offset + PAGE_SIZE)}>
+						Next
+					</Button>
+				</div>
+			</div>
+		{/if}
 	{/if}
 {/if}
 
 <BookingCancelDialog
 	bind:open={confirmOpen}
 	bookingId={pendingCancelId}
-	ondone={load}
-	onerror={(m) => (error = m)}
+	ondone={() => changed('Booking cancelled')}
+	onerror={(m) => toast.error(m || 'Could not cancel the booking')}
 />

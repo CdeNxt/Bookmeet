@@ -8,7 +8,8 @@
 		title = 'Are you sure?',
 		description = '',
 		confirmText = 'Confirm',
-		cancelText = 'Cancel',
+		// Backing out is never "Cancel": that word is for cancelling a booking or a link.
+		cancelText = 'Keep it',
 		destructive = false,
 		onConfirm
 	}: {

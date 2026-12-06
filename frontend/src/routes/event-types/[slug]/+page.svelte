@@ -1344,7 +1344,7 @@
 		title="Send the booker no invite at all?"
 		description="Email is not set up in this workspace, so Bookmeet will not email the booker anything for this event type, and the host's calendar will not invite them either. The booker only hears from you if your own system sends the confirmation."
 		confirmText="Use my own system"
-		cancelText="Cancel"
+		cancelText="Keep it as is"
 		onConfirm={() => { form.invite_delivery = 'none'; noneAcknowledged = true; }}
 	/>
 

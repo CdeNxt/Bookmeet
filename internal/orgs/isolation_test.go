@@ -64,7 +64,7 @@ func fill(t *testing.T, pattern string, v *tenant) string {
 			return v.group
 		case "{key}":
 			return "telegram"
-		case "{room}":
+		case "{room}", "{bookingId}":
 			return v.bookingID
 		case "{token}":
 			switch {

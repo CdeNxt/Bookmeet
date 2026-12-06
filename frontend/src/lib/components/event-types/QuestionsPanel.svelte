@@ -191,7 +191,7 @@
 										<Button size="sm" onclick={() => saveQuestion(q)} disabled={qSaving}>
 											{qSaving ? 'Saving…' : 'Save'}
 										</Button>
-										<Button size="sm" variant="outline" onclick={cancelEditQ}>Cancel</Button>
+										<Button size="sm" variant="outline" onclick={cancelEditQ}>Close</Button>
 									</div>
 								</td>
 							</tr>

@@ -85,12 +85,12 @@ func (h *Handler) PatchNotetakerSettings(w http.ResponseWriter, r *http.Request)
 
 // GetBookingNotes handles GET /v1/bookings/{id}/notes (admin) — the AI notes for a booking.
 //
-// Deliberately admin-scoped, not host-scoped: any admin/owner can read any booking's notes,
-// even one they don't host. This mirrors mcpCallerScope's fullAccess semantics for the
-// equivalent MCP tools (see mcp_oauth.go) — see audit/claims.yaml's
-// fixed-roles-admin-full-access claim, recorded specifically because a prior Layer 2 audit
-// pass mistook this for a cross-host leak. It isn't an inconsistency; it's the same
-// fixed-roles access model REST and MCP both apply.
+// Still admin-scoped, not host-scoped: any admin/owner can read any booking's notes, even
+// one they don't host. That is upstream's fixed-roles model, left as it was because the
+// notetaker is parked. It no longer matches the MCP notes tools, which since 2026-12-05
+// are the caller's own (mcpCallerScope), nor the rule that a person's bookings are their
+// own; make these three routes host-scoped before the notetaker is offered. See
+// audit/claims.yaml's fixed-roles-admin-full-access claim.
 func (h *Handler) GetBookingNotes(w http.ResponseWriter, r *http.Request) {
 	if _, ok := h.requireAdmin(w, r); !ok {
 		return

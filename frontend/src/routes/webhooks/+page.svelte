@@ -175,7 +175,7 @@
 		<p class="mt-1 text-sm text-muted-foreground">Receive real-time notifications for booking events.</p>
 	</div>
 	<Button onclick={() => { showCreate = !showCreate; createError = ''; }}>
-		{showCreate ? 'Cancel' : 'New webhook'}
+		{showCreate ? 'Close' : 'New webhook'}
 	</Button>
 </div>
 

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/calnode/calnode/internal/booking"
@@ -61,6 +62,60 @@ func (h *Handler) ListUserUpcomingBookings(w http.ResponseWriter, r *http.Reques
 		out = append(out, x)
 	}
 	h.writeJSON(w, http.StatusOK, map[string]any{"items": out})
+}
+
+// CancelUserUpcomingBooking handles POST /v1/users/{id}/upcoming-bookings/{bookingId}/cancel
+// (admin): cancelling one of a departing member's upcoming meetings, from the "resolve
+// meetings" step before archiving. The Bookings routes themselves let nobody touch another
+// person's booking; this, with the list above and ReassignBooking below, is the one named
+// exception, for archiving a member, and it only reaches a meeting that member hosts and
+// that has not ended.
+func (h *Handler) CancelUserUpcomingBooking(w http.ResponseWriter, r *http.Request) {
+	actor, ok := userFromContext(r.Context())
+	if !ok || !actor.IsAdmin {
+		h.writeError(w, http.StatusForbidden, "admin access required")
+		return
+	}
+	hostID, id := r.PathValue("id"), r.PathValue("bookingId")
+	var upcoming int
+	if err := h.db.QueryRowContext(r.Context(),
+		`SELECT COUNT(*) FROM bookings WHERE id = ? AND host_id = ? AND end_at > ?`,
+		id, hostID, time.Now().UTC().Format(time.RFC3339Nano)).Scan(&upcoming); err != nil {
+		h.logger.ErrorContext(r.Context(), "cancel member's upcoming booking: lookup", "error", err)
+		h.writeError(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	if upcoming == 0 {
+		h.writeError(w, http.StatusNotFound, "booking not found")
+		return
+	}
+	who := strings.TrimSpace(actor.Name)
+	if who == "" {
+		who = strings.TrimSpace(actor.Email)
+	}
+	if who == "" {
+		who = "an admin"
+	}
+	if err := h.bookingSvc.Cancel(r.Context(), hostID, id, "Cancelled by "+who); err != nil {
+		switch {
+		case errors.Is(err, booking.ErrNotFound):
+			h.writeError(w, http.StatusNotFound, "booking not found")
+		case errors.Is(err, booking.ErrAlreadyCancelled):
+			h.writeError(w, http.StatusConflict, "booking already cancelled")
+		default:
+			h.logger.ErrorContext(r.Context(), "cancel member's upcoming booking", "error", err)
+			h.writeError(w, http.StatusInternalServerError, "internal error")
+		}
+		return
+	}
+	b, err := h.bookingSvc.Get(r.Context(), id)
+	if err != nil {
+		h.logger.ErrorContext(r.Context(), "cancel member's upcoming booking: fetch", "error", err)
+		h.writeError(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	h.writeJSON(w, http.StatusOK, toBookingJSON(b))
+	go h.cancelSideEffects(*b) // #nosec G118 -- deliberately its own context.Background(); see cancelSideEffects' doc comment
 }
 
 // ReassignBooking handles POST /v1/bookings/{id}/reassign (admin).

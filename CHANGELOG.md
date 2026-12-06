@@ -11,6 +11,21 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ## [Unreleased]
 
+## [Bookmeet 1.53.0] - 2026-12-05
+
+### Changed
+- **The Bookings page works like the Personal links page** (J, 2026-12-05, F6, F1, F2). You see
+  the bookings you host and nobody else's, an admin and the owner included (web, API and
+  MCP). Three chips, Upcoming, Past and Cancelled, replace the tabs and the status list; more
+  than one can be on, and the choice is saved per person (migration 00101, `PUT
+  /v1/bookings/view`). Search covers guest name, email and meeting name; a short date picker
+  offers This week, Next 7 days, Last 30 days or picked dates. Each row names the guest, the
+  meeting and the time in words, with "Move" and "Cancel" as words.
+- **"Cancel" only ever cancels a booking or a link.** The shared confirm box backs out with
+  "Keep it"; panels close with an X named "Close" or "Keep it as is".
+- An admin archiving a member can still cancel that member's upcoming meetings, through
+  `POST /v1/users/{id}/upcoming-bookings/{bookingId}/cancel` (admin only).
+
 ## [Bookmeet 1.52.0] - 2026-12-05
 
 ### Added

@@ -113,12 +113,16 @@ func TestListBookings_hostFilterMatchesAssignedHosts(t *testing.T) {
 	}
 	_, etID := seedEventTypeHTTP(t, h, key)
 
-	// u2 leads one booking, merely attends a second, and has nothing to do with a third.
+	// Among the bookings the viewer is on: u2 leads one, merely attends a second, and has
+	// nothing to do with a third. A fourth is u2's alone, and so not the viewer's to see.
+	// (Rewritten 2026-12-05: this used ?scope=all, which nobody has any more; the host
+	// filter now narrows within the viewer's own bookings.)
 	seedBooking(t, database, "b-led", etID, "u2", "2027-07-01T10:00:00Z", "2027-07-01T10:30:00Z", "confirmed")
 	seedBooking(t, database, "b-attended", etID, ownerID, "2027-07-02T10:00:00Z", "2027-07-02T10:30:00Z", "confirmed")
 	seedBooking(t, database, "b-unrelated", etID, ownerID, "2027-07-03T10:00:00Z", "2027-07-03T10:30:00Z", "confirmed")
+	seedBooking(t, database, "b-not-mine", etID, "u2", "2027-07-04T10:00:00Z", "2027-07-04T10:30:00Z", "confirmed")
 	if _, err := database.Exec(
-		`INSERT INTO booking_hosts (id, booking_id, user_id, is_primary) VALUES ('bh1','b-attended','u2',0)`); err != nil {
+		`INSERT INTO booking_hosts (id, booking_id, user_id, is_primary) VALUES ('bh1','b-attended','u2',0), ('bh2','b-led',?,0)`, ownerID); err != nil {
 		t.Fatal(err)
 	}
 
@@ -134,10 +138,12 @@ func TestListBookings_hostFilterMatchesAssignedHosts(t *testing.T) {
 		t.Error("host filter missed the booking u2 attends as an assigned host; " +
 			"matching only bookings.host_id hides exactly the Group meetings a person is on")
 	}
-	// Without this the test passes against a build that ignores host= entirely, since
-	// scope=all would return everything including the two u2 is on.
+	// Without this the test passes against a build that ignores host= entirely.
 	if seen["b-unrelated"] {
 		t.Errorf("host filter returned a booking u2 has no part in; got %v", got)
+	}
+	if seen["b-not-mine"] {
+		t.Errorf("host filter showed the account's owner a booking they are not on; got %v", got)
 	}
 }
 
@@ -277,8 +283,15 @@ func TestListBookings_filtersByTeamMembership(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, etID := seedEventTypeHTTP(t, h, key)
+	// (Rewritten 2026-12-05: this used ?scope=all, which nobody has any more; the team
+	// filter now narrows within the viewer's own bookings.)
 	seedBooking(t, database, "b-team", etID, "u2", "2027-07-01T10:00:00Z", "2027-07-01T10:30:00Z", "confirmed")
 	seedBooking(t, database, "b-outside", etID, ownerID, "2027-07-02T10:00:00Z", "2027-07-02T10:30:00Z", "confirmed")
+	seedBooking(t, database, "b-team-not-mine", etID, "u2", "2027-07-03T10:00:00Z", "2027-07-03T10:30:00Z", "confirmed")
+	if _, err := database.Exec(
+		`INSERT INTO booking_hosts (id, booking_id, user_id, is_primary) VALUES ('bh-t','b-team',?,0)`, ownerID); err != nil {
+		t.Fatal(err)
+	}
 
 	got := listIDs(listBookings(t, h, key, "?scope=all&team=t1"))
 	if len(got) != 1 || got[0] != "b-team" {

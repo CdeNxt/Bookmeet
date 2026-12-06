@@ -14,8 +14,11 @@ import (
 	"github.com/calnode/calnode/internal/db"
 )
 
-// verifies MCP tools scope by role: a member sees/controls only the bookings they host,
-// while an admin/owner (and the unauthenticated stdio operator) see the whole workspace.
+// verifies the MCP booking tools are the caller's own: a signed-in caller, whatever their
+// role, sees and controls only the bookings they host; only the stdio operator (no caller
+// bound) sees the whole workspace. (Rewritten 2026-12-05: this used to assert that an
+// admin or the account's owner saw and could cancel every booking. The owner decided a
+// person's bookings are their own.)
 func TestMCP_roleScoping(t *testing.T) {
 	database, err := db.Open("sqlite://:memory:")
 	if err != nil {
@@ -96,8 +99,41 @@ func TestMCP_roleScoping(t *testing.T) {
 	if n := count(t, memberCtx); n != 1 {
 		t.Errorf("member list_bookings = %d; want 1 (only their own)", n)
 	}
-	if n := count(t, ownerCtx); n != 2 {
-		t.Errorf("owner list_bookings = %d; want 2 (whole workspace)", n)
+	if n := count(t, ownerCtx); n != 1 {
+		t.Errorf("owner list_bookings = %d; want 1 (only their own, like any member)", n)
+	}
+	if _, out, _ := h.mcpListBookings(ownerCtx, nil, listBookingsIn{HostID: memberID}); len(out.Bookings) != 0 {
+		t.Errorf("owner list_bookings with host_id of a member = %d bookings; want none", len(out.Bookings))
+	}
+
+	// The account's owner (an admin) cannot open, move, cancel or read the notes of a
+	// member's booking: the same "not found" a member gets for theirs.
+	notFound := func(what string, err error) {
+		t.Helper()
+		if err == nil || !strings.Contains(err.Error(), "booking not found") {
+			t.Errorf("owner %s on a member's booking: err = %v; want booking not found", what, err)
+		}
+	}
+	_, _, err = h.mcpGetBooking(ownerCtx, nil, getBookingIn{BookingID: memberBooking})
+	notFound("get_booking", err)
+	_, _, err = h.mcpRescheduleBooking(ownerCtx, nil, rescheduleBookingIn{BookingID: memberBooking, NewSlotStart: "2027-03-02T10:00:00Z"})
+	notFound("reschedule_booking", err)
+	_, _, err = h.mcpCancelBooking(ownerCtx, nil, cancelBookingIn{BookingID: memberBooking})
+	notFound("cancel_booking", err)
+	_, _, err = h.mcpGetMeetingNotes(ownerCtx, nil, getMeetingNotesIn{BookingID: memberBooking})
+	notFound("get_meeting_notes", err)
+	_, _, err = h.mcpGetTranscript(ownerCtx, nil, getTranscriptIn{BookingID: memberBooking})
+	notFound("get_transcript", err)
+	var status, startAt string
+	if err := database.QueryRow(`SELECT status, start_at FROM bookings WHERE id = ?`, memberBooking).Scan(&status, &startAt); err != nil {
+		t.Fatal(err)
+	}
+	if status != "confirmed" || !strings.HasPrefix(startAt, "2027-03-01T10:00") {
+		t.Errorf("the member's booking is now %s at %s; want it untouched", status, startAt)
+	}
+	// Their own is theirs.
+	if _, _, err := h.mcpGetBooking(ownerCtx, nil, getBookingIn{BookingID: ownerBooking}); err != nil {
+		t.Errorf("owner get_booking on own booking failed: %v", err)
 	}
 	if n := count(t, operatorCtx); n != 2 {
 		t.Errorf("stdio operator list_bookings = %d; want 2 (whole workspace)", n)

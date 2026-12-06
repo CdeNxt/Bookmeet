@@ -204,7 +204,7 @@
 	async function cancelOne(bookingId: string) {
 		resolveBusy = true; resolveError = '';
 		try {
-			await api.post(`/v1/bookings/${bookingId}/cancel`, { reason: 'Host is being archived' });
+			await api.post(`/v1/users/${resolveMember?.id}/upcoming-bookings/${bookingId}/cancel`, {});
 			resolveBookings = resolveBookings.filter((b) => b.id !== bookingId);
 			await finishResolveIfDone();
 		} catch (e: any) { resolveError = e.message; }
@@ -215,7 +215,7 @@
 		resolveBusy = true; resolveError = '';
 		try {
 			for (const b of [...resolveBookings]) {
-				await api.post(`/v1/bookings/${b.id}/cancel`, { reason: 'Host is being archived' });
+				await api.post(`/v1/users/${resolveMember?.id}/upcoming-bookings/${b.id}/cancel`, {});
 			}
 			resolveBookings = [];
 			await finishResolveIfDone();
@@ -364,7 +364,7 @@
 	</div>
 	{#if $currentUser?.is_admin}
 		<Button onclick={() => { showInvite = !showInvite; inviteError = ''; inviteResult = null; }}>
-			{showInvite ? 'Cancel' : 'Invite member'}
+			{showInvite ? 'Close' : 'Invite member'}
 		</Button>
 	{/if}
 </div>
@@ -511,7 +511,7 @@
 															<Button size="sm" variant="outline" class="h-7 text-xs" onclick={() => submitReset(m.id)} disabled={resetting}>
 																{resetting ? '…' : 'Set'}
 															</Button>
-															<Button size="sm" variant="ghost" class="h-7 text-xs" onclick={cancelReset}>Cancel</Button>
+															<Button size="sm" variant="ghost" class="h-7 text-xs" onclick={cancelReset}>Close</Button>
 														{/if}
 													</div>
 												{:else}

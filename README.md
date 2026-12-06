@@ -140,9 +140,9 @@ default, with the standard calendar always there as the fallback.
 server must be on HTTPS. *Local stdio alternative (any plan):* point an MCP client at
 the `calnode mcp` subcommand via its config file — no OAuth, runs against the local DB.
 
-**Permissions.** MCP tools are **role-scoped**, mirroring the rest of the app: an
-**owner/admin** acts across the whole workspace, a **member** sees and manages only
-bookings they host. (The stdio subcommand is the local operator → full access.) Booking
+**Permissions.** MCP booking tools are **the caller's own**, mirroring the rest of the
+app: everyone, an owner or admin included, sees and manages only bookings they host.
+(The stdio subcommand is the local operator → full access.) Booking
 *creation* and availability are the public booking surface, open to all. Roles are fixed
 (owner / admin / member); configurable RBAC is intentionally out of the lean core.
 
