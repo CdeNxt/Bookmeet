@@ -28,7 +28,8 @@ func doorWorld(t *testing.T) (w *world, door http.Handler, one, two *tenant) {
 	t.Setenv("BOOKMEET_OPERATOR_EMAIL", " Alpha@Example.com ")
 	t.Setenv("BOOKMEET_CONSOLE_LOGINS", "")
 	w = newWorld(t)
-	return w, w.m.ConsoleHandler(), w.tenants[1], w.tenants[2]
+	w.door = w.m.ConsoleHandler()
+	return w, w.door, w.tenants[1], w.tenants[2]
 }
 
 // knock sends one request to the console's listener the way Tailscale Serve would: from
@@ -56,15 +57,31 @@ func asLogin(login string, more ...map[string]string) map[string]string {
 var ownPage = map[string]string{"Origin": "https://" + doorHost, consoleWriteHeader: "1"}
 
 // tailnetInventory is every route on the console's listener, with an address that reaches
-// it. A route added to tailnetRoutes without a line here fails the build.
+// it: organisation 2, and "x" where one of its people is named (reach swaps the person in).
+// A route added to tailnetRoutes without a line here fails the build.
 var tailnetInventory = map[string]string{
-	"GET /{$}":                      "/",
-	"GET /admin/console":            "/admin/console",
-	"GET /admin/_app/":              "/admin/_app/version.json",
-	"GET /admin/favicon.svg":        "/admin/favicon.svg",
-	"GET /v1/console/whoami":        "/v1/console/whoami",
-	"GET /v1/console/organisations": "/v1/console/organisations",
-	"GET /v1/console/support/log":   "/v1/console/support/log",
+	"GET /{$}":                                              "/",
+	"GET /admin/console":                                    "/admin/console",
+	"GET /admin/console/customers/{id}":                     "/admin/console/customers/2",
+	"GET /admin/_app/":                                      "/admin/_app/version.json",
+	"GET /admin/favicon.svg":                                "/admin/favicon.svg",
+	"GET /v1/console/whoami":                                "/v1/console/whoami",
+	"GET /v1/console/customers":                             "/v1/console/customers",
+	"GET /v1/console/customers/{id}":                        "/v1/console/customers/2",
+	"GET /v1/console/support/log":                           "/v1/console/support/log",
+	"GET /v1/console/flags":                                 "/v1/console/flags",
+	"GET /v1/console/invitations":                           "/v1/console/invitations",
+	"PUT /v1/console/customers/{id}/people/{user}/flags":    "/v1/console/customers/2/people/x/flags",
+	"POST /v1/console/customers/{id}/people/{user}/reset":   "/v1/console/customers/2/people/x/reset",
+	"POST /v1/console/customers/{id}/people/{user}/support": "/v1/console/customers/2/people/x/support",
+	"PUT /v1/console/flags":                                 "/v1/console/flags",
+	"POST /v1/console/invitations":                          "/v1/console/invitations",
+	"POST /v1/console/invitations/withdraw":                 "/v1/console/invitations/withdraw",
+}
+
+// reach is an inventory address with a real person of organisation 2 in it.
+func reach(path string, two *tenant) string {
+	return strings.ReplaceAll(path, "/people/x/", "/people/"+two.userID+"/")
 }
 
 // doorProbes is the inventory plus addresses that are not routes there at all: everyone
@@ -78,8 +95,9 @@ func doorProbes() []struct{ method, path string } {
 	for _, p := range []struct{ method, path string }{
 		{"GET", "/admin/"}, {"GET", "/admin/login"}, {"GET", "/admin/_app/nothing.js"},
 		{"GET", "/healthz"}, {"GET", "/v1/users/me"}, {"POST", "/mcp"},
-		{"POST", "/v1/console/support"}, {"PUT", "/v1/console/flags"}, {"POST", "/v1/console/invitations"},
-		{"DELETE", "/v1/console/organisations"}, {"OPTIONS", "/v1/console/organisations"},
+		{"POST", "/v1/console/support"}, {"POST", "/v1/console/support/end"}, {"GET", "/v1/console/organisations"},
+		{"GET", "/support/enter"}, {"GET", "/join/abc"},
+		{"DELETE", "/v1/console/customers"}, {"OPTIONS", "/v1/console/customers"}, {"DELETE", "/v1/console/customers/2"},
 	} {
 		out = append(out, p)
 	}
@@ -104,20 +122,20 @@ func TestConsoleDoor_answersTheOperator(t *testing.T) {
 		t.Fatalf("whoami with capitals = %d %s", got.Code, got.Body)
 	}
 
-	list := knock(door, "GET", "/v1/console/organisations", me)
+	list := knock(door, "GET", "/v1/console/customers", me)
 	var out struct {
-		Organisations []struct {
+		Customers []struct {
 			ID    int64
 			Name  string
 			Owner *handler.SupportUser
 		}
 	}
 	if err := json.Unmarshal(list.Body.Bytes(), &out); err != nil || list.Code != http.StatusOK {
-		t.Fatalf("organisations = %d %s (%v)", list.Code, list.Body, err)
+		t.Fatalf("customers = %d %s (%v)", list.Code, list.Body, err)
 	}
-	if len(out.Organisations) != 2 || out.Organisations[0].Owner == nil || out.Organisations[0].Owner.Email != one.email ||
-		out.Organisations[1].Owner == nil || out.Organisations[1].Owner.Email != two.email {
-		t.Fatalf("organisations listed as %+v", out.Organisations)
+	if len(out.Customers) != 2 || out.Customers[0].Owner == nil || out.Customers[0].Owner.Email != one.email ||
+		out.Customers[1].Owner == nil || out.Customers[1].Owner.Email != two.email {
+		t.Fatalf("customers listed as %+v", out.Customers)
 	}
 	if log := knock(door, "GET", "/v1/console/support/log", me); log.Code != http.StatusOK || !strings.Contains(log.Body.String(), `"log":[]`) {
 		t.Fatalf("log = %d %s", log.Code, log.Body)
@@ -139,12 +157,8 @@ func TestConsoleDoor_answersTheOperator(t *testing.T) {
 func TestConsoleDoor_refusesEveryoneElse(t *testing.T) {
 	w, door, one, two := doorWorld(t)
 
-	// A "Sign in as" session, made the old way by the operator in the customer app.
-	started := w.do("POST", "/v1/console/support", map[string]any{"organisation": 2, "user_id": two.userID}, asSession(one.session))
-	support := cookieOf(started, handler.SessionCookieName)
-	if started.Code != http.StatusOK || support == "" {
-		t.Fatalf("sign in as = %d %s", started.Code, started.Body)
-	}
+	// A "Sign in as" session: the cookie the customer app gave the operator's other tab.
+	support := w.supportSession(2, two.userID)
 
 	callers := []struct {
 		who     string
@@ -158,7 +172,7 @@ func TestConsoleDoor_refusesEveryoneElse(t *testing.T) {
 		{"a login that only contains the operator's", asLogin("x-alpha@example.com")},
 		{"the other organisation's owner, by login", asLogin(two.email)},
 		{"the operator's own customer session", asSession(one.session)},
-		{"the operator's own customer session and the kept cookie", cookies(handler.SessionCookieName, one.session, operatorCookie, one.session)},
+		{"the operator's own customer session and the kept cookie", cookies(handler.SessionCookieName, one.session, "bookmeet_operator", one.session)},
 		{"a customer's session", asSession(two.session)},
 		{"the operator's API key", map[string]string{"X-API-Key": one.apiKey}},
 		{"the operator's API key as a bearer", asKey(one.apiKey)},
@@ -248,7 +262,9 @@ func TestConsoleDoor_readsNoCustomerCredential(t *testing.T) {
 		t.Errorf("the handler was told the operator is %q", operator)
 	}
 	for pattern, path := range tailnetInventory {
-		if got := knock(w.m.ConsoleHandler(), "GET", path, asLogin("alpha@example.com", asSession(one.session))); got.Header().Get("Set-Cookie") != "" {
+		method, _, _ := strings.Cut(pattern, " ")
+		got := knock(w.m.ConsoleHandler(), method, reach(path, w.tenants[2]), asLogin("alpha@example.com", ownPage, asSession(one.session)))
+		if got.Header().Get("Set-Cookie") != "" {
 			t.Errorf("%s set a cookie", pattern)
 		}
 	}
@@ -263,10 +279,10 @@ func TestConsoleDoor_publicListenerIgnoresTheHeader(t *testing.T) {
 	if rec := w.do("GET", "/v1/console/whoami", nil, me); rec.Code != http.StatusNotFound {
 		t.Errorf("public whoami with the login = %d, want 404", rec.Code)
 	}
-	for _, p := range consolePaths {
+	for _, p := range publicConsoleProbes(two) {
 		var body any
 		if p.method != "GET" {
-			body = map[string]any{"organisation": 2, "user_id": two.userID}
+			body = map[string]any{"organisation": 2, "user_id": two.userID, "flag": "telegram", "state": "on"}
 		}
 		rec := w.do(p.method, p.path, body, asLogin("alpha@example.com", ownPage))
 		if rec.Code != http.StatusNotFound {
@@ -292,7 +308,7 @@ func TestConsoleDoor_publicListenerIgnoresTheHeader(t *testing.T) {
 	if rec.Code != http.StatusOK || who.Email != two.email || who.Operator {
 		t.Errorf("a customer sending the operator's login became %+v (%d)", who, rec.Code)
 	}
-	if got := w.do("GET", "/v1/console/organisations", nil, asLogin("alpha@example.com", asSession(two.session))); got.Code != http.StatusNotFound {
+	if got := w.do("GET", "/v1/console/customers", nil, asLogin("alpha@example.com", asSession(two.session))); got.Code != http.StatusNotFound {
 		t.Errorf("a customer sending the operator's login reached the console: %d", got.Code)
 	}
 	// The page the public listener serves is the customer app, never marked as the console.
@@ -309,26 +325,26 @@ func TestConsoleDoor_publicListenerIgnoresTheHeader(t *testing.T) {
 func TestConsoleDoor_secondLoginByConfiguration(t *testing.T) {
 	w, door, _, _ := doorWorld(t)
 	second := asLogin("helper@example.com")
-	if rec := knock(door, "GET", "/v1/console/organisations", second); rec.Code != http.StatusNotFound {
+	if rec := knock(door, "GET", "/v1/console/customers", second); rec.Code != http.StatusNotFound {
 		t.Fatalf("before being added = %d, want 404", rec.Code)
 	}
 
 	t.Setenv("BOOKMEET_CONSOLE_LOGINS", "third@example.com, Helper@Example.com ,")
 	door = w.m.ConsoleHandler() // what a restart with the new configuration serves
-	if rec := knock(door, "GET", "/v1/console/organisations", second); rec.Code != http.StatusOK {
+	if rec := knock(door, "GET", "/v1/console/customers", second); rec.Code != http.StatusOK {
 		t.Fatalf("after being added = %d, want 200: %s", rec.Code, rec.Body)
 	}
 	if rec := knock(door, "GET", "/v1/console/whoami", second); !strings.Contains(rec.Body.String(), `"login":"helper@example.com"`) {
 		t.Fatalf("whoami for the second person = %s", rec.Body)
 	}
-	if rec := knock(door, "GET", "/v1/console/organisations", asLogin("alpha@example.com")); rec.Code != http.StatusOK {
+	if rec := knock(door, "GET", "/v1/console/customers", asLogin("alpha@example.com")); rec.Code != http.StatusOK {
 		t.Fatalf("the operator, with a second person added = %d", rec.Code)
 	}
-	if rec := knock(door, "GET", "/v1/console/organisations", asLogin("fourth@example.com")); rec.Code != http.StatusNotFound {
+	if rec := knock(door, "GET", "/v1/console/customers", asLogin("fourth@example.com")); rec.Code != http.StatusNotFound {
 		t.Fatalf("someone not added = %d, want 404", rec.Code)
 	}
 	// Being on the console's list is nothing in the customer app.
-	if rec := w.do("GET", "/v1/console/organisations", nil, second); rec.Code != http.StatusNotFound {
+	if rec := w.do("GET", "/v1/console/customers", nil, second); rec.Code != http.StatusNotFound {
 		t.Fatalf("the second person on the public listener = %d, want 404", rec.Code)
 	}
 
@@ -395,19 +411,33 @@ func TestConsoleDoor_changesOnlyFromItsOwnPage(t *testing.T) {
 		}
 	}
 
-	// Reading changes nothing: no route on the listener today is anything but GET, and a
-	// walk of them leaves both organisations and the central log as they were.
-	for pattern := range tailnetInventory {
-		if !strings.HasPrefix(pattern, "GET ") {
-			t.Errorf("%q is not a GET: give it a test of what it changes and who may", pattern)
-		}
-	}
+	// The real routes that change something are refused the same way, and do nothing:
+	// the operator's login alone, as another site's page would send it, is not enough.
+	// Reading changes nothing either. Both organisations, the central log and what the
+	// console keeps are as they were after all of it.
 	w.settle()
 	before := map[int64]map[string]string{1: w.snapshot(1), 2: w.snapshot(2)}
 	real := w.m.ConsoleHandler()
-	for _, path := range tailnetInventory {
-		knock(real, "GET", path, asLogin(me))
-		knock(real, "HEAD", path, asLogin(me))
+	two := w.tenants[2]
+	for pattern, path := range tailnetInventory {
+		method, _, _ := strings.Cut(pattern, " ")
+		path = reach(path, two)
+		if method == "GET" {
+			knock(real, "GET", path, asLogin(me))
+			knock(real, "HEAD", path, asLogin(me))
+			continue
+		}
+		body := map[string]any{"flag": "telegram", "state": "on", "on": true, "organisation": 2, "name": "X", "email": "x@example.com"}
+		for _, c := range refused {
+			if rec := knockWith(real, method, path, body, asLogin(me, c.headers)); rec.Code != http.StatusForbidden {
+				t.Errorf("%s with %s = %d, want 403: %s", pattern, c.why, rec.Code, rec.Body)
+			}
+		}
+	}
+	for _, table := range []string{"support_handoffs", "console_actions", "account_invitations"} {
+		if n := w.count(`SELECT COUNT(*) FROM ` + table); n != 0 {
+			t.Errorf("%s has %d rows after refused and read-only requests", table, n)
+		}
 	}
 	w.settle()
 	for id, was := range before {
@@ -424,7 +454,7 @@ func TestConsoleDoor_changesOnlyFromItsOwnPage(t *testing.T) {
 // (f) Every route on the console's listener is in the inventory, is behind the door, and
 // is refused when reached any other way; nothing of the customer app is served there.
 func TestConsoleDoor_everyRouteIsBehindTheDoor(t *testing.T) {
-	w, door, one, _ := doorWorld(t)
+	w, door, one, two := doorWorld(t)
 	routes := w.m.tailnetRoutes()
 	patterns := routes.Patterns()
 	if len(patterns) == 0 {
@@ -440,10 +470,10 @@ func TestConsoleDoor_everyRouteIsBehindTheDoor(t *testing.T) {
 			t.Errorf("tailnetInventory lists %q, which is not a route", p)
 		}
 	}
-	me := asLogin("alpha@example.com")
+	me := asLogin("alpha@example.com", ownPage)
 	for _, pattern := range patterns {
 		method, _, _ := strings.Cut(pattern, " ")
-		path := tailnetInventory[pattern]
+		path := reach(tailnetInventory[pattern], two)
 		if path == "" {
 			continue
 		}
@@ -497,7 +527,8 @@ func TestConsoleDoor_headersAndPage(t *testing.T) {
 	_, door, _, _ := doorWorld(t)
 	me := asLogin("alpha@example.com")
 	for pattern, path := range tailnetInventory {
-		h := knock(door, "GET", path, me).Header()
+		method, _, _ := strings.Cut(pattern, " ")
+		h := knock(door, method, path, asLogin("alpha@example.com", ownPage)).Header()
 		if h.Get("Cache-Control") != "no-store" || h.Get("X-Frame-Options") != "DENY" ||
 			!strings.Contains(h.Get("Content-Security-Policy"), "frame-ancestors 'none'") ||
 			!strings.Contains(h.Get("Content-Security-Policy"), "default-src 'none'") ||

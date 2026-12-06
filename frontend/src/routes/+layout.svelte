@@ -31,12 +31,16 @@
 	// On the operator console's own listener (over Tailscale) there is no customer app:
 	// no sign-in, no navigation, only the console page. Who is asking comes from Tailscale.
 	let consoleLogin = $state('');
+	// Set to the person's name once a "Sign in as" session is ended from its banner.
+	let supportClosed = $state('');
 
 	const ISSUES_URL = 'https://github.com/CdeNxt/Bookmeet/issues';
 	const NEW_ISSUE_URL = 'https://github.com/CdeNxt/Bookmeet/issues/new/choose';
 	const RELEASES_URL = 'https://github.com/CdeNxt/Bookmeet/commits/bookmeet';
 
 	const isLogin = $derived($page.route.id === '/login');
+	// The console's pages: its list, and one page per customer.
+	const onConsolePage = $derived(($page.route.id ?? '').startsWith('/console'));
 	const isPublicRoute = $derived(
 		$page.route.id === '/login' ||
 		$page.route.id === '/claim' ||
@@ -139,14 +143,6 @@
 		},
 		{
 			section: null,
-			href: `${base}/console`,
-			label: 'Console',
-			adminOnly: false,
-			operatorOnly: true,
-			icon: `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>`
-		},
-		{
-			section: null,
 			href: `${base}/settings`,
 			label: 'Settings',
 			adminOnly: false,
@@ -158,7 +154,6 @@
 		navItems.filter(
 			(item) =>
 				(!item.adminOnly || $currentUser?.is_admin) &&
-				(!item.operatorOnly || $currentUser?.operator) &&
 				// A hosted account sees Scheduling, Connected apps and its own settings (the server
 				// refuses the rest on its own).
 				(!item.notHosted || !$currentUser?.hosted_account) &&
@@ -175,7 +170,7 @@
 			} catch {
 				// The page says "not found" on its own when the server refuses.
 			}
-			if ($page.route.id !== '/console') await goto(`${base}/console`, { replaceState: true });
+			if (!onConsolePage) await goto(`${base}/console`, { replaceState: true });
 			checking = false;
 			return;
 		}
@@ -323,7 +318,7 @@
 	<div class="flex h-full flex-col">
 		<header class="border-b border-border bg-background">
 			<div class="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-3 md:px-8">
-				<p class="text-sm font-semibold">BookMeet console</p>
+				<a href={`${base}/console`} class="text-sm font-semibold">BookMeet console</a>
 				{#if consoleLogin}
 					<p class="min-w-0 truncate text-xs text-muted-foreground">Over Tailscale as {consoleLogin}</p>
 				{/if}
@@ -331,11 +326,24 @@
 		</header>
 		<main class="min-w-0 flex-1 overflow-y-auto bg-background">
 			<div class="mx-auto max-w-4xl px-4 pb-8 pt-6 md:px-8">
-				{#if !checking && $page.route.id === '/console'}
+				{#if !checking && onConsolePage}
 					{@render children()}
 				{/if}
 			</div>
 		</main>
+	</div>
+{:else if supportClosed}
+	<!-- "End support session" was pressed: this tab is signed out and has nowhere to go
+	     back to. The operator's console is another site, over Tailscale. -->
+	<div class="flex h-full items-center justify-center p-6">
+		<div class="max-w-sm rounded-lg border bg-card p-6 text-center" role="status">
+			<p class="font-medium">Support session ended</p>
+			<p class="mt-2 text-sm text-muted-foreground">
+				You are no longer signed in as {supportClosed}. The end is in the console's log. You can close
+				this tab.
+			</p>
+			<a href="/admin/login" class={buttonVariants({ variant: 'outline', size: 'sm' }) + ' mt-4'}>Go to sign-in</a>
+		</div>
 	</div>
 {:else if isPublicRoute}
 	{@render children()}
@@ -349,7 +357,11 @@
 		<DemoBanner />
 	{/if}
 	{#if $currentUser?.support}
-		<SupportBanner user={$currentUser.name} organisation={$currentUser.support.organisation} />
+		<SupportBanner
+			user={$currentUser.name}
+			organisation={$currentUser.support.organisation}
+			onEnded={(name) => (supportClosed = name)}
+		/>
 	{/if}
 	<div class="flex flex-1 overflow-hidden">
 		<!-- Sidebar: a fixed column from `md` up; on a phone it is the drawer below. -->
