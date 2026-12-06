@@ -7,6 +7,7 @@ import (
 	"io"
 	"io/fs"
 	"net/http"
+	"path"
 )
 
 //go:embed all:build
@@ -16,17 +17,34 @@ var buildFS embed.FS
 // server-rendered pages and the admin SPA share a single favicon source — change
 // frontend/static/favicon.svg, rebuild, and every page updates.
 func FaviconHandler() http.Handler {
+	return staticFile("build/favicon.svg", "image/svg+xml")
+}
+
+// FaviconICOHandler serves build/favicon.ico, the answer to a browser's own request for
+// /favicon.ico at the site root. It is the same file the admin serves at /admin/favicon.ico.
+func FaviconICOHandler() http.Handler {
+	return staticFile("build/favicon.ico", "image/x-icon")
+}
+
+func staticFile(name, contentType string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		f, err := buildFS.Open("build/favicon.svg")
+		f, err := buildFS.Open(name)
 		if err != nil {
 			http.NotFound(w, r)
 			return
 		}
 		defer f.Close()
-		w.Header().Set("Content-Type", "image/svg+xml")
+		w.Header().Set("Content-Type", contentType)
 		w.Header().Set("Cache-Control", "public, max-age=3600")
 		_, _ = io.Copy(w, f)
 	})
+}
+
+// staticTypes are the content types Go's own table does not know, or gets from the
+// machine it runs on. A browser refuses a manifest served as text/plain.
+var staticTypes = map[string]string{
+	".webmanifest": "application/manifest+json",
+	".ico":         "image/x-icon",
 }
 
 // Handler returns an HTTP handler that serves the built admin SPA.
@@ -60,6 +78,9 @@ func (h *spaHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		r2.URL.Path = "/200.html"
 		http.FileServer(h.fs).ServeHTTP(w, &r2)
 		return
+	}
+	if ct, ok := staticTypes[path.Ext(r.URL.Path)]; ok {
+		w.Header().Set("Content-Type", ct)
 	}
 	http.FileServer(h.fs).ServeHTTP(w, r)
 }

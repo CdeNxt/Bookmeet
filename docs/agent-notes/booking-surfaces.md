@@ -55,3 +55,13 @@ raw calendar data), and `<think>` reasoning is stripped. Shared `.asst-*` styles
 `/i/{token}` and `/manage/{token}` get their tracking from `trackingForPage(ctx, true)`, which
 is always empty: no Google tags and no custom head HTML, because both would see the address.
 A new public page reached by a token does the same; never call `loadTrackingSettings` on one.
+
+## Tab and home-screen icons
+
+One set, made by `frontend/scripts/make-icons.mjs` from the mark in `branding/logos/` and
+committed in `frontend/static/` (`favicon.ico`, `icons/*.png`, `manifest.webmanifest`). The
+admin links them in `frontend/src/app.html`; the public pages through the `siteIcons` partial
+in `_shared.html`. They are the admin's static files, served to anyone under `/admin/`, so a
+new icon needs no route and no routing rule; only `/favicon.ico` and `/favicon.svg` sit at
+the root. Only the admin has a manifest. An organisation's logo is never the tab icon.
+Test: `internal/orgs/app_icons_test.go`.

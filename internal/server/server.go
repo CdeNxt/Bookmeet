@@ -668,9 +668,10 @@ func Routes(h *handler.Handler, cfg *config.Config) *RouteMux {
 
 	// Favicon at the root, shared by the public server-rendered pages and the
 	// browser's default /favicon.ico probe — same embedded source as the admin SPA.
-	favicon := frontend.FaviconHandler()
-	mux.Handle("GET /favicon.svg", favicon)
-	mux.Handle("GET /favicon.ico", favicon)
+	// The .ico is a real one: answering that address with the SVG left browsers that
+	// only take .ico with no tab icon.
+	mux.Handle("GET /favicon.svg", frontend.FaviconHandler())
+	mux.Handle("GET /favicon.ico", frontend.FaviconICOHandler())
 
 	// Admin SPA — served at /admin/* with SPA fallback for client-side routing.
 	// FrameAncestors is applied here and nowhere else: FRAME_ANCESTORS is about embedding
