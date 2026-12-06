@@ -42,16 +42,33 @@ func (h *Handler) linkWindowsOutsideHours(ctx context.Context, l *personallink.L
 	return out
 }
 
+// bookingOutsideHours says whether a booked meeting lies outside its owner's hours as they
+// are now: the booking core's own rule (withinHostHours) asked about the meeting's start and
+// end. It reads the owner's rules only, never their calendar. A schedule that cannot be read
+// says nothing, so the list still loads and the page shows no tag it cannot stand behind.
+func (h *Handler) bookingOutsideHours(ctx context.Context, userID, eventTypeID string, startAt, endAt time.Time) bool {
+	hostLoc, rules, overrides, err := h.loadHostSchedule(ctx, userID, eventTypeID)
+	if err != nil {
+		h.logger.WarnContext(ctx, "personal links: read hours", "error", err)
+		return false
+	}
+	inside, err := withinHostHours(hostLoc, rules, overrides, startAt, endAt)
+	return err == nil && !inside
+}
+
 type personalLinkJSON struct {
-	ID            string                   `json:"id"`
-	GuestName     string                   `json:"guest_name"`
-	GuestEmail    string                   `json:"guest_email"`
-	GuestPhone    string                   `json:"guest_phone"`
-	EventTypeName string                   `json:"event_type_name"`
-	Topic         string                   `json:"topic"`
-	Place         string                   `json:"place"`
-	Windows       []personalLinkWindowJSON `json:"windows"`
-	Status        string                   `json:"status"`
+	ID            string `json:"id"`
+	GuestName     string `json:"guest_name"`
+	GuestEmail    string `json:"guest_email"`
+	GuestPhone    string `json:"guest_phone"`
+	EventTypeName string `json:"event_type_name"`
+	// DurationMinutes: how long the meeting is. The booked meeting's own length once there is
+	// one, else the link's meeting type's. Left out when the guest may pick any meeting type.
+	DurationMinutes int                      `json:"duration_minutes,omitempty"`
+	Topic           string                   `json:"topic"`
+	Place           string                   `json:"place"`
+	Windows         []personalLinkWindowJSON `json:"windows"`
+	Status          string                   `json:"status"`
 	// Active: the guest can still use it, so it can be copied and cancelled.
 	Active              bool `json:"active"`
 	OutsideAvailability bool `json:"outside_availability"`
@@ -67,9 +84,13 @@ type personalLinkJSON struct {
 	BookedByName        string `json:"booked_by_name,omitempty"`
 	BookedByEmail       string `json:"booked_by_email,omitempty"`
 	BookedEventTypeSlug string `json:"booked_event_type_slug,omitempty"`
-	LastOpenedAt        string `json:"last_opened_at,omitempty"`
-	ExpiresAt           string `json:"expires_at"`
-	CreatedAt           string `json:"created_at"`
+	// BookedOutsideHours: the booked meeting itself is outside the owner's hours as they are
+	// now (the booking core's own rule, withinHostHours, asked about the meeting's start and
+	// end). The windows' OutsideHours says nothing about the meeting that was booked.
+	BookedOutsideHours bool   `json:"booked_outside_hours,omitempty"`
+	LastOpenedAt       string `json:"last_opened_at,omitempty"`
+	ExpiresAt          string `json:"expires_at"`
+	CreatedAt          string `json:"created_at"`
 }
 
 func rfc3339OrEmpty(t time.Time) string {
@@ -94,11 +115,14 @@ func (h *Handler) ListPersonalLinks(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	names := map[string]string{}
-	if rows, err := h.db.QueryContext(ctx, `SELECT id, name FROM event_types WHERE user_id = ?`, user.ID); err == nil {
+	lengths := map[string]int{}
+	if rows, err := h.db.QueryContext(ctx, `SELECT id, name, duration_minutes FROM event_types WHERE user_id = ?`, user.ID); err == nil {
 		for rows.Next() {
 			var id, name string
-			if rows.Scan(&id, &name) == nil {
+			var minutes int
+			if rows.Scan(&id, &name, &minutes) == nil {
 				names[id] = name
+				lengths[id] = minutes
 			}
 		}
 		rows.Close() // #nosec G104 -- rows already fully consumed above; nothing actionable on close error
@@ -116,6 +140,9 @@ func (h *Handler) ListPersonalLinks(w http.ResponseWriter, r *http.Request) {
 			ExpiresAt: rfc3339OrEmpty(l.ExpiresAt), CreatedAt: rfc3339OrEmpty(l.CreatedAt),
 			Windows: make([]personalLinkWindowJSON, 0, len(l.Windows)),
 		}
+		if !l.AllTypes {
+			item.DurationMinutes = lengths[l.EventTypeID]
+		}
 		// A claim is a booking in flight; to the owner that is "booked" a moment early.
 		if l.Status == personallink.StatusClaiming {
 			item.Status = personallink.StatusBooked
@@ -130,6 +157,10 @@ func (h *Handler) ListPersonalLinks(w http.ResponseWriter, r *http.Request) {
 				item.BookedStart = rfc3339OrEmpty(b.StartAt)
 				item.BookedEnd = rfc3339OrEmpty(b.EndAt)
 				item.BookedAt = rfc3339OrEmpty(b.CreatedAt)
+				if minutes := int(b.EndAt.Sub(b.StartAt) / time.Minute); minutes > 0 {
+					item.DurationMinutes = minutes
+				}
+				item.BookedOutsideHours = h.bookingOutsideHours(ctx, l.UserID, b.EventTypeID, b.StartAt, b.EndAt)
 				_ = h.db.QueryRowContext(ctx, `SELECT slug FROM event_types WHERE id = ?`, b.EventTypeID).Scan(&item.BookedEventTypeSlug)
 				_ = h.db.QueryRowContext(ctx,
 					`SELECT name, email FROM booking_attendees WHERE booking_id = ? ORDER BY is_organizer DESC LIMIT 1`, b.ID).

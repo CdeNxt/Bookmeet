@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"testing"
 	"time"
@@ -108,5 +109,59 @@ func TestPersonalLinksAdmin_outsideHoursIsWorkedOutPerWindow(t *testing.T) {
 		if l.GuestName == "Runs past five" && l.OutsideHours {
 			t.Error("after the owner's hours were widened to cover it, the link still says outside hours")
 		}
+	}
+}
+
+// A link's row says how long the meeting is, and says a booked meeting is outside the
+// owner's hours only when the meeting itself is. The times the link offered say nothing
+// about that: here the link offers five to six and half past eight in the evening, and the
+// meeting booked at five is inside the hours or outside them as the hours stand.
+func TestPersonalLinksAdmin_lengthAndTheBookedMeetingsOwnHours(t *testing.T) {
+	f := newLinkPageFixture(t, false)
+	hours := func(from, to string) {
+		t.Helper()
+		if _, err := f.h.db.Exec(`DELETE FROM availability_rules WHERE user_id = ?`, f.userID); err != nil {
+			t.Fatal(err)
+		}
+		for wd := 0; wd <= 6; wd++ {
+			if _, err := f.h.db.Exec(`INSERT INTO availability_rules (id, user_id, day_of_week, start_time, end_time) VALUES (?, ?, ?, ?, ?)`,
+				fmt.Sprintf("all-%d", wd), f.userID, wd, from, to); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+
+	// Not booked: the meeting type's length, and nothing said about a meeting there is not.
+	row := f.listedLink(t)
+	if row.DurationMinutes != 30 || row.BookedOutsideHours {
+		t.Fatalf("unbooked link: %d minutes, booked outside hours = %v; want 30, false", row.DurationMinutes, row.BookedOutsideHours)
+	}
+
+	f.bookedID(t, f.book("intro", f.at(17, 0)))
+	f.waitFor(t, "bill@example.com", 1)
+
+	// Hours that cover the meeting: not outside, though the link's other time slot is.
+	hours("09:00", "18:00")
+	row = f.listedLink(t)
+	if row.Status != "booked" || row.DurationMinutes != 30 {
+		t.Fatalf("booked link: status %q, %d minutes; want booked, 30", row.Status, row.DurationMinutes)
+	}
+	if row.BookedOutsideHours {
+		t.Error("a meeting at five, inside nine to six, is listed as outside the owner's hours")
+	}
+	if !row.OutsideHours {
+		t.Error("the link's evening time slot is outside nine to six; the link should still say so")
+	}
+
+	// Hours that stop before it: the meeting itself is outside.
+	hours("09:00", "12:00")
+	if row = f.listedLink(t); !row.BookedOutsideHours {
+		t.Error("a meeting at five, with hours nine to noon, is not listed as outside the owner's hours")
+	}
+
+	// Where the guest may pick any meeting type there is no one length to give.
+	any := newLinkPageFixture(t, true)
+	if row := any.listedLink(t); row.DurationMinutes != 0 {
+		t.Errorf("a link for any meeting type lists %d minutes; want none", row.DurationMinutes)
 	}
 }

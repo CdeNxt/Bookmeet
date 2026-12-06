@@ -222,22 +222,39 @@ default). Off, links keep to the owner's usual hours and the assistant only repo
   a link's booking as for any other. So the owner may move a link's booking outside the
   windows the guest was offered, exactly as on the Bookings page (the guest's own moves stay
   inside them, `linkAllowsMove`).
-- **A link's row never cuts its words short** (D3, 1.44.0). On the Personal links page the
-  row stacks below `sm` and wraps; do not put `truncate` back on it. What it says about the
-  times offered is `offerLine` in `frontend/src/lib/personal-links.ts` (tested beside it): a
-  link with several windows always says how many, and a booked one names the window that
-  was booked, not the first.
-  A booked link's meeting is the green pill on the first line; the windows and "booked on"
-  are the small line under it (J, 2026-12-05). Dates on this page are words, never figures:
-  `dayWords`, `whenWords`, `timeSpanWords` in `frontend/src/lib/personal-links.ts` ("Tue 9
-  Dec", the year only when it is not this one); a new screen uses the same.
+- **A link's card reads in two seconds** (J, 2026-12-05). The card is
+  `frontend/src/lib/components/personal-links/LinkCard.svelte` (tested in a real browser
+  beside it); its words come from `frontend/src/lib/personal-links.ts` (tested beside it).
+  - Line 1 is the guest, the meeting's length (`duration_minutes` from the list: the booked
+    meeting's own, else the meeting type's; none for a link open to any meeting type) and,
+    at the right, "Status:" with **one pill**: Not opened yet, Opened, Booked, Expired or
+    Cancelled. `linkPill` is the only place that decides: proposed and followup read Opened
+    (the guest wrote back, so they opened it), claiming reads Booked, replaced and anything
+    unknown read Expired. No other status words go on the card. `pillGroup` ties each pill to
+    its filter chip; a test holds the two together.
+  - **Every time carries a word; no bare times.** Booked: "Meeting: ..." in green, then
+    "Booked <day>". Not booked: "Can book: ..." ("Offered: ..." once the link no longer
+    works), or "N time slots, <days>" which opens the list (`offerSummary`: one slot, or the
+    same hours one a day, is one line; anything else is counted). "Opened <day>". A booked
+    card folds what was offered under "Times offered (N)".
+  - Say **"time slots"** to a person, never "windows" (the code and the API still say windows).
+  - **"Cancel" only ever means cancelling a booking or a link.** Backing out is an X named
+    "Close", "Back" or "Keep it as is" (the shared reschedule panel says "Keep it as is").
+  - The card stacks below `sm` and wraps; do not put `truncate` on it. Buttons are words:
+    Move and Cancel on a booked card, Copy link and Cancel link on one that still works, none
+    on a link that no longer works.
+  Dates on this page are words, never figures: `dayWords`, `whenWords`, `timeSpanWords`,
+  `dayRangeWords` ("Tue 9 Dec", the year only when it is not this one); a new screen uses
+  the same.
   "Outside your usual hours" is an amber tag shown only when true: the list's
   `outside_hours` (and each window's) comes from `linkWindowsOutsideHours`, which asks the
   booking core's own rule (`withinHostHours`) about each window against the owner's hours as
   they are now. It reads rules only, never the calendar. Do not show the tag from
   `outside_availability`: that is a permission on the whole link (made while "Allow
   exceptions" was on, or allowed with the owner's tap), true of links whose times are all
-  inside the owner's hours.
+  inside the owner's hours. On a **booked** card the tag is about the meeting itself:
+  `booked_outside_hours`, the same rule asked about the booking's start and end
+  (`bookingOutsideHours`). The offered time slots say nothing about the meeting that was booked.
 - **A cancelled booking gives its link back wherever the link is read** (`linkAfterCancel`):
   the guest's page, the admin list and the AI app's link tools all call it, so none of them
   says "booked" for a meeting that is off. It is the one place that applies "one active

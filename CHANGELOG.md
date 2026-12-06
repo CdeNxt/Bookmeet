@@ -11,6 +11,35 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ## [Unreleased]
 
+## [Bookmeet 1.50.0] - 2026-12-05
+
+From J's phone testing (spec items F3, F4, F5, F7, F8).
+
+### Changed
+- **Event types are their owner's alone (F4).** Nobody lists, opens or changes another
+  person's event type: not an admin, not the account's owner, on the page, the API or the
+  AI-app tools (`list_event_types`, `get_event_type`). "All event types" is gone and
+  `?scope=all` is ignored. Upstream let any admin manage every type. When shared types
+  exist they will show under "Shared with me".
+- **"On booking page" is a switch on the Event Types list (F3)**, beside Active, saved
+  right there. The "Not listed" pill is gone.
+- **Personal link cards read in two seconds (F8).** One status pill per card (Not opened
+  yet, Opened, Booked, Expired, Cancelled); every time has a label word ("Meeting:", "Can
+  book:", "Booked", "Opened"); a booked card folds the offered slots under "Times offered";
+  "time slots", never "windows"; actions in words (Move, Cancel, Copy link, Cancel link).
+  `GET /v1/personal-links` adds `duration_minutes` and `booked_outside_hours`.
+- **Calendar page on a phone (F7).** One stacked card per account: the full address,
+  "Add bookings here" as a clear choice, "Manage calendars" as a full-width button that
+  opens the list, Disconnect at the bottom.
+- **"Cancel" only ever cancels a booking or a link.** Closing or backing out now reads
+  "Close", "Keep it as is" or "Keep it connected" on these pages, and the reschedule panel
+  closes with an X.
+
+### Added
+- **Copy a day's hours in two taps (F5).** On Availability each day with hours has a copy
+  button: "Copy to weekdays", "Copy to every day", or tick days and Apply. A notice offers
+  Undo for a few seconds.
+
 ## [Bookmeet 1.49.2] - 2026-12-05
 
 ### Security

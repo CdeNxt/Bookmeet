@@ -5,6 +5,10 @@
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
 	import { Label } from '$lib/components/ui/label';
+	import { Checkbox } from '$lib/components/ui/checkbox';
+	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
+	import CircleIcon from '@lucide/svelte/icons/circle';
+	import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
 	import { ConfirmDialog } from '$lib/components/ui/confirm-dialog';
 	import { authStatus, currentUser } from '$lib/stores';
 
@@ -244,11 +248,41 @@
 	}
 </script>
 
+{#snippet calendarIcon(extra: string)}
+	<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 {extra}" aria-hidden="true">
+		<rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>
+	</svg>
+{/snippet}
+
+<!-- "Add bookings here": one look for the account-level choice and for each calendar in the
+     list, so selected and not selected read the same everywhere on the page. -->
+{#snippet bookingsHere(selected: boolean, role: 'radio' | 'checkbox', disabled: boolean, label: string, onpick: () => void, extra: string)}
+	<Button
+		variant="outline"
+		{role}
+		aria-checked={selected}
+		aria-label={label}
+		{disabled}
+		onclick={onpick}
+		data-selected={selected}
+		class="justify-start gap-2 {selected ? 'border-foreground font-semibold text-foreground ring-1 ring-foreground dark:border-foreground' : 'text-muted-foreground'} {extra}"
+	>
+		{#if selected}
+			<CircleCheckIcon class="fill-primary text-primary-foreground" />
+		{:else}
+			<CircleIcon />
+		{/if}
+		<span>Add bookings here</span>
+		<span class="ml-auto pl-2 text-xs {selected ? 'font-medium text-foreground' : 'font-normal text-muted-foreground'}">{selected ? 'Selected' : 'Not selected'}</span>
+	</Button>
+{/snippet}
+
 <ConfirmDialog
 	bind:open={disconnectOpen}
 	title="Disconnect this calendar?"
 	description="Bookmeet will stop checking it for conflicts. If it was your booking calendar, another connected calendar is promoted automatically."
 	confirmText="Disconnect"
+	cancelText="Keep it connected"
 	destructive
 	onConfirm={doDisconnect}
 />
@@ -258,30 +292,31 @@
 	title="Disconnect Zoom?"
 	description="New Zoom-located bookings assigned to you won't get an auto-generated meeting link."
 	confirmText="Disconnect"
+	cancelText="Keep it connected"
 	destructive
 	onConfirm={doZoomDisconnect}
 />
 
 <svelte:head><title>Calendar — Bookmeet</title></svelte:head>
 
-<div class="mb-8">
+<div class="mb-6">
 	<h1 class="text-2xl font-semibold tracking-tight">Calendar</h1>
-	<p class="mt-1 text-sm text-muted-foreground">Connect one or more accounts. Choose which calendars are checked for conflicts, and which single calendar bookings are written into.</p>
+	<p class="mt-1 text-sm text-muted-foreground">Bookmeet checks your calendars for conflicts and adds new bookings to one of them.</p>
 </div>
 
 {#if error}
 	<p class="mb-4 rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>
 {/if}
 {#if justConnected && status?.connected}
-	<p class="mb-4 rounded-md bg-green-50 px-3 py-2 text-sm text-green-700">Calendar connected successfully.</p>
+	<p class="mb-4 rounded-md bg-green-50 px-3 py-2 text-sm text-green-700 dark:bg-green-950 dark:text-green-200">Calendar connected successfully.</p>
 {/if}
 
 {#if loading}
 	<p class="py-8 text-sm text-muted-foreground">Loading…</p>
 {:else if status?.configured === false}
-	<div class="max-w-md rounded-md bg-amber-50 px-3 py-2.5 text-sm text-amber-800 ring-1 ring-inset ring-amber-200">
+	<div class="max-w-md rounded-md bg-amber-50 px-3 py-2.5 text-sm text-amber-800 ring-1 ring-inset ring-amber-200 dark:bg-amber-950 dark:text-amber-200 dark:ring-amber-900">
 		<p class="font-medium">No calendar provider configured</p>
-		<p class="mt-1 text-amber-700">
+		<p class="mt-1 text-amber-700 dark:text-amber-300">
 			Add Google OAuth credentials in <a href="/admin/settings/google" class="font-medium underline">Settings → Google OAuth</a>,
 			or set the Microsoft (Outlook) credentials via environment variables, then restart the server.
 		</p>
@@ -289,38 +324,49 @@
 {:else}
 	<div class="max-w-xl space-y-6">
 		{#if connections.length > 0}
-			<!-- Connected calendars: all checked for conflicts; exactly one is the write destination. -->
-			<div class="divide-y rounded-lg border bg-card">
+			<!-- Connected accounts, one stacked card each: address, what it is, where bookings go,
+			     its calendars, and disconnect last. Exactly one account is the write destination. -->
+			<div class="space-y-3" role="radiogroup" aria-label="Account that new bookings are added to">
 				{#each connections as c (c.id)}
-					<div class="p-4">
-						<div class="flex items-center justify-between gap-3">
-						<div class="flex min-w-0 items-center gap-3">
-							<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 text-muted-foreground">
-								<rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>
-							</svg>
-							<div class="min-w-0">
-								<p class="truncate font-medium">{c.account_email || label(c.provider)}</p>
-								<p class="text-xs text-muted-foreground">{label(c.provider)} · checked for conflicts</p>
+					{@const open = pickerConnId === c.id}
+					<div class="rounded-lg border bg-card p-4" data-calendar-account>
+						<div class="flex items-start gap-3">
+							{@render calendarIcon('mt-0.5 text-muted-foreground')}
+							<div class="min-w-0 flex-1">
+								<p class="font-medium wrap-anywhere" data-account-address>{c.account_email || label(c.provider)}</p>
+								<p class="mt-0.5 text-xs text-muted-foreground">
+									{label(c.provider)} · {c.check_conflicts === false ? 'not checked for conflicts' : 'checked for conflicts'}
+								</p>
 								{#if reauthNeeded.has(c.id)}
-									<p class="text-xs font-medium text-destructive">Reconnect needed — disconnect and connect again.</p>
+									<p class="mt-0.5 text-xs font-medium text-destructive">Reconnect needed — disconnect and connect again.</p>
 								{/if}
 							</div>
 						</div>
-						<div class="flex shrink-0 items-center gap-4">
-							<label class="flex cursor-pointer items-center gap-1.5 text-sm text-muted-foreground">
-								<input type="radio" name="destination" checked={c.is_destination} disabled={busy} onchange={() => setDestination(c)} />
-								Add bookings here
-							</label>
-							<Button variant="ghost" size="sm" onclick={() => askDisconnect(c)} disabled={busy}>Disconnect</Button>
+
+						<div class="mt-4 grid gap-2 sm:grid-cols-2">
+							{@render bookingsHere(
+								c.is_destination,
+								'radio',
+								busy,
+								`Add bookings to ${c.account_email || label(c.provider)}`,
+								() => { if (!c.is_destination) setDestination(c); },
+								'h-10 w-full px-3'
+							)}
+							<Button
+								variant="outline"
+								class="h-10 w-full justify-between px-3"
+								aria-expanded={open}
+								aria-controls="calendars-{c.id}"
+								onclick={() => togglePicker(c)}
+								data-manage-calendars
+							>
+								Manage calendars
+								<ChevronDownIcon class="transition-transform duration-200 {open ? 'rotate-180' : ''}" />
+							</Button>
 						</div>
-						</div>
-						<div class="mt-2 pl-8">
-							<button type="button" class="text-xs font-medium text-muted-foreground underline-offset-2 hover:underline" onclick={() => togglePicker(c)}>
-								{pickerConnId === c.id ? 'Hide calendars' : 'Manage calendars'}
-							</button>
-						</div>
-						{#if pickerConnId === c.id}
-							<div class="mt-3 space-y-3 rounded-md border bg-muted/30 p-3">
+
+						{#if open}
+							<div id="calendars-{c.id}" class="mt-2 space-y-3 rounded-md border bg-muted/30 p-3">
 								{#if pickerLoading}
 									<p class="text-xs text-muted-foreground">Loading calendars…</p>
 								{:else if pickerErr}
@@ -329,55 +375,56 @@
 									<p class="text-xs text-muted-foreground">No calendars found for this account.</p>
 								{:else}
 									<p class="text-xs text-muted-foreground">
-										Tick the calendars to check for conflicts, and choose the one bookings are
-										written into (select it again to clear the choice).
+										Tick the calendars to check for conflicts. Bookings go into one calendar; choose it again to clear it.
 									</p>
-									<div class="space-y-1.5">
-										<div class="flex items-center gap-2 pb-1 text-xs font-medium text-muted-foreground">
-											<span class="w-10 shrink-0 text-center">Check</span>
-											<span class="w-20 shrink-0 text-center">Destination</span>
-											<span>Calendar</span>
-										</div>
+									<ul class="divide-y">
 										{#each pickerCals as cal (cal.id)}
-											<div class="flex items-center gap-2 text-sm">
-												<span class="w-10 shrink-0 text-center">
-													<input type="checkbox" bind:checked={cal.check_conflicts} disabled={pickerSaving}
-														aria-label="Check {cal.name} for conflicts" />
-												</span>
-												<span class="w-20 shrink-0 text-center">
-													<!-- One destination per account in the UI; the API enforces one per user
-													     across all accounts and moves the account-level destination to match.
-													     A checkbox (not a radio) so the choice can be cleared again. -->
-													<input type="checkbox" disabled={pickerSaving || !cal.writable}
-														checked={cal.is_destination}
-														onchange={() => toggleDestination(cal)}
-														aria-label="Write bookings into {cal.name} (select again to clear)" />
-												</span>
-												<span class="truncate">
-													{cal.name}
-													{#if cal.primary}<span class="ml-1 text-xs text-muted-foreground">(primary)</span>{/if}
-													{#if !cal.writable}<span class="ml-1 text-xs text-muted-foreground">(read-only)</span>{/if}
-												</span>
-											</div>
+											<li class="flex flex-col gap-2 py-2.5 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+												<div class="flex min-w-0 items-start gap-2.5">
+													<Checkbox
+														id="cal-{c.id}-{cal.id}"
+														class="mt-0.5"
+														bind:checked={cal.check_conflicts}
+														disabled={pickerSaving}
+													/>
+													<Label for="cal-{c.id}-{cal.id}" class="block min-w-0 text-sm leading-5 font-normal wrap-anywhere">
+														<span class="sr-only">Check for conflicts: </span>{cal.name}
+														{#if cal.primary}<span class="ml-1 text-xs text-muted-foreground">(primary)</span>{/if}
+														{#if !cal.writable}<span class="ml-1 text-xs text-muted-foreground">(read-only)</span>{/if}
+													</Label>
+												</div>
+												<!-- One destination per account in the UI; the API enforces one per user
+												     across all accounts and moves the account-level destination to match.
+												     A checkbox role (not a radio) so the choice can be cleared again. -->
+												{#if cal.writable}
+													{@render bookingsHere(
+														cal.is_destination,
+														'checkbox',
+														pickerSaving,
+														`Write bookings into ${cal.name} (select again to clear)`,
+														() => toggleDestination(cal),
+														'ml-6.5 sm:ml-0 sm:w-[17rem] sm:shrink-0'
+													)}
+												{/if}
+											</li>
 										{/each}
-									</div>
-									<div class="flex items-center gap-2 pt-1">
-										<Button size="sm" onclick={() => savePicker(c)} disabled={pickerSaving}>
+									</ul>
+									<div class="flex flex-wrap items-center gap-2 pt-1">
+										<Button onclick={() => savePicker(c)} disabled={pickerSaving}>
 											{pickerSaving ? 'Saving…' : 'Save'}
 										</Button>
-										<Button variant="ghost" size="sm" onclick={() => (pickerConnId = null)} disabled={pickerSaving}>Cancel</Button>
+										<Button variant="ghost" onclick={() => (pickerConnId = null)} disabled={pickerSaving}>Keep it as is</Button>
 									</div>
 								{/if}
 							</div>
 						{/if}
+
+						<div class="mt-3 border-t pt-2">
+							<Button variant="ghost" size="sm" class="-ml-2.5 border-0 text-muted-foreground" onclick={() => askDisconnect(c)} disabled={busy}>Disconnect</Button>
+						</div>
 					</div>
 				{/each}
 			</div>
-			<p class="text-xs text-muted-foreground">
-				Use <span class="font-medium">Manage calendars</span> on each account to choose which of its
-				calendars are checked for conflicts. Confirmed bookings (and any auto-generated meeting links)
-				are written to the account marked <span class="font-medium">“Add bookings here”</span>.
-			</p>
 		{/if}
 
 		<!-- Connect (another) calendar -->
@@ -397,7 +444,7 @@
 								<p class="font-medium">{label('caldav')}</p>
 							</div>
 							<Button variant={connections.length > 0 ? 'outline' : 'default'} onclick={() => (caldavOpen = !caldavOpen)}>
-								{caldavOpen ? 'Cancel' : 'Connect'}
+								{caldavOpen ? 'Close' : 'Connect'}
 							</Button>
 						</div>
 						{#if caldavOpen}

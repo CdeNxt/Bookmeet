@@ -1,54 +1,130 @@
 import { describe, test, expect } from 'vitest';
-import { offerLine, timeSpanWords, whenWords, dayWords } from './personal-links';
+import { PILL_LABEL, dayRangeWords, dayWords, lengthWords, linkPill, offerSummary, pillGroup, slotsInOrder, timeSpanWords, whenWords } from './personal-links';
 import { cleanView, isAll, linkGroup, matchesSearch, shownLinks, toggleAll, toggleGroup, viewWords, type LinkGroup } from './personal-links';
 
-// The row's line about the times a link offers. Times are written by a plain stand-in so
-// the test does not depend on the reader's date format.
-const show = (start: string, end: string) => `${start.slice(5, 16)}–${end.slice(11, 16)}`;
-const w = (day: string, from: string, to: string) => ({ start: `2031-03-${day}T${from}:00Z`, end: `2031-03-${day}T${to}:00Z` });
+// Built from local clock times, so the tests read the same in any time zone.
+const at = (y: number, mo: number, d: number, h: number, mi: number) => new Date(y, mo - 1, d, h, mi).toISOString();
+const now = new Date(2031, 0, 15);
+const p = (date_format: 'dmy' | 'mdy' | 'ymd', time_format: '12h' | '24h') => ({ timezone: 'UTC', week_start: 1, date_format, time_format });
 
-describe('what a link row says about its windows', () => {
-	test('one window is written out', () => {
-		expect(offerLine({ windows: [w('03', '13:00', '16:00')], status: 'open' }, show)).toBe('03-03T13:00–16:00');
+describe('the one status pill on a card', () => {
+	test('every status the server can send reads as one of five pills', () => {
+		const pills = (opened: boolean) =>
+			Object.fromEntries(
+				['open', 'proposed', 'followup', 'claiming', 'booked', 'expired', 'cancelled', 'replaced', 'something new', ''].map((s) => [
+					s,
+					PILL_LABEL[linkPill(s, opened)]
+				])
+			);
+		expect(pills(false)).toEqual({
+			open: 'Not opened yet',
+			// The guest wrote back on the link's page, so they opened it, whatever the stamp says.
+			proposed: 'Opened',
+			followup: 'Opened',
+			claiming: 'Booked',
+			booked: 'Booked',
+			expired: 'Expired',
+			cancelled: 'Cancelled',
+			replaced: 'Expired',
+			'something new': 'Expired',
+			'': 'Expired'
+		});
+		expect(pills(true)).toEqual({ ...pills(false), open: 'Opened' });
 	});
 
-	test('several windows, not booked: the count first, so it survives however short the line', () => {
-		const line = offerLine({ windows: [w('03', '13:00', '16:00'), w('04', '10:00', '12:00')], status: 'open' }, show);
-		expect(line).toBe('2 windows: 03-03T13:00–16:00 · 03-04T10:00–12:00');
+	test('a pill never contradicts the chip its link is filed under', () => {
+		for (const status of ['open', 'proposed', 'followup', 'claiming', 'booked', 'expired', 'cancelled', 'replaced', 'something new']) {
+			for (const opened of [false, true]) {
+				expect(pillGroup(linkPill(status, opened)), `${status}, opened ${opened}`).toBe(linkGroup(status));
+			}
+		}
 	});
 
-	test('more than three are counted, not listed', () => {
-		const windows = ['03', '04', '05', '06', '07'].map((d) => w(d, '10:00', '12:00'));
-		const line = offerLine({ windows, status: 'open' }, show);
-		expect(line.startsWith('5 windows: ')).toBe(true);
-		expect(line.endsWith(' · 2 more')).toBe(true);
-		expect(line).not.toContain('03-06');
+	test('the five pills, in the words the owner asked for', () => {
+		expect(Object.values(PILL_LABEL).sort()).toEqual(['Booked', 'Cancelled', 'Expired', 'Not opened yet', 'Opened']);
+	});
+});
+
+describe('how long the meeting is', () => {
+	test('minutes, whole hours, and nothing when it is not known', () => {
+		expect(lengthWords(30)).toBe('30 min');
+		expect(lengthWords(90)).toBe('90 min');
+		expect(lengthWords(60)).toBe('1 hr');
+		expect(lengthWords(120)).toBe('2 hr');
+		expect(lengthWords(0)).toBe('');
+		expect(lengthWords(undefined)).toBe('');
+	});
+});
+
+describe('the time slots a link offers, in a line', () => {
+	const slot = (d: number, h1: number, m1: number, h2: number, m2: number, mo = 12) => ({ start: at(2031, mo, d, h1, m1), end: at(2031, mo, d, h2, m2) });
+	const sum = (windows: { start: string; end: string }[], fmt: '12h' | '24h' = '12h') => offerSummary(windows, p('dmy', fmt), now);
+
+	test('nothing offered', () => {
+		expect(sum([])).toEqual({ kind: 'none' });
 	});
 
-	test('booked: the window that was booked, not the first one', () => {
-		const windows = [w('03', '13:00', '16:00'), w('04', '10:00', '12:00')];
-		const line = offerLine({ windows, status: 'booked', booked_start: '2031-03-04T11:00:00Z' }, show);
-		expect(line).toBe('03-04T10:00–12:00 · 1 of 2 windows');
+	test('one slot is written out', () => {
+		expect(sum([slot(9, 13, 0, 16, 0)])).toEqual({ kind: 'hours', text: 'Tue 9 Dec, 1:00 – 4:00 PM' });
 	});
 
-	test('booked, then moved by the owner outside every window: only the count', () => {
-		const windows = [w('03', '13:00', '16:00'), w('04', '10:00', '12:00')];
-		expect(offerLine({ windows, status: 'booked', booked_start: '2031-03-09T09:00:00Z' }, show)).toBe('2 windows');
+	test('the same hours on a run of days: the days as a range, the hours once', () => {
+		const week = [8, 9, 10, 11, 12].map((d) => slot(d, 9, 30, 16, 0));
+		expect(sum(week)).toEqual({ kind: 'hours', text: 'Mon 8 – Fri 12 Dec, 9:30 AM – 4:00 PM' });
+		expect(sum(week, '24h')).toEqual({ kind: 'hours', text: 'Mon 8 – Fri 12 Dec, 09:30 – 16:00' });
+		// In whatever order the server sent them.
+		expect(sum([...week].reverse())).toEqual(sum(week));
 	});
 
-	test('a window ends where it ends: a meeting starting at its last minute is not in it', () => {
-		const windows = [w('03', '13:00', '16:00'), w('03', '16:00', '17:00')];
-		const line = offerLine({ windows, status: 'booked', booked_start: '2031-03-03T16:00:00Z' }, show);
-		expect(line).toBe('03-03T16:00–17:00 · 1 of 2 windows');
+	test('a run of days across two months names both', () => {
+		const run = [slot(29, 10, 0, 12, 0, 11), slot(30, 10, 0, 12, 0, 11), slot(1, 10, 0, 12, 0)];
+		expect(sum(run)).toEqual({ kind: 'hours', text: 'Sat 29 Nov – Mon 1 Dec, 10:00 AM – 12:00 PM' });
+	});
+
+	test('the same hours on two or three days: the days by name', () => {
+		expect(sum([slot(8, 9, 30, 16, 0), slot(9, 9, 30, 16, 0)])).toEqual({ kind: 'hours', text: 'Mon 8 and Tue 9 Dec, 9:30 AM – 4:00 PM' });
+		expect(sum([slot(8, 9, 0, 10, 0), slot(10, 9, 0, 10, 0), slot(12, 9, 0, 10, 0)])).toEqual({
+			kind: 'hours',
+			text: 'Mon 8, Wed 10 and Fri 12 Dec, 9:00 – 10:00 AM'
+		});
+	});
+
+	test('the same hours on four or more scattered days: a range would claim the days between, so they are counted', () => {
+		const scattered = [8, 10, 12, 15].map((d) => slot(d, 9, 0, 10, 0));
+		expect(sum(scattered)).toEqual({ kind: 'list', text: '4 time slots, Mon 8 – Mon 15 Dec' });
+	});
+
+	test('different hours: counted, with the days they span', () => {
+		const mixed = [slot(8, 9, 0, 10, 0), slot(9, 13, 0, 16, 0), slot(10, 9, 0, 10, 0), slot(11, 11, 0, 12, 0), slot(12, 9, 0, 10, 0)];
+		expect(sum(mixed)).toEqual({ kind: 'list', text: '5 time slots, Mon 8 – Fri 12 Dec' });
+	});
+
+	test('nine in the morning is not nine in the evening', () => {
+		expect(sum([slot(8, 9, 0, 10, 0), slot(9, 21, 0, 22, 0)])).toEqual({ kind: 'list', text: '2 time slots, Mon 8 – Tue 9 Dec' });
+	});
+
+	test('two slots on one day are counted, and the day is said once', () => {
+		expect(sum([slot(8, 9, 0, 10, 0), slot(8, 14, 0, 15, 0)])).toEqual({ kind: 'list', text: '2 time slots, Mon 8 Dec' });
+	});
+
+	test('never the word "windows"', () => {
+		const all = [sum([slot(8, 9, 0, 10, 0)]), sum([slot(8, 9, 0, 10, 0), slot(9, 13, 0, 16, 0)])];
+		for (const s of all) expect(JSON.stringify(s)).not.toMatch(/window/i);
+	});
+
+	test('the slots are listed earliest first', () => {
+		const later = slot(10, 9, 0, 10, 0), sooner = slot(8, 9, 0, 10, 0);
+		expect(slotsInOrder([later, sooner])).toEqual([sooner, later]);
+	});
+
+	test('a range of days', () => {
+		expect(dayRangeWords(at(2031, 12, 8, 9, 0), at(2031, 12, 12, 9, 0), now)).toBe('Mon 8 – Fri 12 Dec');
+		expect(dayRangeWords(at(2031, 12, 8, 9, 0), at(2031, 12, 8, 17, 0), now)).toBe('Mon 8 Dec');
+		expect(dayRangeWords(at(2031, 12, 29, 9, 0), at(2032, 1, 2, 9, 0), now)).toBe('Mon 29 Dec – Fri 2 Jan 2032');
 	});
 });
 
 describe('dates and times, written so anyone reads them the same way', () => {
-	// Built from local clock times, so the test reads the same in any time zone.
-	const at = (y: number, mo: number, d: number, h: number, mi: number) => new Date(y, mo - 1, d, h, mi).toISOString();
-	const now = new Date(2031, 0, 15);
-	const p = (date_format: 'dmy' | 'mdy' | 'ymd', time_format: '12h' | '24h') => ({ timezone: 'UTC', week_start: 1, date_format, time_format });
-
 	test('weekday, day and month in words, one AM/PM for the pair', () => {
 		expect(timeSpanWords(at(2031, 12, 10, 11, 0), at(2031, 12, 10, 11, 30), p('dmy', '12h'), now)).toBe('Wed 10 Dec, 11:00 – 11:30 AM');
 	});
@@ -79,11 +155,6 @@ describe('dates and times, written so anyone reads them the same way', () => {
 		expect(timeSpanWords(at(2031, 12, 10, 11, 0), undefined, p('dmy', '12h'), now)).toBe('Wed 10 Dec, 11:00 AM');
 		expect(whenWords(at(2031, 12, 10, 0, 15), p('dmy', '12h'), now)).toBe('Wed 10 Dec, 12:15 AM');
 	});
-
-	test('a window is written the same way when no stand-in is given', () => {
-		const start = at(2031, 12, 10, 13, 0), end = at(2031, 12, 10, 16, 0);
-		expect(offerLine({ windows: [{ start, end }], status: 'open' })).toBe(timeSpanWords(start, end));
-	});
 });
 
 describe('which links the page shows', () => {
@@ -100,7 +171,7 @@ describe('which links the page shows', () => {
 	];
 	const names = (ls: { guest_name: string }[]) => ls.map((l) => l.guest_name).join(', ');
 
-	test('every status stands in one group; cancelled, ran out and replaced are past', () => {
+	test('every status stands in one group; cancelled, expired and replaced are past', () => {
 		expect(['open', 'proposed', 'followup'].map(linkGroup)).toEqual(['open', 'open', 'open']);
 		expect(['booked', 'claiming'].map(linkGroup)).toEqual(['booked', 'booked']);
 		expect(['cancelled', 'expired', 'replaced', 'something new'].map(linkGroup)).toEqual(['past', 'past', 'past', 'past']);

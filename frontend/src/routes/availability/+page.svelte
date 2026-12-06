@@ -8,6 +8,23 @@
 	import * as Tooltip from '$lib/components/ui/tooltip';
 	import * as Select from '$lib/components/ui/select';
 	import { DatePicker } from '$lib/components/ui/date-picker';
+	import * as Popover from '$lib/components/ui/popover';
+	import { Checkbox } from '$lib/components/ui/checkbox';
+	import { Separator } from '$lib/components/ui/separator';
+	import { toast } from 'svelte-sonner';
+	import CopyIcon from '@lucide/svelte/icons/copy';
+	import XIcon from '@lucide/svelte/icons/x';
+	import {
+		EVERY_DAY,
+		WEEKDAYS,
+		copyTargets,
+		describeCopy,
+		planCopy,
+		planRestore,
+		snapshotDays,
+		type Plan,
+		type Snapshot
+	} from '$lib/availability-copy';
 
 	const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
@@ -44,9 +61,10 @@
 		return ((a.day_of_week - ws + 7) % 7) - ((b.day_of_week - ws + 7) % 7);
 	}));
 
-	async function loadRules() {
+	// quiet: refresh after a copy without swapping the whole list for "Loading…".
+	async function loadRules(quiet = false) {
 		rulesError = '';
-		rulesLoading = true;
+		if (!quiet) rulesLoading = true;
 		try {
 			const res = await api.get<{ items: AvailabilityRule[] }>('/v1/availability-rules');
 			for (const day of days) { day.blocks = []; day.error = ''; }
@@ -116,6 +134,71 @@
 		} catch (e: any) {
 			block.error = e.message;
 			block.saving = false;
+		}
+	}
+
+	// ── Copy one day's hours to other days ───────────────────────────────────────
+	// Two taps: the copy button on a day, then "Copy to weekdays" or "Copy to every day".
+	// The page saves each change as it is made, so a copy saves too: it deletes the target
+	// days' blocks and creates the source day's on each. Undo does the same with the
+	// "before" picture. The planning is in $lib/availability-copy.
+	let copyMenuDay: number | null = $state(null);
+	let copyTicks: boolean[] = $state(Array(7).fill(false));
+	let copying = $state(false);
+
+	let tickedDays = $derived(EVERY_DAY.filter((d) => copyTicks[d]));
+
+	function setCopyMenu(day: number, open: boolean) {
+		if (open) {
+			copyTicks = Array(7).fill(false);
+			copyMenuDay = day;
+		} else if (copyMenuDay === day) {
+			copyMenuDay = null;
+		}
+	}
+
+	async function runPlan(plan: Plan) {
+		// Deletes first: the server refuses a second identical block on the same day.
+		for (const id of plan.remove) await api.del(`/v1/availability-rules/${id}`);
+		for (const c of plan.create) await api.post<AvailabilityRule>('/v1/availability-rules', c);
+	}
+
+	async function applyPlan(plan: Plan): Promise<boolean> {
+		copying = true;
+		let failed = '';
+		try {
+			await runPlan(plan);
+		} catch (e: any) {
+			failed = e.message;
+		}
+		// Always re-read: on a failure part of the plan may have been saved.
+		await loadRules(true);
+		copying = false;
+		if (failed) {
+			rulesError = `Some hours could not be saved: ${failed}`;
+			return false;
+		}
+		return true;
+	}
+
+	async function copyHours(source: number, chosen: readonly number[]) {
+		copyMenuDay = null;
+		const targets = copyTargets(source, chosen);
+		if (targets.length === 0 || copying) return;
+		const week = days.map((d) => d.blocks);
+		const before: Snapshot = snapshotDays(week, targets);
+		const label = describeCopy(source, chosen, $prefs.week_start ?? 1);
+		if (!(await applyPlan(planCopy(week, source, targets)))) return;
+		toast(`Copied to ${label}`, {
+			duration: 8000,
+			action: { label: 'Undo', onClick: () => undoCopy(before) }
+		});
+	}
+
+	async function undoCopy(before: Snapshot) {
+		if (copying) return;
+		if (await applyPlan(planRestore(days.map((d) => d.blocks), before))) {
+			toast('Hours put back', { duration: 3000 });
 		}
 	}
 
@@ -347,8 +430,8 @@
 									</button>
 								</div>
 							{:else}
-								{#each day.blocks as block}
-									<div class="flex items-center gap-2">
+								{#each day.blocks as block, bi}
+									<div class="flex flex-wrap items-center gap-2">
 										<Select.Root
 											type="single"
 											bind:value={block.start_time}
@@ -387,6 +470,51 @@
 											</Tooltip.Trigger>
 											<Tooltip.Content>Remove</Tooltip.Content>
 										</Tooltip.Root>
+										{#if bi === 0}
+											{@const name = DAY_NAMES[day.day_of_week]}
+											<Popover.Root
+												open={copyMenuDay === day.day_of_week}
+												onOpenChange={(o) => setCopyMenu(day.day_of_week, o)}
+											>
+												<Popover.Trigger
+													class={buttonVariants({ variant: 'ghost', size: 'icon' })}
+													aria-label={`Copy ${name}'s hours`}
+													title={`Copy ${name}'s hours to other days`}
+													disabled={copying || day.blocks.some((b) => b.saving || !b.id)}
+												>
+													<CopyIcon />
+												</Popover.Trigger>
+												<Popover.Content align="end" class="w-64 p-2" aria-label={`Copy ${name}'s hours`}>
+													<div class="flex items-center justify-between gap-2 pb-1 pl-2">
+														<p class="text-sm font-medium">Copy {name}'s hours</p>
+														<Button variant="ghost" size="icon-sm" aria-label="Close" onclick={() => setCopyMenu(day.day_of_week, false)}>
+															<XIcon />
+														</Button>
+													</div>
+													<Button variant="ghost" class="w-full justify-start" onclick={() => copyHours(day.day_of_week, WEEKDAYS)}>
+														Copy to weekdays
+													</Button>
+													<Button variant="ghost" class="w-full justify-start" onclick={() => copyHours(day.day_of_week, EVERY_DAY)}>
+														Copy to every day
+													</Button>
+													<Separator class="my-2" />
+													<p class="px-2 pb-1 text-xs text-muted-foreground">Or pick the days</p>
+													<div class="grid grid-cols-2 gap-x-2">
+														{#each orderedDays.filter((d) => d.day_of_week !== day.day_of_week) as other (other.day_of_week)}
+															<label class="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-muted">
+																<Checkbox bind:checked={copyTicks[other.day_of_week]} />
+																{DAY_NAMES[other.day_of_week]}
+															</label>
+														{/each}
+													</div>
+													<div class="flex justify-end px-2 pt-2 pb-1">
+														<Button size="sm" disabled={tickedDays.length === 0} onclick={() => copyHours(day.day_of_week, tickedDays)}>
+															Apply
+														</Button>
+													</div>
+												</Popover.Content>
+											</Popover.Root>
+										{/if}
 									</div>
 								{/each}
 								<button

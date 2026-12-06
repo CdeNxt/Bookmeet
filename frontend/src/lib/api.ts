@@ -283,16 +283,18 @@ export type PersonalLink = {
 	guest_email: string;
 	guest_phone: string;
 	event_type_name: string;
+	/** How long the meeting is; absent when the guest may pick any meeting type. */
+	duration_minutes?: number;
 	topic: string;
 	place: string;
-	/** outside_hours: some of the window is outside the owner's hours as they are now. */
+	/** The time slots offered. outside_hours: some of the slot is outside the owner's hours as they are now. */
 	windows: { start: string; end: string; outside_hours?: boolean }[];
-	/** open, proposed, followup, booked, expired, cancelled or replaced. */
+	/** open, proposed, followup, booked, expired, cancelled or replaced. The card's pill: linkPill. */
 	status: string;
 	/** the guest can still use it, so it can be copied and cancelled. */
 	active: boolean;
 	outside_availability: boolean;
-	/** At least one window is outside the owner's hours. The row's amber tag. */
+	/** At least one offered time slot is outside the owner's hours. The amber tag on a card that is not booked. */
 	outside_hours: boolean;
 	booking_id?: string;
 	booked_start?: string;
@@ -303,6 +305,8 @@ export type PersonalLink = {
 	booked_by_email?: string;
 	/** The booked meeting type, which Reschedule looks times up by. */
 	booked_event_type_slug?: string;
+	/** The booked meeting itself is outside the owner's hours. The amber tag on a booked card. */
+	booked_outside_hours?: boolean;
 	last_opened_at?: string;
 	expires_at: string;
 	created_at: string;
