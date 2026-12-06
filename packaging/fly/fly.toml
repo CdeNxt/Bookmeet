@@ -11,6 +11,18 @@ primary_region = 'iad'
 
 [build]
 
+# Tailscale is built in for one thing: the operator console's own door. With the secret
+# TAILSCALE_AUTHKEY set (a key tagged for this node; see entrypoint.sh), the machine joins
+# the tailnet as "bookmeet-console" and `tailscale serve` forwards its HTTPS (443) to the
+# console's listener only. The app itself is never served on the tailnet, and the console
+# never on a public address: Fly's proxy reaches port 3000 alone, and the console listens
+# on 127.0.0.1. Without the key nothing joins and the app runs as before.
+# Image size: the Alpine tailscale package (tailscale, tailscaled) is about 15 MB to
+# download and 42 MB installed (Alpine's package listing for edge x86_64, 2026-12-05; not
+# measured on this image). Staging has carried the same package since 2026-11-13.
+[build.args]
+  TAILSCALE = '1'
+
 [env]
   BASE_URL = 'https://bookmeet.date'
   DATABASE_URL = 'sqlite:///data/calnode.db'
@@ -22,6 +34,12 @@ primary_region = 'iad'
   # shares one bucket (checked on staging). The two addresses are this app's public ones
   # (fly ips list --app bookmeet): update them here if they ever change.
   TRUSTED_PROXY_CIDRS = '172.16.0.0/12,66.241.124.55,2a09:8280:1::1f8:3f81:0'
+  # The operator console's own door (docs/agent-notes/operator-console.md). Who may use it
+  # is the secret BOOKMEET_OPERATOR_EMAIL, and BOOKMEET_CONSOLE_LOGINS if set.
+  BOOKMEET_CONSOLE = 'tailnet'
+  BOOKMEET_CONSOLE_PORT = '3001'
+  TAILSCALE_HOSTNAME = 'bookmeet-console'
+  TAILSCALE_SERVE = 'console'
 
 [[mounts]]
   source = 'data'

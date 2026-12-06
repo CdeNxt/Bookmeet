@@ -1,0 +1,276 @@
+package orgs
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"regexp"
+	"strconv"
+	"strings"
+
+	"github.com/calnode/calnode/frontend"
+	"github.com/calnode/calnode/internal/server"
+)
+
+// The console's own door (owner's spec, Part F, "F-access").
+//
+// With BOOKMEET_CONSOLE=tailnet the program opens a second listener on 127.0.0.1 only.
+// It serves the console and nothing else, and is meant to sit behind `tailscale serve` on
+// the same machine, which is the only thing that can reach a loopback port. Serve removes
+// any Tailscale-User-* header a caller sent and adds its own, so on this listener, and
+// only here, the Tailscale-User-Login header is who is asking.
+//
+// The header on each request is the whole identity. There is no console session and no
+// cookie; a customer session, an API key, an AI-app token and a "Sign in as" session are
+// never read here (they are taken off the request before a handler sees it). Everyone
+// whose login is not on the list gets the 404 a missing page gives, for every path.
+//
+// The public listener never reads the header: nothing in the public router or in an
+// organisation's handler looks at it (TestConsoleDoor_publicListenerIgnoresTheHeader).
+// docs/agent-notes/operator-console.md.
+
+const (
+	// tailnetLoginHeader is set by Tailscale Serve to the requester's login name. It is
+	// absent for a tagged device, so a tagged device is refused like anyone else.
+	tailnetLoginHeader = "Tailscale-User-Login"
+	// consoleWriteHeader must be on every request that could change something. A page on
+	// another site cannot add a header of its own to a cross-site request without a
+	// preflight, which this listener never answers.
+	consoleWriteHeader = "X-BookMeet-Console"
+
+	consoleDefaultPort = "3001"
+	consoleHome        = "/admin/console"
+)
+
+// ConsoleWanted reports whether the configuration asks for the console's own listener.
+// Unset, or any other value, means there is none and the program behaves as before.
+func ConsoleWanted() bool {
+	return strings.EqualFold(strings.TrimSpace(os.Getenv("BOOKMEET_CONSOLE")), "tailnet")
+}
+
+// ConsoleAddr is where the console listens: always the loopback address, never a public
+// one, on BOOKMEET_CONSOLE_PORT (3001 unless set).
+func ConsoleAddr() (string, error) {
+	port := strings.TrimSpace(os.Getenv("BOOKMEET_CONSOLE_PORT"))
+	if port == "" {
+		port = consoleDefaultPort
+	}
+	if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 {
+		return "", fmt.Errorf("BOOKMEET_CONSOLE_PORT %q is not a port", port)
+	}
+	return net.JoinHostPort("127.0.0.1", port), nil
+}
+
+// consoleLogin is how a login is compared: lower case, no surrounding space.
+func consoleLogin(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
+
+// consoleLoginsFromEnv is who may use the console: the operator, and anyone added in
+// BOOKMEET_CONSOLE_LOGINS (comma-separated). Adding a second person is configuration.
+func consoleLoginsFromEnv() map[string]bool {
+	allowed := map[string]bool{}
+	for _, v := range append([]string{os.Getenv("BOOKMEET_OPERATOR_EMAIL")},
+		strings.Split(os.Getenv("BOOKMEET_CONSOLE_LOGINS"), ",")...) {
+		if v = consoleLogin(v); v != "" {
+			allowed[v] = true
+		}
+	}
+	return allowed
+}
+
+// Console returns the console's own handler and the loopback address it must be served
+// on. It reads the configuration when called. An error means there is nothing to serve.
+func (m *Manager) Console() (addr string, h http.Handler, err error) {
+	if addr, err = ConsoleAddr(); err != nil {
+		return "", nil, err
+	}
+	if len(consoleLoginsFromEnv()) == 0 {
+		return "", nil, errors.New("no login is allowed: set BOOKMEET_OPERATOR_EMAIL")
+	}
+	return addr, m.ConsoleHandler(), nil
+}
+
+// ConsoleHandler serves the console's listener: its routes behind the door.
+func (m *Manager) ConsoleHandler() http.Handler {
+	return m.tailnetDoor(m.tailnetRoutes())
+}
+
+type tailnetLoginKey struct{}
+
+// tailnetRoute is the one way a route is added to the console's listener. The handler is
+// given the Tailscale login the door accepted, which is what the operator log records. A
+// request that did not come through the door has none and is not found.
+func tailnetRoute(next func(w http.ResponseWriter, r *http.Request, login string)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		login, _ := r.Context().Value(tailnetLoginKey{}).(string)
+		if login == "" {
+			http.NotFound(w, r)
+			return
+		}
+		next(w, r, login)
+	}
+}
+
+// tailnetRoutes is everything the console's listener answers. Nothing of the customer app
+// is here: no sign-in, no /v1 but the console's own, no MCP, no booking pages. A new route
+// goes through tailnetRoute and into the inventory in console_tailnet_test.go.
+func (m *Manager) tailnetRoutes() *server.RouteMux {
+	mux := &server.RouteMux{ServeMux: http.NewServeMux()}
+	shell, policy, shellErr := consoleShell()
+	if shellErr != nil {
+		m.logger.Error("console: the page cannot be built; its data routes still answer", "error", shellErr)
+	}
+	static := http.StripPrefix("/admin", frontend.Static())
+
+	mux.HandleFunc("GET /{$}", tailnetRoute(func(w http.ResponseWriter, r *http.Request, _ string) {
+		http.Redirect(w, r, consoleHome, http.StatusFound)
+	}))
+	mux.HandleFunc("GET "+consoleHome, tailnetRoute(func(w http.ResponseWriter, _ *http.Request, _ string) {
+		if shellErr != nil {
+			http.Error(w, "the console page could not be built", http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Content-Security-Policy", policy)
+		_, _ = w.Write(shell)
+	}))
+	// The built admin app's own files (scripts, styles, the icon): real files only.
+	files := tailnetRoute(func(w http.ResponseWriter, r *http.Request, _ string) { static.ServeHTTP(w, r) })
+	mux.HandleFunc("GET /admin/_app/", files)
+	mux.HandleFunc("GET /admin/favicon.svg", files)
+
+	mux.HandleFunc("GET /v1/console/whoami", tailnetRoute(func(w http.ResponseWriter, _ *http.Request, login string) {
+		consoleJSON(w, http.StatusOK, map[string]any{"login": login, "door": "tailnet"})
+	}))
+	mux.HandleFunc("GET /v1/console/organisations", tailnetRoute(m.consoleOrganisations))
+	mux.HandleFunc("GET /v1/console/support/log", tailnetRoute(m.consoleSupportLog))
+	return mux
+}
+
+// tailnetDoor is the check every request to the console's listener passes, before any
+// route is looked up.
+func (m *Manager) tailnetDoor(next http.Handler) http.Handler {
+	allowed := consoleLoginsFromEnv()
+	m.logger.Info("console: its own door", "logins_allowed", len(allowed))
+
+	return server.Recover(m.logger, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		login, ok := tailnetIdentity(r, allowed)
+		if !ok {
+			m.logger.WarnContext(r.Context(), "console: refused", "method", r.Method, "path", r.URL.Path,
+				"login", clip(strings.Join(r.Header.Values(tailnetLoginHeader), ","), 120))
+			http.NotFound(w, r)
+			return
+		}
+		// Identity is ambient (the browser adds nothing; Serve does), so a request that
+		// could change something must show it was made by the console's own page.
+		if r.Method != http.MethodGet && r.Method != http.MethodHead && !consoleOwnRequest(r) {
+			m.logger.WarnContext(r.Context(), "console: refused a request from another origin",
+				"login", login, "method", r.Method, "path", r.URL.Path)
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		consoleHeaders(w.Header())
+		if !strings.HasPrefix(r.URL.Path, "/admin/_app/") {
+			m.logger.InfoContext(r.Context(), "console: request", "login", login, "method", r.Method, "path", r.URL.Path)
+		}
+		// Nothing a customer could hold is ever read here: it does not reach a handler.
+		r = r.Clone(context.WithValue(r.Context(), tailnetLoginKey{}, login))
+		r.Header.Del("Cookie")
+		r.Header.Del("Authorization")
+		r.Header.Del("X-API-Key")
+		next.ServeHTTP(w, r)
+	}))
+}
+
+// tailnetIdentity is the whole authorisation of the console's listener: exactly one
+// Tailscale-User-Login, and it is on the list.
+func tailnetIdentity(r *http.Request, allowed map[string]bool) (string, bool) {
+	values := r.Header.Values(tailnetLoginHeader)
+	if len(values) != 1 {
+		return "", false
+	}
+	login := consoleLogin(values[0])
+	if login == "" || !allowed[login] {
+		return "", false
+	}
+	return login, true
+}
+
+// consoleOwnRequest reports whether a request was made by the console's own page: it names
+// its origin, the origin is the host it was sent to, and it carries the console's header.
+func consoleOwnRequest(r *http.Request) bool {
+	if r.Header.Get(consoleWriteHeader) != "1" {
+		return false
+	}
+	origin, err := url.Parse(r.Header.Get("Origin"))
+	if err != nil || origin.Host == "" || r.Host == "" {
+		return false
+	}
+	return strings.EqualFold(origin.Host, r.Host)
+}
+
+// consoleHeaders are sent with everything the console answers to someone it let in.
+func consoleHeaders(h http.Header) {
+	h.Set("Cache-Control", "no-store")
+	h.Set("X-Frame-Options", "DENY")
+	h.Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Referrer-Policy", "no-referrer")
+	h.Set("Cross-Origin-Opener-Policy", "same-origin")
+	h.Set("Cross-Origin-Resource-Policy", "same-origin")
+	h.Set("X-Robots-Tag", "noindex, nofollow")
+}
+
+func clip(s string, n int) string {
+	if len(s) > n {
+		return s[:n]
+	}
+	return s
+}
+
+var (
+	shellInlineScript = regexp.MustCompile(`(?s)<script>(.*?)</script>`)
+	shellOutsideLink  = regexp.MustCompile(`(?m)^[ \t]*<link[^>]*\shref="https?://[^>]*>[ \t]*\r?\n`)
+)
+
+// consoleMarker tells the built admin app that it is running as the console, so it draws
+// the console alone. It is a hint for the page; the server decides everything.
+const consoleMarker = `<meta name="bookmeet-console" content="tailnet" />`
+
+// consoleShell is the admin app's page as the console serves it: marked as the console,
+// with nothing loaded from another site, and a policy that lets only its own files and its
+// one inline start-up script run.
+func consoleShell() (page []byte, policy string, err error) {
+	raw, err := frontend.Shell()
+	if err != nil {
+		return nil, "", err
+	}
+	html := shellOutsideLink.ReplaceAllString(string(raw), "")
+	if !strings.Contains(html, "</head>") {
+		return nil, "", errors.New("the built page has no </head>")
+	}
+	html = strings.Replace(html, "</head>", "\t"+consoleMarker+"\n\t</head>", 1)
+	scripts := []string{"'self'"}
+	for _, s := range shellInlineScript.FindAllStringSubmatch(html, -1) {
+		sum := sha256.Sum256([]byte(s[1]))
+		scripts = append(scripts, "'sha256-"+base64.StdEncoding.EncodeToString(sum[:])+"'")
+	}
+	policy = strings.Join([]string{
+		"default-src 'none'",
+		"script-src " + strings.Join(scripts, " "),
+		// Components set style attributes; there is no way to list those ahead of time.
+		"style-src 'self' 'unsafe-inline'",
+		"img-src 'self' data:",
+		"font-src 'self'",
+		"connect-src 'self'",
+		"frame-ancestors 'none'",
+		"base-uri 'none'",
+		"form-action 'self'",
+	}, "; ")
+	return []byte(html), policy, nil
+}
