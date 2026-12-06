@@ -11,6 +11,28 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ## [Unreleased]
 
+## [Bookmeet 1.55.0] - 2026-12-06
+
+1.54.0 is held for PR 57 (the console's customer pages, a draft).
+
+### Added
+- **Claude and ChatGPT are told what BookMeet can do** (J, 2026-12-05, Part G1). A short
+  guide, one file (`internal/handler/assets/mcp-guide.md`), goes first in the MCP
+  `instructions`: what the owner may ask and the tool for each, that a place is set on the
+  link with `place` and never by a new meeting type, never to say BookMeet can't make links,
+  and to reply in a line or two. The new read-only tool `bookmeet_help` returns the same, for
+  apps that ignore `instructions`. A test fails when a tool and the guide drift apart.
+
+### Changed
+- **Every tool has a plain title and first sentence** (G2), such as "Make a booking link for one
+  guest", and every hint set explicitly: `readOnlyHint` on reads, `destructiveHint` only on
+  the two cancel tools.
+- **The card shows only words written for the owner** (G4). The model's next-step advice no
+  longer appears in a red box; a link that waits for its place shows the places as buttons,
+  also when the assistant asked to create it straight away. Refusals carry a sentence for the
+  owner in `_meta`; the card never draws a tool's text. Fixed the same leak on the booked card
+  and the calendar card's day lines.
+
 ## [Bookmeet 1.53.0] - 2026-12-05
 
 ### Changed

@@ -34,6 +34,31 @@ Both apps ask the person before a tool that is not marked read-only (ChatGPT per
 conversation; Claude per tool, with "Allow always"). That is the app's prompt, not Bookmeet's,
 and "Allow always" turns it off, so it is never treated as the owner's approval.
 
+## Annotations, instructions and approval prompts (checked 2026-12-06, Part G)
+
+- **MCP spec:** annotations are hints, never to be trusted from an unknown server. Defaults
+  when absent: `destructiveHint` true, `openWorldHint` true, so BookMeet sets every one.
+  In the 2026-07-28 revision `instructions` moved from the initialize result to
+  `server/discover`; `bookmeet_help` covers apps that do not show it.
+  ([schema](https://modelcontextprotocol.io/specification/2026-07-28/schema))
+- **Claude:** the connector directory requires a `title` and `readOnlyHint` or
+  `destructiveHint` on every tool ([submission](https://claude.com/docs/connectors/building/submission)).
+  The prompt offers "Allow once" and "Always allow"; later, under Tool permissions, "Always
+  allow", "Needs approval" or "Blocked" per tool
+  ([getting started](https://claude.com/docs/connectors/getting-started)). No document says a
+  read-only tool skips the prompt for a personal account on claude.ai or the phone; a Team
+  admin setting notes "Read-only tools aren't affected"
+  ([support](https://support.claude.com/en/articles/18342806)). Claude Code cuts instructions
+  at 4,096 characters ([docs](https://code.claude.com/docs/en/mcp)); claude.ai's use of
+  instructions is not documented.
+- **ChatGPT:** `readOnlyHint`, `destructiveHint`, `openWorldHint` are required to publish;
+  `destructiveHint` makes it ask first ([reference](https://developers.openai.com/plugins/reference)).
+  A person's setting can be "Allow read-only tools"; the prompt offers Deny, Allow once,
+  "Allow low-risk actions" and "Always allow", the last not for managed workspaces
+  ([help](https://help.openai.com/en/articles/20001495)). Instructions are used; "keep the
+  most important details in the first 512 characters"
+  ([build](https://developers.openai.com/plugins/build/mcp-server)).
+
 ## What this means
 
 - **Cards are built** (2026-11-14): `mcp_cards.go`. Approvals are a tap on the card
