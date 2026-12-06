@@ -114,7 +114,8 @@
 			<Button onclick={confirmReschedule} disabled={rescheduling}>
 				{rescheduling ? 'Rescheduling…' : `Confirm — ${fmtSlotTime(selectedSlot)}`}
 			</Button>
-			<Button variant="outline" onclick={() => oncancel?.()}>Cancel</Button>
+			<!-- Backing out is never "Cancel": that word is for cancelling a booking or a link. -->
+			<Button variant="outline" onclick={() => oncancel?.()}>Keep it as is</Button>
 		</div>
 	{/if}
 </div>

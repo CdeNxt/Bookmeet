@@ -4,18 +4,15 @@
 	import { pushState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { api, type PersonalLink } from '$lib/api';
-	import { Button, buttonVariants } from '$lib/components/ui/button';
+	import { Button } from '$lib/components/ui/button';
 	import BookingReschedule from '$lib/components/bookings/BookingReschedule.svelte';
 	import BookingCancelDialog from '$lib/components/bookings/BookingCancelDialog.svelte';
 	import { ConfirmDialog } from '$lib/components/ui/confirm-dialog';
 	import { Input } from '$lib/components/ui/input';
-	import * as Tooltip from '$lib/components/ui/tooltip';
 	import { toast } from 'svelte-sonner';
 	import { currentUser } from '$lib/stores';
-	import {
-		LINK_GROUPS, cleanView, isAll, offerLine, shownLinks, timeSpanWords, toggleAll, toggleGroup, viewWords, whenWords,
-		type LinkGroup
-	} from '$lib/personal-links';
+	import { LINK_GROUPS, cleanView, isAll, shownLinks, toggleAll, toggleGroup, viewWords, type LinkGroup } from '$lib/personal-links';
+	import LinkCard from '$lib/components/personal-links/LinkCard.svelte';
 	import LinksChat from '$lib/components/links-chat/LinksChat.svelte';
 
 	let loading = $state(true);
@@ -46,22 +43,6 @@
 	function closeChat() {
 		if (chatOpen) history.back();
 	}
-
-	const statusLabel: Record<string, string> = {
-		open: 'Open',
-		proposed: 'Open',
-		followup: 'Open',
-		booked: 'Booked',
-		expired: 'Ran out',
-		cancelled: 'Cancelled',
-		replaced: 'Replaced'
-	};
-	const statusStyle: Record<string, string> = {
-		open: 'bg-blue-50 text-blue-700',
-		proposed: 'bg-amber-50 text-amber-700',
-		followup: 'bg-blue-50 text-blue-700',
-		booked: 'bg-green-50 text-green-700'
-	};
 
 	const filtered = $derived(shownLinks(links, view, query, searchEverywhere));
 	$effect(() => {
@@ -94,30 +75,6 @@
 			loading = false;
 		}
 	});
-
-	// What each row says under the name, a piece at a time. On a phone every piece gets its
-	// own line and wraps, so nothing is cut off; on a wider screen they run together.
-	// A booked link's meeting is not here: it is the pill beside the name.
-	function offered(l: PersonalLink): string[] {
-		const parts = [offerLine(l)];
-		if (l.place) parts.push(l.place);
-		if (l.status === 'booked' && l.booked_start && l.booked_at) {
-			const by = (l.booked_by_name ?? '').trim();
-			const someoneElse = by && by.toLowerCase() !== l.guest_name.trim().toLowerCase();
-			parts.push(`booked ${someoneElse ? `by ${by} ` : ''}on ${whenWords(l.booked_at)}`);
-		}
-		return parts.filter(Boolean);
-	}
-
-	// How the link is going, and how to reach the guest.
-	function progress(l: PersonalLink): string[] {
-		const parts: string[] = [];
-		if (l.status !== 'booked') parts.push(l.last_opened_at ? `Last opened ${whenWords(l.last_opened_at)}` : 'Not opened yet');
-		else if (!l.booked_start) parts.push('Booked');
-		if (l.guest_email) parts.push(l.guest_email);
-		if (l.guest_phone) parts.push(l.guest_phone);
-		return parts;
-	}
 
 	async function copyLink(l: PersonalLink) {
 		try {
@@ -241,81 +198,15 @@
 	{:else}
 		<div class="divide-y rounded-lg border bg-card">
 			{#each filtered as l (l.id)}
-				<!-- Narrow: the words on top at full width, wrapping; the status and buttons on a
-				     line of their own beneath. Wide: side by side. Nothing is ever cut short. -->
-				<div class="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4" data-link-row={l.id}>
-					<div class="min-w-0 break-words">
-						<p class="font-medium">
-							<span class="block sm:inline">{l.guest_name}</span>
-							<span class="block text-sm font-normal text-muted-foreground sm:inline sm:text-base"><span class="hidden sm:inline">{'· '}</span>{l.event_type_name || 'Meeting'}{l.topic ? ` · ${l.topic}` : ''}</span>
-							{#if l.status === 'booked' && l.booked_start}
-								<!-- The one thing to read on a booked link: when the meeting is. -->
-								<span
-									class="mt-1.5 block w-fit rounded-full bg-green-100 px-2.5 py-0.5 text-xs font-medium whitespace-nowrap text-green-800 sm:mt-0 sm:ml-1.5 sm:inline-block sm:align-middle dark:bg-green-900 dark:text-green-100"
-									data-booked-pill
-								>{timeSpanWords(l.booked_start, l.booked_end)}</span>
-							{/if}
-						</p>
-						<p class="mt-1 text-xs text-muted-foreground sm:mt-0.5">
-							{#each offered(l) as part, i}<span class="block sm:inline">{#if i > 0}<span class="hidden sm:inline">{' · '}</span>{/if}{part}</span>{/each}
-							{#if l.outside_hours}
-								<!-- Only when one of the link's windows really is outside the owner's hours
-								     (worked out on the server, window by window). -->
-								<span
-									class="mt-1 block w-fit rounded-full bg-amber-100 px-2 py-0.5 font-medium whitespace-nowrap text-amber-800 sm:mt-0 sm:ml-1 sm:inline-block dark:bg-amber-900 dark:text-amber-100"
-									data-outside-hours
-								>Outside your usual hours</span>
-							{/if}
-						</p>
-						{#if progress(l).length}
-						<p class="mt-1 text-xs text-muted-foreground sm:mt-0.5">
-								{#each progress(l) as part, i}<span class="block sm:inline">{#if i > 0}<span class="hidden sm:inline">{' · '}</span>{/if}{part}</span>{/each}
-							</p>
-						{/if}
-					</div>
-					<div class="flex shrink-0 items-center gap-1">
-						<span class="mr-auto rounded-full px-2 py-0.5 text-xs font-medium sm:mr-2 {statusStyle[l.status] ?? 'bg-muted text-muted-foreground'}">
-							{statusLabel[l.status] ?? l.status}
-						</span>
-						{#if hasBooking(l)}
-							{#if reschedulingId === l.booking_id}
-								<Button variant="outline" size="sm" onclick={() => (reschedulingId = null)}>Cancel reschedule</Button>
-							{:else}
-								<!-- Words, not icons: these act on a real meeting with a real guest. Move
-								     opens the same panel as Reschedule on the Bookings page. -->
-								<Button variant="outline" size="sm" onclick={() => (reschedulingId = l.booking_id ?? null)}>Move</Button>
-								<Button variant="outline" size="sm" onclick={() => askCancelBooking(l)}>Cancel</Button>
-							{/if}
-						{:else}
-							<Tooltip.Provider>
-								<Tooltip.Root>
-									<Tooltip.Trigger
-										class={buttonVariants({ variant: 'ghost', size: 'icon' })}
-										disabled={!l.active}
-										aria-label="Copy link"
-										onclick={() => copyLink(l)}
-									>
-										<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-									</Tooltip.Trigger>
-									<Tooltip.Content>{l.active ? 'Copy link' : 'This link no longer works'}</Tooltip.Content>
-								</Tooltip.Root>
-							</Tooltip.Provider>
-							<Tooltip.Provider>
-								<Tooltip.Root>
-									<Tooltip.Trigger
-										class={buttonVariants({ variant: 'ghost', size: 'icon' })}
-										disabled={!l.active}
-										aria-label="Cancel link"
-										onclick={() => askCancel(l)}
-									>
-										<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>
-									</Tooltip.Trigger>
-									<Tooltip.Content>{l.active ? 'Cancel link' : 'Nothing to cancel'}</Tooltip.Content>
-								</Tooltip.Root>
-							</Tooltip.Provider>
-						{/if}
-					</div>
-				</div>
+				<LinkCard
+					link={l}
+					moving={hasBooking(l) && reschedulingId === l.booking_id}
+					onmove={() => (reschedulingId = l.booking_id ?? null)}
+					onclosemove={() => (reschedulingId = null)}
+					oncancelbooking={() => askCancelBooking(l)}
+					oncopy={() => copyLink(l)}
+					oncancellink={() => askCancel(l)}
+				/>
 				{#if hasBooking(l) && reschedulingId === l.booking_id}
 					<BookingReschedule
 						bookingId={l.booking_id ?? ''}
