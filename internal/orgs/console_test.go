@@ -880,6 +880,50 @@ func TestHandoff_refusesEverythingElse(t *testing.T) {
 		t.Fatal(err)
 	}
 	dead("a code whose row points at another session", first, nil)
+
+	// The same within one organisation: the row says which session the code is for, and a
+	// row that says another one opens neither.
+	mine := w.signInAs(2, two.userID)
+	mineHash := handoffHash(mine[strings.Index(mine, "code=")+5:])
+	w.signInAs(2, two.userID)
+	if _, err := w.central.Exec(`
+		UPDATE support_handoffs SET session_hash = (SELECT session_hash FROM support_handoffs WHERE org_id = 2 AND code_hash != ?)
+		WHERE code_hash = ?`, mineHash, mineHash); err != nil {
+		t.Fatal(err)
+	}
+	dead("a code whose row names another session of the same account", mine, nil)
+}
+
+// Guessing is bounded: one address gets twenty tries a minute, then is turned away before
+// any code is looked at, a real one included.
+func TestHandoff_guessesAreBounded(t *testing.T) {
+	w, _, two := consoleWorld(t)
+	address := w.signInAs(2, two.userID)
+	try := func(path string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("GET", "http://example.test"+path, nil)
+		r.RemoteAddr = "203.0.113.9:4000"
+		rec := httptest.NewRecorder()
+		w.h.ServeHTTP(rec, r)
+		return rec
+	}
+	for i := range 20 {
+		if rec := try(handoffPath + "?code=" + strings.Repeat("A", handoffCodeLen)); rec.Code != http.StatusNotFound {
+			t.Fatalf("guess %d = %d, want 404", i+1, rec.Code)
+		}
+	}
+	for _, path := range []string{handoffPath + "?code=" + strings.Repeat("B", handoffCodeLen), address} {
+		rec := try(path)
+		if rec.Code != http.StatusTooManyRequests || rec.Header().Get("Set-Cookie") != "" {
+			t.Fatalf("after twenty guesses = %d, cookie %q; want 429 and none", rec.Code, rec.Header().Get("Set-Cookie"))
+		}
+		if rec.Header().Get("Cache-Control") != "no-store" || rec.Header().Get("Referrer-Policy") != "no-referrer" {
+			t.Errorf("a refused guess may be cached or sends a referrer: %v", rec.Header())
+		}
+	}
+	// Another address is not held back by it, and the code is still good.
+	if s := cookieOf(w.do("GET", address, nil, nil), handler.SessionCookieName); s == "" {
+		t.Fatal("one address's guesses spent or blocked the real code for everyone")
+	}
 }
 
 // A hand-off cannot be made from the public listener by anyone, and the session it yields

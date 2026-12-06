@@ -17,12 +17,15 @@ page `frontend/src/routes/settings/feature-flags`. Table: `feature_flag_override
 - **The owner's default is on** so they try every beta first. That holds in organisation 1
   only (the operator's own).
 - **Every other organisation: account flags, set by the operator (1.30).** With several
-  organisations in one service, an organisation other than the first does not use the
-  per-person switches at all. `featureOn` asks `accountFlags`, which the manager wires to
-  the central table `account_flags` (`internal/orgs/flags.go`): the organisation's own row,
-  else the "all accounts" row (`org_id` 0), else the flag's default in code. One answer for
-  everyone in the organisation, owner included. Only the console changes it
-  (`GET`/`PUT /v1/console/flags`, operator only); the organisation's own
+  organisations in one service, an organisation other than the first has its flags decided
+  by the operator. `featureOn` reads the person's own switch first, **which only the
+  console writes there** (`SetPersonFlag`, from the customer's page; "Follow account"
+  removes it), then asks `accountFlags`, which the manager wires to the central table
+  `account_flags` (`internal/orgs/flags.go`): the organisation's own row, else the "all
+  accounts" row (`org_id` 0), else the flag's default in code. The "everyone" row of the
+  organisation's own table is never read there. Only the console changes any of it
+  (`GET`/`PUT /v1/console/flags` and `PUT /v1/console/customers/{id}/people/{user}/flags`,
+  on the console's own listener); the organisation's own
   `GET`/`PUT /v1/feature-flags` answer 403 and its Feature flags page is hidden
   (`hosted_account` in `/v1/users/me`). "All accounts" also removes each account's own row,
   so a bulk change reaches every organisation and those created later. A new flag: say in
