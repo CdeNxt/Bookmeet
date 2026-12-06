@@ -243,3 +243,16 @@ default). Off, links keep to the owner's usual hours and the assistant only repo
   says "booked" for a meeting that is off. It is the one place that applies "one active
   booking per link" after a cancel; a new reader of links calls it too.
 - Details panels older than two weeks are deleted (`tidyDrafts`).
+
+### The page's filter and saved view (1.49.0)
+- A link is in one of three groups: `open` (open, proposed, followup), `booked` (booked,
+  claiming), `past` (everything else). `linkGroup` in `frontend/src/lib/personal-links.ts`
+  is the only place that decides; the chips, the search and the empty state all use it.
+- The chosen groups are the person's own, in `users.personal_links_view` ("open,booked"),
+  returned as `view` by `GET /v1/personal-links` and saved by `PUT /v1/personal-links/view`
+  (`personal_link_view.go`). Unknown values are refused on save and dropped on read; an
+  empty choice is the default (open and booked), so the page is never empty by choice.
+- The route is `NotForSupport`: a support session looks, it does not rearrange.
+- Filtering is done in the browser over the list the server already sent: the list is one
+  person's own links, so there is nothing to withhold. If the list is ever paged, the
+  filter and search must move to the server with it.
