@@ -117,7 +117,7 @@ func main() {
 
 	workerCtx, workerCancel := context.WithCancel(context.Background())
 
-	srv, drainWorker, stopOrganisations := serve(workerCtx, cfg, secrets, database, logger)
+	srv, console, drainWorker, stopOrganisations := serve(workerCtx, cfg, secrets, database, logger)
 
 	httpServer := &http.Server{
 		Addr:         ":" + cfg.Port,
@@ -129,6 +129,8 @@ func main() {
 
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
+
+	consoleServer := startConsole(cfg, console, logger)
 
 	go func() {
 		logger.Info("server listening", "port", cfg.Port, "base_url", cfg.BaseURL)
@@ -155,6 +157,11 @@ func main() {
 	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer shutdownCancel()
 
+	if consoleServer != nil {
+		if err := consoleServer.Shutdown(shutdownCtx); err != nil {
+			logger.Error("console: forced shutdown", "error", err)
+		}
+	}
 	if err := httpServer.Shutdown(shutdownCtx); err != nil {
 		logger.Error("forced shutdown", "error", err)
 		os.Exit(1)

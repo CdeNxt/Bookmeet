@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { page } from '$app/stores';
-	import { afterNavigate } from '$app/navigation';
+	import { afterNavigate, goto } from '$app/navigation';
 	import { base } from '$app/paths';
 	import '../app.css';
 	import { api, type User } from '$lib/api';
@@ -14,6 +14,7 @@
 	import DemoBanner from '$lib/components/demo-banner.svelte';
 	import SupportBanner from '$lib/components/support-banner.svelte';
 	import BookingLinkBar from '$lib/components/booking-link-bar.svelte';
+	import { consoleDoor } from '$lib/console-door';
 	import type { Snippet } from 'svelte';
 
 	let { children }: { children: Snippet } = $props();
@@ -27,6 +28,9 @@
 	let recordingsConfigured = $state(false);
 	let assistantOn = $state(false);
 	let version = $state('');
+	// On the operator console's own listener (over Tailscale) there is no customer app:
+	// no sign-in, no navigation, only the console page. Who is asking comes from Tailscale.
+	let consoleLogin = $state('');
 
 	const ISSUES_URL = 'https://github.com/CdeNxt/Bookmeet/issues';
 	const NEW_ISSUE_URL = 'https://github.com/CdeNxt/Bookmeet/issues/new/choose';
@@ -165,6 +169,16 @@
 	);
 
 	onMount(async () => {
+		if (consoleDoor) {
+			try {
+				consoleLogin = (await api.get<{ login: string }>('/v1/console/whoami')).login;
+			} catch {
+				// The page says "not found" on its own when the server refuses.
+			}
+			if ($page.route.id !== '/console') await goto(`${base}/console`, { replaceState: true });
+			checking = false;
+			return;
+		}
 		if (isPublicRoute) {
 			checking = false;
 			return;
@@ -305,7 +319,25 @@
 	</div>
 {/snippet}
 
-{#if isPublicRoute}
+{#if consoleDoor}
+	<div class="flex h-full flex-col">
+		<header class="border-b border-border bg-background">
+			<div class="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-3 md:px-8">
+				<p class="text-sm font-semibold">BookMeet console</p>
+				{#if consoleLogin}
+					<p class="min-w-0 truncate text-xs text-muted-foreground">Over Tailscale as {consoleLogin}</p>
+				{/if}
+			</div>
+		</header>
+		<main class="min-w-0 flex-1 overflow-y-auto bg-background">
+			<div class="mx-auto max-w-4xl px-4 pb-8 pt-6 md:px-8">
+				{#if !checking && $page.route.id === '/console'}
+					{@render children()}
+				{/if}
+			</div>
+		</main>
+	</div>
+{:else if isPublicRoute}
 	{@render children()}
 {:else if checking}
 	<div class="flex h-full items-center justify-center text-sm text-muted-foreground">

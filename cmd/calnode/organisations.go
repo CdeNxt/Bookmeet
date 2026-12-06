@@ -7,9 +7,11 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/calnode/calnode/internal/config"
 	"github.com/calnode/calnode/internal/db"
@@ -28,10 +30,13 @@ func layout(cfg *config.Config) orgs.Layout {
 //
 // drain waits for background work and may run while requests are still finishing; stop
 // closes what organisations opened and must come after both.
-func serve(ctx context.Context, cfg *config.Config, secrets orgs.Secrets, database *sql.DB, logger *slog.Logger) (h http.Handler, drain, stop func()) {
-	single := func() (http.Handler, func(), func()) {
+//
+// console, when not nil, starts the operator console's own listener (startConsole). It is
+// nil whenever organisations are not being served: there is no console then.
+func serve(ctx context.Context, cfg *config.Config, secrets orgs.Secrets, database *sql.DB, logger *slog.Logger) (h http.Handler, console func() (string, http.Handler, error), drain, stop func()) {
+	single := func() (http.Handler, func() (string, http.Handler, error), func(), func()) {
 		h, drain := server.New(ctx, cfg, database, logger)
-		return h, drain, func() {}
+		return h, nil, drain, func() {}
 	}
 	if cfg.DemoMode || os.Getenv("BOOKMEET_ORGANISATIONS") == "off" {
 		return single()
@@ -52,11 +57,51 @@ func serve(ctx context.Context, cfg *config.Config, secrets orgs.Secrets, databa
 		_ = central.Close()
 		return single()
 	}
-	return m.Handler(), m.Drain, func() {
+	return m.Handler(), m.Console, m.Drain, func() {
 		backup.Stop()
 		m.Close()
 		_ = central.Close()
 	}
+}
+
+// startConsole opens the operator console's own listener when BOOKMEET_CONSOLE=tailnet:
+// on the loopback address only, for `tailscale serve` on the same machine to forward to
+// (internal/orgs/console_tailnet.go). It is never fatal: the app serves the same without
+// it. The returned server is nil when nothing was started.
+func startConsole(cfg *config.Config, console func() (string, http.Handler, error), logger *slog.Logger) *http.Server {
+	if !orgs.ConsoleWanted() {
+		if v := os.Getenv("BOOKMEET_CONSOLE"); v != "" {
+			logger.Warn("console: BOOKMEET_CONSOLE is not \"tailnet\"; its own listener is off", "value", v)
+		}
+		return nil
+	}
+	if console == nil {
+		logger.Warn("console: its own listener needs organisations; it is off")
+		return nil
+	}
+	addr, h, err := console()
+	if err != nil {
+		logger.Error("console: its own listener is off", "error", err)
+		return nil
+	}
+	if _, port, _ := net.SplitHostPort(addr); port == cfg.Port {
+		logger.Error("console: BOOKMEET_CONSOLE_PORT is the app's own port; its own listener is off", "port", port)
+		return nil
+	}
+	s := &http.Server{
+		Addr:         addr,
+		Handler:      h,
+		ReadTimeout:  10 * time.Second,
+		WriteTimeout: 30 * time.Second,
+		IdleTimeout:  120 * time.Second,
+	}
+	go func() {
+		logger.Info("console listening on the loopback address only", "addr", addr)
+		if err := s.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			logger.Error("console: listener stopped", "error", err)
+		}
+	}()
+	return s
 }
 
 // runOrg is invoked as: calnode org list

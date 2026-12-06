@@ -8,6 +8,12 @@
 	import { Input } from '$lib/components/ui/input';
 	import { Label } from '$lib/components/ui/label';
 	import { toast } from 'svelte-sonner';
+	import { consoleDoor } from '$lib/console-door';
+
+	// On the console's own listener (over Tailscale) this page only reads, for now: the
+	// accounts and the log. Signing in as someone, invitations and features stay in the
+	// console inside the app until that listener takes them over.
+	const readOnly = consoleDoor;
 
 	type ConsoleUser = { id: string; name: string; email: string; role: string };
 	type Organisation = {
@@ -131,6 +137,7 @@
 			organisations = list.organisations ?? [];
 			sender = list.sender ?? null;
 			log = (await api.get<{ log: LogEntry[] }>('/v1/console/support/log')).log ?? [];
+			if (readOnly) return;
 			flags = await api.get<Flags>('/v1/console/flags');
 			invitations = (await api.get<{ invitations: Invitation[] }>('/v1/console/invitations')).invitations ?? [];
 		} catch {
@@ -166,8 +173,13 @@
 <div class="mb-8">
 	<h1 class="text-2xl font-semibold tracking-tight">Console</h1>
 	<p class="mt-1 text-sm text-muted-foreground">
-		Every BookMeet account. Only you see this page. Signing in as someone opens their web admin as
-		them for up to an hour, and each time is written to the log below.
+		{#if readOnly}
+			Every BookMeet account, and each time someone was signed in as. This page only shows them: to
+			sign in as someone, invite someone or switch a feature, use the Console inside BookMeet for now.
+		{:else}
+			Every BookMeet account. Only you see this page. Signing in as someone opens their web admin as
+			them for up to an hour, and each time is written to the log below.
+		{/if}
 	</p>
 </div>
 
@@ -214,7 +226,9 @@
 								<p class="truncate text-sm font-medium">{user.name}</p>
 								<p class="truncate text-xs text-muted-foreground">{user.email} · {user.role}</p>
 							</div>
-							<Button variant="outline" size="sm" class="shrink-0" onclick={() => ask(org, user)}>Sign in as</Button>
+							{#if !readOnly}
+								<Button variant="outline" size="sm" class="shrink-0" onclick={() => ask(org, user)}>Sign in as</Button>
+							{/if}
 						</div>
 					{/each}
 				</div>
@@ -222,6 +236,7 @@
 		{/each}
 	</div>
 
+	{#if !readOnly}
 	<h2 class="mb-1 mt-10 text-sm font-semibold uppercase tracking-wide text-muted-foreground">Invitations</h2>
 	<p class="mb-3 text-sm text-muted-foreground">
 		An invitation is a link that lets one person create their own account, with the address you give
@@ -269,6 +284,8 @@
 				</div>
 			{/each}
 		</div>
+	{/if}
+
 	{/if}
 
 	{#if flags}

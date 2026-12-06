@@ -84,3 +84,32 @@ func (h *spaHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	http.FileServer(h.fs).ServeHTTP(w, r)
 }
+
+// Shell returns the SPA's one HTML page (build/200.html), for a caller that serves it
+// itself: the console's own listener adds a marker and its own security headers.
+func Shell() ([]byte, error) { return buildFS.ReadFile("build/200.html") }
+
+// Static serves the built files exactly: a path that is not a file is 404, with no SPA
+// fallback. The console's listener uses it so that nothing but real assets is answered.
+func Static() http.Handler {
+	sub, err := fs.Sub(buildFS, "build")
+	if err != nil {
+		panic("frontend: fs.Sub: " + err.Error())
+	}
+	files := http.FS(sub)
+	server := http.FileServer(files)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		f, err := files.Open(r.URL.Path)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		st, err := f.Stat()
+		f.Close() // #nosec G104 -- already Stat()-ed; nothing actionable on a close error
+		if err != nil || st.IsDir() {
+			http.NotFound(w, r)
+			return
+		}
+		server.ServeHTTP(w, r)
+	})
+}

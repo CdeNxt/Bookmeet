@@ -1,3 +1,5 @@
+import { consoleHeaders } from './console-door';
+
 export type User = {
 	booking_accent: string;
 	/** Where you travel from for in-person meetings when no earlier meeting gives a start point. */
@@ -407,6 +409,7 @@ async function apiFetch<T>(path: string, opts: RequestInit = {}): Promise<T> {
 			...(opts.body && typeof opts.body === 'string'
 				? { 'Content-Type': 'application/json' }
 				: {}),
+			...consoleHeaders,
 			...((opts.headers as Record<string, string>) ?? {})
 		},
 		...opts
