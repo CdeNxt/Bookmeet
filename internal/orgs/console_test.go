@@ -174,6 +174,9 @@ func TestConsole_signInAsAndReturn(t *testing.T) {
 		{"DELETE", "/v1/settings/assistant/telegram/link"},
 		// Which links a person sees is their own saved choice; a support session only looks.
 		{"PUT", "/v1/personal-links/view"},
+		// A person's Zoom is their own (review note 27).
+		{"GET", "/v1/zoom/connect"},
+		{"DELETE", "/v1/zoom"},
 	} {
 		if got := w.do(p.method, p.path, map[string]any{"name": "x"}, asSession(support)); got.Code != http.StatusForbidden {
 			t.Errorf("support session: %s %s = %d, want 403: %s", p.method, p.path, got.Code, got.Body)

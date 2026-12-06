@@ -632,12 +632,14 @@ func Routes(h *handler.Handler, cfg *config.Config) *RouteMux {
 	// Zoom — per-host OAuth connect (auto-mint meeting links).
 	// Connecting is open to hosted accounts too: the Zoom app is BookMeet's, shared, and the
 	// `zoom` flag (checked in ConnectZoom) is what withholds it.
-	mux.HandleFunc("GET /v1/zoom/connect", h.RequireAuth(h.ConnectZoom))
+	// A person's Zoom is their own: a "Sign in as" session neither connects nor disconnects it
+	// (review note 27). The callback refuses one already, through sessionUser.
+	mux.HandleFunc("GET /v1/zoom/connect", h.RequireAuth(h.NotForSupport(h.ConnectZoom)))
 	// Zoom's notice that a person removed the app. Public; trusted by Zoom's signature.
 	mux.HandleFunc("POST /v1/zoom/deauthorized", h.ZoomDeauthorized)
 	mux.HandleFunc("GET /v1/zoom/callback", h.ZoomCallback)
 	mux.HandleFunc("GET /v1/zoom/status", h.RequireAuth(h.ZoomStatus))
-	mux.HandleFunc("DELETE /v1/zoom", h.RequireAuth(h.DisconnectZoom))
+	mux.HandleFunc("DELETE /v1/zoom", h.RequireAuth(h.NotForSupport(h.DisconnectZoom)))
 
 	// Stripe payment webhook — public, authenticated by the signing secret (no session
 	// cookie, so the CSRF check doesn't apply). Must receive the raw body.

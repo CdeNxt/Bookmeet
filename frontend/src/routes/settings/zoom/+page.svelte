@@ -97,8 +97,8 @@
 				<div>
 					<h2 class="text-sm font-semibold">Zoom</h2>
 					<p class="mt-0.5 text-xs text-muted-foreground">
-						Lets each host connect their own Zoom account so Zoom-located bookings get a real
-						meeting link minted automatically.
+						Lets each host connect their own Zoom account. Bookings with a Zoom location get a
+						Zoom link from that account.
 					</p>
 				</div>
 				{#if settings !== null}
