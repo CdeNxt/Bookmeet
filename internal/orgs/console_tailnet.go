@@ -130,7 +130,7 @@ func (m *Manager) tailnetRoutes() *server.RouteMux {
 	mux.HandleFunc("GET /{$}", tailnetRoute(func(w http.ResponseWriter, r *http.Request, _ string) {
 		http.Redirect(w, r, consoleHome, http.StatusFound)
 	}))
-	mux.HandleFunc("GET "+consoleHome, tailnetRoute(func(w http.ResponseWriter, _ *http.Request, _ string) {
+	page := tailnetRoute(func(w http.ResponseWriter, _ *http.Request, _ string) {
 		if shellErr != nil {
 			http.Error(w, "the console page could not be built", http.StatusInternalServerError)
 			return
@@ -138,7 +138,10 @@ func (m *Manager) tailnetRoutes() *server.RouteMux {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Content-Security-Policy", policy)
 		_, _ = w.Write(shell)
-	}))
+	})
+	mux.HandleFunc("GET "+consoleHome, page)
+	// One customer's page: the same built page, which reads the account from the address.
+	mux.HandleFunc("GET "+consoleHome+"/customers/{id}", page)
 	// The built admin app's own files (scripts, styles, the icon): real files only.
 	files := tailnetRoute(func(w http.ResponseWriter, r *http.Request, _ string) { static.ServeHTTP(w, r) })
 	mux.HandleFunc("GET /admin/_app/", files)
@@ -147,8 +150,20 @@ func (m *Manager) tailnetRoutes() *server.RouteMux {
 	mux.HandleFunc("GET /v1/console/whoami", tailnetRoute(func(w http.ResponseWriter, _ *http.Request, login string) {
 		consoleJSON(w, http.StatusOK, map[string]any{"login": login, "door": "tailnet"})
 	}))
-	mux.HandleFunc("GET /v1/console/organisations", tailnetRoute(m.consoleOrganisations))
+	// Reading.
+	mux.HandleFunc("GET /v1/console/customers", tailnetRoute(m.consoleCustomers))
+	mux.HandleFunc("GET /v1/console/customers/{id}", tailnetRoute(m.consoleCustomerPage))
 	mux.HandleFunc("GET /v1/console/support/log", tailnetRoute(m.consoleSupportLog))
+	mux.HandleFunc("GET /v1/console/flags", tailnetRoute(m.consoleFlags))
+	mux.HandleFunc("GET /v1/console/invitations", tailnetRoute(m.consoleInvitations))
+	// Changing something. The door refuses each of these unless the console's own page
+	// sent it (consoleOwnRequest), and each records who did it.
+	mux.HandleFunc("PUT /v1/console/customers/{id}/people/{user}/flags", tailnetRoute(m.consoleSetPersonFlag))
+	mux.HandleFunc("POST /v1/console/customers/{id}/people/{user}/reset", tailnetRoute(m.consoleSendReset))
+	mux.HandleFunc("POST /v1/console/customers/{id}/people/{user}/support", tailnetRoute(m.consoleSignInAs))
+	mux.HandleFunc("PUT /v1/console/flags", tailnetRoute(m.consoleSetFlag))
+	mux.HandleFunc("POST /v1/console/invitations", tailnetRoute(m.consoleInvite))
+	mux.HandleFunc("POST /v1/console/invitations/withdraw", tailnetRoute(m.consoleWithdrawInvitation))
 	return mux
 }
 

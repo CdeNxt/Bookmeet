@@ -11,6 +11,27 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ## [Unreleased]
 
+## [Bookmeet 1.54.0] - 2026-12-06
+
+### Changed
+- **The operator console is its own product, on its own door** (J, 2026-12-05, Part F,
+  F-customers). On the console's listener (127.0.0.1 behind `tailscale serve`): every account
+  with search by account name, person's name or email; one page per customer with owner,
+  people, created, last active, connected calendars and apps by kind only, feature switches
+  and that customer's "Sign in as" log. Actions: switch a feature for one person or the
+  account, send the ordinary password-reset email (never a password or link shown), make and
+  withdraw invitations, and "Sign in as". Each change is recorded with the operator's
+  Tailscale login.
+- **"Sign in as" hands over by a one-time address.** The console starts and logs the session,
+  then opens `GET /support/enter?code=…` on the customer app in a new tab: 32 random bytes,
+  only a hash stored, 60 seconds, single use, 404 for anything else, never logged.
+- **The console inside the customer app is removed.** Every `/v1/console/*` address on the
+  public listener is 404 for everyone, the Console menu item and the `bookmeet_operator`
+  cookie are gone. **Do not release this to a server that has no console door**: without
+  `BOOKMEET_CONSOLE=tailnet` and Tailscale there is then no console at all.
+- For accounts on the shared service a person's own feature switch, set from the console,
+  now comes before the account's.
+
 ## [Bookmeet 1.53.0] - 2026-12-05
 
 ### Changed

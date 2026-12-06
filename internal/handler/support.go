@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/calnode/calnode/internal/featureflag"
 )
 
 // "Sign in as": the service operator opens the web admin as one of an organisation's
@@ -17,7 +19,7 @@ import (
 // The session is an ordinary row in that organisation's own sessions table, marked with
 // who started it. Everything the operator then does is authorised as that user, by that
 // organisation's handler, against that organisation's database alone. Only internal/orgs
-// starts one, and only for the operator.
+// starts one, and only from the console's own listener.
 
 // SupportSessionLength is how long a "Sign in as" session lasts. It is never renewed.
 const SupportSessionLength = 60 * time.Minute
@@ -30,9 +32,11 @@ func (h *Handler) SetOperator(email string) {
 	h.operatorEmail = strings.ToLower(strings.TrimSpace(email))
 }
 
-// OperatorStatus says, for the start-up log, whether the console can be reached: "off" (no
-// operator named), "ready" (the named address is the owner here) or "no owner has the
-// operator address". It never returns the address.
+// OperatorStatus says, for the start-up log, whether an operator is named and is the owner
+// here: "off" (no operator named), "ready" or "no owner has the operator address". It never
+// returns the address. The operator reaches the console over Tailscale, never through a
+// session in this organisation; naming them here only keeps the settings in
+// OperatorsSettings to the owner.
 func (h *Handler) OperatorStatus(ctx context.Context) string {
 	if h.operatorEmail == "" {
 		return "off"
@@ -44,49 +48,6 @@ func (h *Handler) OperatorStatus(ctx context.Context) string {
 		return "no owner has the operator address"
 	}
 	return "ready"
-}
-
-// isOperator reports whether a signed-in user of this organisation is the service operator:
-// the configured address, the workspace owner, in a browser session of their own.
-func (h *Handler) isOperator(u AuthUser) bool {
-	return h.operatorEmail != "" && u.IsOwner && u.SupportBy == "" && !u.ViaAPIKey &&
-		strings.EqualFold(u.Email, h.operatorEmail)
-}
-
-// Operator returns the operator's email when the request carries the operator's own browser
-// session in this organisation. An API key, an MCP token or a "Sign in as" session never
-// counts, so no agent and no borrowed session can reach the console.
-func (h *Handler) Operator(r *http.Request) (string, bool) {
-	if h.operatorEmail == "" || extractAPIKey(r) != "" {
-		return "", false
-	}
-	c, err := r.Cookie(sessionCookieName)
-	if err != nil || c.Value == "" {
-		return "", false
-	}
-	return h.operatorSession(r.Context(), c.Value)
-}
-
-// OperatorSession is Operator for a session id held elsewhere (the one kept aside while
-// the operator is signed in as someone).
-func (h *Handler) OperatorSession(ctx context.Context, sessionID string) (string, bool) {
-	if h.operatorEmail == "" || sessionID == "" {
-		return "", false
-	}
-	return h.operatorSession(ctx, sessionID)
-}
-
-func (h *Handler) operatorSession(ctx context.Context, sessionID string) (string, bool) {
-	var email string
-	err := h.db.QueryRowContext(ctx, `
-		SELECT u.email FROM sessions s JOIN users u ON u.id = s.user_id
-		WHERE s.id = ? AND s.expires_at > ? AND s.support_by = ''
-		  AND u.archived_at IS NULL AND u.is_owner = 1`,
-		sessionID, time.Now().UTC().Format(time.RFC3339)).Scan(&email)
-	if err != nil || !strings.EqualFold(email, h.operatorEmail) {
-		return "", false
-	}
-	return email, true
 }
 
 // SupportUser is one person the operator can sign in as.
@@ -134,6 +95,175 @@ func (h *Handler) Summary(ctx context.Context) (Summary, error) {
 	return out, nil
 }
 
+// ── what the console asks one organisation about its people ─────────────────
+//
+// The console never opens this database. It asks here, and gets only what is chosen below:
+// who the people are, which kinds of thing each has connected (never an account address, a
+// token, a calendar's contents, a booking or a guest), and their feature switches.
+
+// SupportFeature is one feature for one person: what is in force, and their own switch
+// ("on", "off", or "" when they follow the account).
+type SupportFeature struct {
+	Key featureflag.Key   `json:"key"`
+	On  bool              `json:"on"`
+	Own featureflag.State `json:"own"`
+}
+
+// SupportMember is one person as the console's customer page shows them.
+type SupportMember struct {
+	SupportUser
+	// Connected names the kinds of calendar and app the person has connected, and nothing
+	// about them: "Google Calendar", "Zoom", "Telegram", "An AI app".
+	Connected []string         `json:"connected"`
+	Features  []SupportFeature `json:"features"`
+	// PasswordSignIn is false for someone who signs in without a password (Google or
+	// Microsoft only): a reset email would be of no use to them.
+	PasswordSignIn bool `json:"password_sign_in"`
+}
+
+var calendarKinds = map[string]string{
+	"google":    "Google Calendar",
+	"microsoft": "Microsoft calendar",
+	"caldav":    "CalDAV calendar",
+}
+
+// SupportMembers lists this organisation's active people for the console's customer page.
+func (h *Handler) SupportMembers(ctx context.Context) ([]SupportMember, error) {
+	rows, err := h.db.QueryContext(ctx, `
+		SELECT id, name, email, CASE WHEN is_owner = 1 THEN 'owner' WHEN is_admin = 1 THEN 'admin' ELSE 'member' END, email_login
+		FROM users WHERE archived_at IS NULL ORDER BY is_owner DESC, is_admin DESC, name`)
+	if err != nil {
+		return nil, err
+	}
+	var out []SupportMember
+	for rows.Next() {
+		m := SupportMember{Connected: []string{}}
+		var emailLogin int
+		if err := rows.Scan(&m.ID, &m.Name, &m.Email, &m.Role, &emailLogin); err != nil {
+			_ = rows.Close()
+			return nil, err
+		}
+		m.PasswordSignIn = emailLogin != 0
+		out = append(out, m)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	sw, err := h.flags.Current(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for i := range out {
+		if out[i].Connected, err = h.connectedKinds(ctx, out[i].ID); err != nil {
+			return nil, err
+		}
+		for _, d := range featureflag.All() {
+			f := SupportFeature{Key: d.Key, On: h.featureOn(ctx, out[i].ID, d.Key)}
+			if st, set := sw.People[d.Key][out[i].ID]; set {
+				f.Own = st
+			}
+			out[i].Features = append(out[i].Features, f)
+		}
+	}
+	return out, nil
+}
+
+// connectedKinds names what one person has connected, by kind alone. Each query selects a
+// kind or a count and nothing else, so nothing more can be handed on by mistake.
+func (h *Handler) connectedKinds(ctx context.Context, userID string) ([]string, error) {
+	out := []string{}
+	rows, err := h.db.QueryContext(ctx,
+		`SELECT DISTINCT provider FROM calendar_connections WHERE user_id = ? ORDER BY provider`, userID)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var provider string
+		if err := rows.Scan(&provider); err != nil {
+			_ = rows.Close()
+			return nil, err
+		}
+		if name, ok := calendarKinds[provider]; ok {
+			out = append(out, name)
+		} else {
+			out = append(out, "A calendar")
+		}
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	for _, k := range []struct{ name, query string }{
+		{"Zoom", `SELECT COUNT(*) FROM zoom_connections WHERE user_id = ?`},
+		{"Gmail, to send from", `SELECT COUNT(*) FROM gmail_senders WHERE user_id = ?`},
+		{"Telegram", `SELECT COUNT(*) FROM telegram_links WHERE user_id = ?`},
+		{"An AI app", `SELECT COUNT(DISTINCT client_id) FROM oauth_access_tokens WHERE user_id = ?`},
+	} {
+		var n int
+		if err := h.db.QueryRowContext(ctx, k.query, userID).Scan(&n); err != nil {
+			return nil, err
+		}
+		switch {
+		case n == 1 || (n > 1 && k.name != "An AI app"):
+			out = append(out, k.name)
+		case n > 1:
+			out = append(out, "AI apps")
+		}
+	}
+	return out, nil
+}
+
+// activeMember finds one active person here.
+func (h *Handler) activeMember(ctx context.Context, userID string) (u SupportUser, emailLogin bool, err error) {
+	var login int
+	err = h.db.QueryRowContext(ctx, `
+		SELECT id, name, email, CASE WHEN is_owner = 1 THEN 'owner' WHEN is_admin = 1 THEN 'admin' ELSE 'member' END, email_login
+		FROM users WHERE id = ? AND archived_at IS NULL`, userID).Scan(&u.ID, &u.Name, &u.Email, &u.Role, &login)
+	if errors.Is(err, sql.ErrNoRows) {
+		return u, false, ErrNoSuchUser
+	}
+	return u, login != 0, err
+}
+
+// SetPersonFlag sets one person's own switch for one feature, from the console: "on",
+// "off", or "" to follow the account again. It is the same switch the Feature flags page
+// writes (featureflag.Store), for this person in this organisation alone. by is who did it.
+func (h *Handler) SetPersonFlag(ctx context.Context, userID string, k featureflag.Key, st featureflag.State, by string) (SupportUser, error) {
+	u, _, err := h.activeMember(ctx, userID)
+	if err != nil {
+		return u, err
+	}
+	if st == featureflag.ForcedOff {
+		return u, featureflag.ErrInvalid
+	}
+	return u, h.flags.Set(ctx, k, u.ID, st, by)
+}
+
+// ErrNoMail is returned when this organisation has no way to send email.
+var ErrNoMail = errors.New("this organisation cannot send email")
+
+// ErrNoPasswordSignIn is returned for a person who does not sign in with a password.
+var ErrNoPasswordSignIn = errors.New("this person does not sign in with a password")
+
+// SendPasswordResetTo emails one person the ordinary password-reset link: the same token,
+// email and hour as "Forgot password" on the sign-in page (sendPasswordReset). It returns
+// who it went to and whether it was sent. The token and the link are never returned.
+func (h *Handler) SendPasswordResetTo(ctx context.Context, userID string) (SupportUser, error) {
+	u, emailLogin, err := h.activeMember(ctx, userID)
+	if err != nil {
+		return u, err
+	}
+	if !emailLogin {
+		return u, ErrNoPasswordSignIn
+	}
+	if h.mailer == nil || h.MailSource() == "none" {
+		return u, ErrNoMail
+	}
+	return u, h.sendPasswordReset(ctx, u.ID, u.Email)
+}
+
 // StartSupportSession makes a session as userID, marked as started by the operator. It
 // lasts SupportSessionLength. organisation is the name the banner shows.
 func (h *Handler) StartSupportSession(ctx context.Context, userID, operator, organisation string) (sessionID string, u SupportUser, expires time.Time, err error) {
@@ -172,6 +302,31 @@ func (h *Handler) EndSupportSession(ctx context.Context, sessionID string) bool 
 	}
 	n, _ := res.RowsAffected()
 	return n > 0
+}
+
+// EndSupportSessionWhere removes the "Sign in as" sessions that match, and reports how
+// many. It is for ending one known only by a hash of its id (a hand-off nobody opened).
+// An ordinary session is never offered to match and never removed here.
+func (h *Handler) EndSupportSessionWhere(ctx context.Context, match func(sessionID string) bool) int {
+	rows, err := h.db.QueryContext(ctx, `SELECT id FROM sessions WHERE support_by != ''`)
+	if err != nil {
+		return 0
+	}
+	var ids []string
+	for rows.Next() {
+		var id string
+		if rows.Scan(&id) == nil && match(id) {
+			ids = append(ids, id)
+		}
+	}
+	_ = rows.Close()
+	n := 0
+	for _, id := range ids {
+		if h.EndSupportSession(ctx, id) {
+			n++
+		}
+	}
+	return n
 }
 
 // OnSupportEnd sets what is told when a "Sign in as" session is ended by signing out or by

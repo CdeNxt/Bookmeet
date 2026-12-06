@@ -9,12 +9,14 @@ import (
 	"time"
 
 	"github.com/calnode/calnode/internal/featureflag"
+	"github.com/calnode/calnode/internal/handler"
 )
 
 // Account flags: which major features each organisation has. They live in the central
 // database and only the operator's console changes them. An organisation's own owner
-// cannot, by page, API or AI app: the per-person switches of featureflag stay inside
-// organisation 1, the operator's own.
+// cannot, by page, API or AI app. One person's own switch, set from the console's customer
+// page, comes before the account's (handler.featureOn); it is kept in that organisation's
+// own database, where organisation 1 keeps its per-person switches too.
 //
 // What is in force for one organisation and one flag: its own row, else the "all accounts"
 // row (org_id 0), else the flag's default in code. So a new organisation starts with
@@ -142,6 +144,16 @@ type consoleFlagAccount struct {
 	Own  map[featureflag.Key]bool `json:"own"` // true where the account has its own setting
 }
 
+// flagAccount is what one account has: each flag in force, and whether by its own setting.
+func (m *Manager) flagAccount(ctx context.Context, rows map[int64]map[featureflag.Key]bool, id int64, name string) consoleFlagAccount {
+	a := consoleFlagAccount{ID: id, Name: name, On: map[featureflag.Key]bool{}, Own: map[featureflag.Key]bool{}}
+	for _, d := range featureflag.All() {
+		a.On[d.Key] = m.flagOn(ctx, id, d.Key)
+		_, a.Own[d.Key] = rows[id][d.Key]
+	}
+	return a
+}
+
 func (m *Manager) consoleFlags(w http.ResponseWriter, r *http.Request, _ string) {
 	ctx := r.Context()
 	rows, ok := m.flagRows(ctx)
@@ -158,16 +170,13 @@ func (m *Manager) consoleFlags(w http.ResponseWriter, r *http.Request, _ string)
 	defs := featureflag.All()
 	accounts := []consoleFlagAccount{}
 	for orgRows.Next() {
-		a := consoleFlagAccount{On: map[featureflag.Key]bool{}, Own: map[featureflag.Key]bool{}}
-		if err := orgRows.Scan(&a.ID, &a.Name); err != nil {
+		var id int64
+		var name string
+		if err := orgRows.Scan(&id, &name); err != nil {
 			consoleError(w, http.StatusInternalServerError, "could not list organisations")
 			return
 		}
-		for _, d := range defs {
-			a.On[d.Key] = m.flagOn(ctx, a.ID, d.Key)
-			_, a.Own[d.Key] = rows[a.ID][d.Key]
-		}
-		accounts = append(accounts, a)
+		accounts = append(accounts, m.flagAccount(ctx, rows, id, name))
 	}
 	everyone := map[featureflag.Key]bool{}
 	for _, d := range defs {
@@ -207,11 +216,24 @@ func (m *Manager) consoleSetFlag(w http.ResponseWriter, r *http.Request, operato
 			return
 		}
 	}
+	var name string
+	if req.Organisation != allAccounts {
+		_ = m.central.QueryRowContext(ctx, `SELECT name FROM organisations WHERE id = ?`, req.Organisation).Scan(&name)
+	}
+	state := "off"
+	if *req.On {
+		state = "on"
+	}
+	rec, err := m.note(ctx, operator, "account_feature", req.Organisation, name, handler.SupportUser{}, string(k)+": "+state)
+	if err != nil {
+		consoleError(w, http.StatusInternalServerError, "could not change the flag")
+		return
+	}
 	if err := m.setFlag(ctx, req.Organisation, k, *req.On, operator); err != nil {
+		m.amend(ctx, rec, "not done")
 		m.logger.ErrorContext(ctx, "console: set flag", "error", err)
 		consoleError(w, http.StatusInternalServerError, "could not change the flag")
 		return
 	}
-	m.logger.InfoContext(ctx, "account flag changed", "flag", k, "organisation", req.Organisation, "on", *req.On, "by", operator)
 	m.consoleFlags(w, r, operator)
 }
