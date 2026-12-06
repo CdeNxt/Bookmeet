@@ -11,6 +11,23 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ## [Unreleased]
 
+## [Bookmeet 1.49.0] - 2026-12-05
+
+### Added
+- **Filter chips on Personal links (part D4).** Open, Booked, Past and All above the list,
+  one tap each, more than one at a time. Past is cancelled, ran out and replaced. A new
+  person sees Open and Booked, so past links are out of the way.
+- **The view is saved for the person**, on the server (`users.personal_links_view`,
+  migration 00100; `PUT /v1/personal-links/view`), so phone and laptop show the same list.
+  It is their own: nobody else's choice changes it, and a "Sign in as" session can't.
+- **Search works with the chips.** It looks in the chosen groups, by guest name, email,
+  meeting type and topic, and when nothing matches there it says so with one tap on
+  "Search all".
+
+### Changed
+- A booked link's actions are words, **Move** and **Cancel**, not bare icons. Move opens
+  the same reschedule panel as before.
+
 ## [Bookmeet 1.48.0] - 2026-12-05
 
 ### Added

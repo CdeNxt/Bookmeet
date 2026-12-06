@@ -1,5 +1,6 @@
 import { describe, test, expect } from 'vitest';
 import { offerLine, timeSpanWords, whenWords, dayWords } from './personal-links';
+import { cleanView, isAll, linkGroup, matchesSearch, shownLinks, toggleAll, toggleGroup, viewWords, type LinkGroup } from './personal-links';
 
 // The row's line about the times a link offers. Times are written by a plain stand-in so
 // the test does not depend on the reader's date format.
@@ -82,5 +83,73 @@ describe('dates and times, written so anyone reads them the same way', () => {
 	test('a window is written the same way when no stand-in is given', () => {
 		const start = at(2031, 12, 10, 13, 0), end = at(2031, 12, 10, 16, 0);
 		expect(offerLine({ windows: [{ start, end }], status: 'open' })).toBe(timeSpanWords(start, end));
+	});
+});
+
+describe('which links the page shows', () => {
+	const link = (guest_name: string, status: string, more: Partial<{ guest_email: string; event_type_name: string; topic: string }> = {}) => ({
+		guest_name, status, guest_email: '', event_type_name: 'Intro', topic: '', ...more
+	});
+	const all = [
+		link('Kendall Cohan', 'booked', { guest_email: 'kendall@example.com' }),
+		link('Rita Moss', 'open', { event_type_name: 'Site visit' }),
+		link('Cy Maker', 'proposed'),
+		link('Bill Mathers', 'cancelled', { topic: 'the contract' }),
+		link('Ann Lee', 'expired'),
+		link('Old Offer', 'replaced')
+	];
+	const names = (ls: { guest_name: string }[]) => ls.map((l) => l.guest_name).join(', ');
+
+	test('every status stands in one group; cancelled, ran out and replaced are past', () => {
+		expect(['open', 'proposed', 'followup'].map(linkGroup)).toEqual(['open', 'open', 'open']);
+		expect(['booked', 'claiming'].map(linkGroup)).toEqual(['booked', 'booked']);
+		expect(['cancelled', 'expired', 'replaced', 'something new'].map(linkGroup)).toEqual(['past', 'past', 'past', 'past']);
+	});
+
+	test('a new person sees open and booked links, with past ones out of the way', () => {
+		expect(names(shownLinks(all, cleanView(undefined), ''))).toBe('Kendall Cohan, Rita Moss, Cy Maker');
+	});
+
+	test('more than one chip can be on, and the last one on stays on', () => {
+		let view: LinkGroup[] = ['open', 'booked'];
+		view = toggleGroup(view, 'past');
+		expect(view).toEqual(['open', 'booked', 'past']);
+		view = toggleGroup(toggleGroup(view, 'open'), 'booked');
+		expect(view).toEqual(['past']);
+		expect(toggleGroup(view, 'past')).toEqual(['past']);
+		expect(names(shownLinks(all, view, ''))).toBe('Bill Mathers, Ann Lee, Old Offer');
+	});
+
+	test('"All" turns everything on, and off again goes back to the usual view', () => {
+		expect(toggleAll(['past'])).toEqual(['open', 'booked', 'past']);
+		expect(isAll(toggleAll(['past']))).toBe(true);
+		expect(toggleAll(['open', 'booked', 'past'])).toEqual(['open', 'booked']);
+	});
+
+	test('what the server sent is made safe: known groups, in order, never none', () => {
+		expect(cleanView(['past', 'open', 'nonsense'])).toEqual(['open', 'past']);
+		expect(cleanView([])).toEqual(['open', 'booked']);
+		expect(cleanView('open')).toEqual(['open', 'booked']);
+	});
+
+	test('search finds by guest name, email, meeting type and topic, within the chosen groups', () => {
+		const view = cleanView(['open', 'booked']);
+		expect(names(shownLinks(all, view, 'kendall@'))).toBe('Kendall Cohan');
+		expect(names(shownLinks(all, view, 'site'))).toBe('Rita Moss');
+		expect(names(shownLinks(all, view, '  RITA '))).toBe('Rita Moss');
+		expect(matchesSearch(all[3], 'contract')).toBe(true);
+		// Bill's link is past: not found in Open, Booked...
+		expect(shownLinks(all, view, 'bill')).toEqual([]);
+		// ...until the person taps "Search all".
+		expect(names(shownLinks(all, view, 'bill', true))).toBe('Bill Mathers');
+	});
+
+	test('"Search all" only widens a search: with nothing typed the chips still decide', () => {
+		expect(names(shownLinks(all, ['booked'], '', true))).toBe('Kendall Cohan');
+	});
+
+	test('the chosen groups in words, for "No matches in Open, Booked."', () => {
+		expect(viewWords(['open', 'booked'])).toBe('Open, Booked');
+		expect(viewWords(['past'])).toBe('Past');
 	});
 });
