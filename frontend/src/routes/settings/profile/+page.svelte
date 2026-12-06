@@ -313,7 +313,7 @@
 			{/if}
 		</div>
 		<Dialog.Footer class="mt-4">
-			<Button variant="outline" onclick={cancelCrop} disabled={uploadingFlag.active}>Cancel</Button>
+			<Button variant="outline" onclick={cancelCrop} disabled={uploadingFlag.active}>Close</Button>
 			<Button onclick={cropAndUpload} disabled={uploadingFlag.active}>
 				{uploadingFlag.active ? 'Uploading…' : 'Save photo'}
 			</Button>

@@ -120,8 +120,8 @@ own mic.
 
 Meetings are consumable programmatically, not just through the room UI.
 
-**MCP tools** (role-scoped: members only see bookings they host; admins/the owner see
-everything):
+**MCP tools** (the caller's own: everyone, an admin and the owner included, sees only
+bookings they host):
 
 - `get_meeting_notes(booking_id)` — the AI-generated Markdown notes for a booking's meeting.
 - `get_transcript(booking_id)` — the raw diarized transcript ("Speaker 0", "Speaker 1", …).

@@ -415,6 +415,7 @@ func Routes(h *handler.Handler, cfg *config.Config) *RouteMux {
 	mux.HandleFunc("POST /v1/users/{id}/archive", h.RequireAuth(h.ArchiveUser))
 	mux.HandleFunc("POST /v1/users/{id}/restore", h.RequireAuth(h.NotForSupport(h.RestoreUser)))
 	mux.HandleFunc("GET /v1/users/{id}/upcoming-bookings", h.RequireAuth(h.ListUserUpcomingBookings))
+	mux.HandleFunc("POST /v1/users/{id}/upcoming-bookings/{bookingId}/cancel", h.RequireAuth(h.CancelUserUpcomingBooking))
 
 	// Teams
 	mux.HandleFunc("POST /v1/teams", h.RequireAuth(h.CreateTeam))
@@ -557,6 +558,7 @@ func Routes(h *handler.Handler, cfg *config.Config) *RouteMux {
 	mux.HandleFunc("OPTIONS /v1/bookings", cors(func(http.ResponseWriter, *http.Request) {}))
 	mux.HandleFunc("GET /v1/bookings/{id}", bookingRL(h.GetBooking))
 	mux.HandleFunc("GET /v1/bookings", h.RequireAuth(h.ListBookings))
+	mux.HandleFunc("PUT /v1/bookings/view", h.RequireAuth(h.NotForSupport(h.SetBookingsView)))
 	mux.HandleFunc("POST /v1/bookings/{id}/cancel", h.RequireAuth(h.CancelBooking))
 	mux.HandleFunc("PATCH /v1/bookings/{id}/reschedule", h.RequireAuth(h.RescheduleBooking))
 	mux.HandleFunc("POST /v1/bookings/{id}/reassign", h.RequireAuth(h.ReassignBooking))

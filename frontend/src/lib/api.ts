@@ -130,12 +130,16 @@ export type Question = {
 export type Booking = {
 	id: string;
 	event_type_slug: string;
+	/** The meeting type's name; list views only. */
+	event_type_name?: string;
 	start_at: string;
 	end_at: string;
-	status: 'confirmed' | 'cancelled';
+	/** 'confirmed' or 'cancelled' today; the page treats any other word as not cancelled. */
+	status: string;
+	/** Where the booking stands, decided by the server: the chip it is listed under. */
+	group?: 'upcoming' | 'past' | 'cancelled';
 	attendees: { name: string; email: string }[];
 	created_at: string;
-	host_name?: string; // populated only in the admin "All bookings" view
 	physical_location?: string;
 	location_value?: string;
 	/** Payment fields — present only for paid bookings (omitted when free). */

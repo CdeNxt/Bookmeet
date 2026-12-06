@@ -268,7 +268,7 @@ func (h *Handler) mcpGetBooking(ctx context.Context, _ *mcp.CallToolRequest, in 
 		}
 		return nil, bookingJSON{}, fmt.Errorf("get booking: %w", err)
 	}
-	// A member may only read bookings they host; don't reveal others' bookings.
+	// A person may only read bookings they host; don't reveal others' bookings.
 	if userID, fullAccess := mcpCallerScope(ctx); !fullAccess && !h.userHostsBooking(ctx, userID, b.ID) {
 		return nil, bookingJSON{}, fmt.Errorf("booking not found: %s", in.BookingID)
 	}
@@ -301,8 +301,8 @@ type listBookingsOut struct {
 // into memory, and status="cancelled" could never match anything because the
 // underlying query hardcoded a cancelled exclusion.
 func (h *Handler) mcpListBookings(ctx context.Context, _ *mcp.CallToolRequest, in listBookingsIn) (*mcp.CallToolResult, listBookingsOut, error) {
-	// Members see only bookings they host; admins/owner (and the local stdio operator)
-	// see the whole workspace.
+	// A signed-in caller sees only bookings they host, whatever their role; the local
+	// stdio operator sees the whole workspace.
 	userID, fullAccess := mcpCallerScope(ctx)
 
 	f := booking.ListFilter{
@@ -475,7 +475,7 @@ func (h *Handler) mcpRescheduleBooking(ctx context.Context, _ *mcp.CallToolReque
 		}
 		return nil, bookingJSON{}, fmt.Errorf("get booking: %w", err)
 	}
-	// Members may reschedule only bookings they primarily host (matching cancel).
+	// A person may reschedule only bookings they primarily host (matching cancel).
 	if userID, fullAccess := mcpCallerScope(ctx); !fullAccess && b.HostID != userID {
 		return nil, bookingJSON{}, fmt.Errorf("booking not found: %s", in.BookingID)
 	}
@@ -522,9 +522,9 @@ func (h *Handler) mcpCancelBooking(ctx context.Context, _ *mcp.CallToolRequest, 
 	if in.BookingID == "" {
 		return nil, bookingJSON{}, fmt.Errorf("booking_id is required")
 	}
-	// Admins/owner (and the local stdio operator) may cancel any booking; a member may
-	// cancel only one they primarily host (Cancel enforces host_id, returning ErrNotFound
-	// otherwise — so a member can't probe or cancel others' bookings).
+	// A signed-in caller, whatever their role, may cancel only a booking they primarily
+	// host (Cancel enforces host_id, returning ErrNotFound otherwise, so nobody can probe
+	// or cancel others' bookings). Only the local stdio operator may cancel any booking.
 	userID, fullAccess := mcpCallerScope(ctx)
 	var cancelErr error
 	if fullAccess {
@@ -565,7 +565,7 @@ type meetingNotesOut struct {
 }
 
 func (h *Handler) mcpGetMeetingNotes(ctx context.Context, _ *mcp.CallToolRequest, in getMeetingNotesIn) (*mcp.CallToolResult, meetingNotesOut, error) {
-	// A member may only read meetings they host; don't reveal others' meeting content.
+	// A person may only read meetings they host; don't reveal others' meeting content.
 	if userID, fullAccess := mcpCallerScope(ctx); !fullAccess && !h.userHostsBooking(ctx, userID, in.BookingID) {
 		return nil, meetingNotesOut{}, fmt.Errorf("booking not found: %s", in.BookingID)
 	}

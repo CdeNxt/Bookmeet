@@ -431,10 +431,10 @@ Google Meet and Teams event types can opt into `allow_phone_call`. Their booking
   booking page sends no key, so this path is inert for normal bookings.
 - **List / filter / paginate:** `booking.ListFilter` + `booking.List`/`Counts`
   (`internal/booking/list.go`) is the one place bookings are selected. It applies
-  visibility (`ViewerID` pins a member to bookings they host, primary *or* assigned;
-  empty means the whole workspace and callers gate that on admin), then narrows by
-  event type, host, team, status, date range and upcoming/past, then orders and pages
-  - **all in SQL**. `GET /v1/bookings` and MCP `list_bookings` both go through it, and
+  visibility (`ViewerID` pins a person to bookings they host, primary *or* assigned;
+  empty means the whole workspace, which only the local stdio MCP operator gets), then
+  narrows by event type, host, team, status or chips (`Groups`), search, date range and
+  upcoming/past, then orders and pages - **all in SQL**. `GET /v1/bookings` and MCP `list_bookings` both go through it, and
   the admin page passes its filters straight down.
   - **Why it isn't done in the client:** the list used to return *every* booking the
     caller could see, then run enrichment queries whose `IN` clause held every id
@@ -818,12 +818,37 @@ as the desired state:
 
 ## 14. Visibility model
 
-- Members see **only bookings they host** — `ListByHost` matches `bookings.host_id`
+- **A person's bookings are their own** (Bookmeet, 2026-12-05; upstream let an admin see
+  and cancel every booking). Everyone, an admin and the account's owner included, sees
+  **only bookings they host**: `booking.ListFilter.ViewerID` matches `bookings.host_id`
   **OR** any `booking_hosts` seat, so Group/fixed non-primary attendees see meetings
-  they're on (not just the ones they lead).
-- Owners/admins can request the whole workspace: `GET /v1/bookings?scope=all`
-  (gated on `IsAdmin`; ignored for non-admins so it can't escalate). The bookings
-  page has a "My / All" toggle for admins with a Host column.
+  they're on (not just the ones they lead). `GET /v1/bookings` always sets it, so
+  `?scope=all` is **ignored for everyone** and `host=`/`team=` only narrow. Cancel
+  (`POST /v1/bookings/{id}/cancel`), move (`PATCH …/reschedule`) and answers
+  (`GET …/answers`) are the primary host's, and anyone else, whatever their role, gets
+  the same 404. The MCP tools follow (`mcpCallerScope`: a bound caller is never "full
+  access"; §19). The Bookings page has no My/All toggle and no Host column.
+  - **The one exception is archiving a member**: an admin lists that member's upcoming
+    meetings (`GET /v1/users/{id}/upcoming-bookings`) and reassigns or cancels each
+    (`POST /v1/bookings/{id}/reassign`,
+    `POST /v1/users/{id}/upcoming-bookings/{bookingId}/cancel`). The cancel route names
+    the member and only reaches a meeting they host that has not ended. The parked
+    notetaker's REST routes (`/v1/bookings/{id}/notes`, `/transcript`) are still
+    admin-gated, not host-gated; settle that before the notetaker is offered.
+- **The Bookings page lists by three chips**, Upcoming, Past and Cancelled
+  (`GET /v1/bookings?show=upcoming,past`, or `show=saved` for the person's saved choice).
+  `booking.GroupOf` is the one rule for which chip a booking is under: cancelled is
+  Cancelled; any other status, known or not, is Upcoming until the meeting has ended and
+  Past after. So no status can fall between the chips (the old "Any status" hid
+  cancelled bookings). `groupSQL` says the same to SQLite, and each row carries its
+  `group` and the meeting type's `event_type_name`. `q=` searches the guest's name and
+  email and the meeting's name; `range=this_week|next_7_days|last_30_days|custom`
+  (`from`/`to` with custom) is worked out in the person's own time zone
+  (`bookingsDateRange`). All of it is in SQL because the list is paged; `counts` holds
+  each chip's number for the search and dates in force. The chosen chips are the
+  person's own, in `users.bookings_view`, sent as `view` with every list and saved by
+  `PUT /v1/bookings/view` (`bookings_view.go`; refused for a "Sign in as" session).
+  Without `show`, the older `status`/`when` parameters behave as before for API clients.
 - **Event types are their owner's alone** (Bookmeet, 2026-12-05; upstream let any admin
   manage every type). A person lists what they own or host (`GET /v1/event-types`); a host
   sees an event type read-only; only its owner may change it, and an admin or the account's
@@ -1022,11 +1047,12 @@ types that have required questions.
   `dispatchBookingConfirmation` / `rescheduleSideEffects` / `cancelSideEffects`. So an
   MCP booking fires calendar events, emails, webhooks, and reminders identically to a
   web booking.
-- **Scope:** the management tools are **role-scoped** to mirror the REST model —
-  `MCPCallerMiddleware` (after `RequireBearerToken`) binds the user+role to the request
-  context, and the tools branch on it: members see/act on only bookings they host
-  (`ListByHost`, host-scoped `Cancel`), admins/owner get the whole workspace
-  (`ListAll`/`CancelByID`). The stdio transport has no bound caller → full access (local
+- **Scope:** the management tools are **the caller's own**, mirroring the REST model
+  (§14) — `MCPCallerMiddleware` (after `RequireBearerToken`) binds the user to the
+  request context, and `mcpCallerScope` pins every bound caller, an admin and the
+  account's owner included, to the bookings they host (`ViewerID`, host-scoped `Cancel`,
+  `userHostsBooking` for notes and transcripts). Bookmeet, 2026-12-05: upstream gave
+  admins the whole workspace. The stdio transport has no bound caller → full access (local
   operator). `list_event_types`/`get_available_slots`/`create_booking` are the public
   booking surface (unscoped). Tools translate between the slug they expose as
   `event_type_id` and the internal booking id. Gap: `create_booking` does not yet honour
@@ -1415,7 +1441,8 @@ matching section in the same PR. Notable rounds:
   extracted shared cores (no parallel code path). Calnode is its own **OAuth 2.1 AS**
   (discovery + DCR + PKCE auth-code/refresh + consent reusing the existing SSO login;
   migration 00033) so agents connect by URL + click Connect; a `cno_` API key still
-  works. Tools are **role-scoped** (members → own bookings only). **Connected apps**
+  works. Tools are **role-scoped** (members → own bookings only; since 2026-12-05
+  everyone → own bookings only, §14). **Connected apps**
   admin page (`/connections`) to revoke grants. Fixed roles kept; configurable RBAC
   deferred (see the design note above). New §19. Fixes this round: RFC 9207 `iss` on
   the auth response, and consent-page `form-action` CSP must allow the client redirect

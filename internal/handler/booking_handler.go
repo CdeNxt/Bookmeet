@@ -809,11 +809,14 @@ type attendeeJSON struct {
 }
 
 type bookingJSON struct {
-	ID                 string `json:"id"`
-	EventTypeID        string `json:"event_type_id"`
-	EventTypeSlug      string `json:"event_type_slug,omitempty"`
-	HostID             string `json:"host_id"`
-	HostName           string `json:"host_name,omitempty"` // set in the admin "All bookings" view
+	ID            string `json:"id"`
+	EventTypeID   string `json:"event_type_id"`
+	EventTypeSlug string `json:"event_type_slug,omitempty"`
+	HostID        string `json:"host_id"`
+	// EventTypeName is the meeting type's name, and Group where the booking stands as
+	// the Bookings page's chips have it (upcoming, past or cancelled). List views only.
+	EventTypeName      string `json:"event_type_name,omitempty"`
+	Group              string `json:"group,omitempty"`
 	StartAt            string `json:"start_at"`
 	EndAt              string `json:"end_at"`
 	Status             string `json:"status"`
@@ -1737,21 +1740,41 @@ var bookingStatuses = map[string]bool{"confirmed": true, "cancelled": true, "res
 var errNoMatches = errors.New("filter matches nothing")
 
 // parseBookingListFilter turns the query string into a booking.ListFilter, applying
-// the visibility rule: members are pinned to bookings they host, and only an admin
-// may widen to the workspace with ?scope=all. Every other filter narrows further, so
-// a member passing host= or team= can never see more than their own bookings.
+// the visibility rule: a person lists the bookings they host, and nobody's role widens
+// that. `scope=all` is ignored for everyone (Bookmeet, 2026-12-05; upstream let an admin
+// list the workspace). Every other filter narrows further, so host= or team= can never
+// show more than the caller's own bookings.
+//
+// Two ways to say which bookings: the Bookings page's `show` (the chips: upcoming, past,
+// cancelled, or "saved" for the person's own saved choice), or the older `status` and
+// `when`, kept for API clients. `show` wins when both are given.
 func (h *Handler) parseBookingListFilter(ctx context.Context, q url.Values, user AuthUser) (booking.ListFilter, error) {
 	f := booking.ListFilter{
-		Now:    time.Now().UTC(),
-		Limit:  bookingsPageDefault,
-		HostID: q.Get("host"),
-		TeamID: q.Get("team"),
-		Order:  q.Get("order"),
+		Now:      time.Now().UTC(),
+		Limit:    bookingsPageDefault,
+		ViewerID: user.ID,
+		HostID:   q.Get("host"),
+		TeamID:   q.Get("team"),
+		Order:    q.Get("order"),
+		Search:   strings.TrimSpace(q.Get("q")),
 	}
-	if !(q.Get("scope") == "all" && user.IsAdmin) {
-		f.ViewerID = user.ID
+	if len(f.Search) > 200 {
+		return f, fmt.Errorf("q is too long")
 	}
 
+	if show := q.Get("show"); show != "" {
+		if show == "saved" {
+			f.Groups = h.bookingsViewFor(ctx, user.ID)
+		} else {
+			chosen := strings.Split(show, ",")
+			for _, g := range chosen {
+				if !knownBookingsGroup(g) {
+					return f, fmt.Errorf("show can only hold upcoming, past and cancelled, or be saved")
+				}
+			}
+			f.Groups = cleanBookingsView(chosen)
+		}
+	}
 	if s := q.Get("status"); s != "" {
 		if !bookingStatuses[s] {
 			return f, fmt.Errorf("status must be one of confirmed, cancelled, rescheduled")
@@ -1765,14 +1788,22 @@ func (h *Handler) parseBookingListFilter(ctx context.Context, q url.Values, user
 		f.When = w
 	}
 	var err error
-	if f.From, err = parseDayStart(q.Get("from")); err != nil {
-		return f, fmt.Errorf("from must be YYYY-MM-DD")
-	}
-	if f.To, err = parseDayStart(q.Get("to")); err != nil {
-		return f, fmt.Errorf("to must be YYYY-MM-DD")
-	}
-	if !f.To.IsZero() {
-		f.To = f.To.AddDate(0, 0, 1) // "to" names a day, and the whole of it is included
+	if rng := q.Get("range"); rng != "" {
+		// The page's date range: days in the signed-in person's own time zone, worked
+		// out here so the browser does no date arithmetic.
+		if f.From, f.To, err = bookingsDateRange(rng, q.Get("from"), q.Get("to"), user, f.Now); err != nil {
+			return f, err
+		}
+	} else {
+		if f.From, err = parseDayStart(q.Get("from")); err != nil {
+			return f, fmt.Errorf("from must be YYYY-MM-DD")
+		}
+		if f.To, err = parseDayStart(q.Get("to")); err != nil {
+			return f, fmt.Errorf("to must be YYYY-MM-DD")
+		}
+		if !f.To.IsZero() {
+			f.To = f.To.AddDate(0, 0, 1) // "to" names a day, and the whole of it is included
+		}
 	}
 
 	if v := q.Get("limit"); v != "" {
@@ -1813,21 +1844,27 @@ func parseDayStart(s string) (time.Time, error) {
 	return time.Parse("2006-01-02", s)
 }
 
-// ListBookings handles GET /v1/bookings (admin — lists bookings for the current user).
-// Returns bookings enriched with event_type_slug and the organizer attendee.
+// ListBookings handles GET /v1/bookings: the bookings the signed-in person hosts.
+// Returns bookings enriched with the meeting type's slug and name and the organizer
+// attendee, and `view`, the person's saved choice of chips.
 //
-// Filters (event_type, host, team, status, when, from, to) and pagination are applied
-// in SQL by booking.List; see parseBookingListFilter for the visibility rule.
+// Filters (show, q, range, event_type, host, team, status, when, from, to) and pagination
+// are applied in SQL by booking.List; see parseBookingListFilter for the visibility rule.
 func (h *Handler) ListBookings(w http.ResponseWriter, r *http.Request) {
-	user, _ := userFromContext(r.Context())
+	user, ok := userFromContext(r.Context())
+	if !ok {
+		h.writeError(w, http.StatusUnauthorized, "unauthorized")
+		return
+	}
 
 	f, err := h.parseBookingListFilter(r.Context(), r.URL.Query(), user)
+	view := h.bookingsViewFor(r.Context(), user.ID)
 	switch {
 	case errors.Is(err, errNoMatches):
 		h.writeJSON(w, http.StatusOK, map[string]any{
 			"items": []bookingJSON{}, "total": 0,
 			"counts": map[string]int{"upcoming": 0, "past": 0},
-			"limit":  f.Limit, "offset": f.Offset,
+			"limit":  f.Limit, "offset": f.Offset, "view": view,
 		})
 		return
 	case err != nil:
@@ -1842,40 +1879,66 @@ func (h *Handler) ListBookings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Counts must be their own query, not len(bookings): the page is a slice of the
-	// match set and the tab labels describe the whole of it. Runs after List has
+	// match set and the labels describe the whole of it. Runs after List has
 	// drained its rows - querying inside an open cursor deadlocks the single
 	// connection pool.
-	counts, err := h.bookingSvc.Counts(r.Context(), f)
-	if err != nil {
-		h.logger.ErrorContext(r.Context(), "list bookings: counts", "error", err)
-		h.writeError(w, http.StatusInternalServerError, "internal error")
-		return
+	var total int
+	var countsOut map[string]int
+	if len(f.Groups) > 0 {
+		gc, err := h.bookingSvc.GroupCounts(r.Context(), f)
+		if err != nil {
+			h.logger.ErrorContext(r.Context(), "list bookings: group counts", "error", err)
+			h.writeError(w, http.StatusInternalServerError, "internal error")
+			return
+		}
+		countsOut = map[string]int{}
+		for _, g := range booking.Groups {
+			countsOut[g] = gc.In(g)
+		}
+		for _, g := range f.Groups {
+			total += gc.In(g)
+		}
+	} else {
+		counts, err := h.bookingSvc.Counts(r.Context(), f)
+		if err != nil {
+			h.logger.ErrorContext(r.Context(), "list bookings: counts", "error", err)
+			h.writeError(w, http.StatusInternalServerError, "internal error")
+			return
+		}
+		total = counts.Total()
+		countsOut = map[string]int{"upcoming": counts.Upcoming, "past": counts.Past}
 	}
 
-	items, err := h.enrichBookings(r.Context(), bookings, f.ViewerID == "")
+	items, err := h.enrichBookings(r.Context(), bookings, f.Now)
 	if err != nil {
 		h.logger.ErrorContext(r.Context(), "list bookings: enrich", "error", err)
 		h.writeError(w, http.StatusInternalServerError, "internal error")
 		return
 	}
 
-	h.writeJSON(w, http.StatusOK, map[string]any{
+	out := map[string]any{
 		"items":  items,
-		"total":  counts.Total(),
-		"counts": map[string]int{"upcoming": counts.Upcoming, "past": counts.Past},
+		"total":  total,
+		"counts": countsOut,
 		"limit":  f.Limit,
 		"offset": f.Offset,
-	})
+		"view":   view,
+	}
+	if len(f.Groups) > 0 {
+		out["show"] = f.Groups
+	}
+	h.writeJSON(w, http.StatusOK, out)
 }
 
-// enrichBookings decorates one page of bookings with their event-type slug, the
-// organizer attendee, and (for the workspace view) the host's name. Bounded by the
-// page size, so the IN clauses stay small.
-func (h *Handler) enrichBookings(ctx context.Context, bookings []booking.Booking, withHostName bool) ([]bookingJSON, error) {
+// enrichBookings decorates one page of bookings with their meeting type's slug and name,
+// the organizer attendee, and the group each stands in as of now. Bounded by the page
+// size, so the IN clauses stay small.
+func (h *Handler) enrichBookings(ctx context.Context, bookings []booking.Booking, now time.Time) ([]bookingJSON, error) {
 	items := make([]bookingJSON, len(bookings))
 	idxByID := make(map[string]int, len(bookings))
 	for i := range bookings {
 		items[i] = toBookingJSON(&bookings[i])
+		items[i].Group = booking.GroupOf(bookings[i].Status, bookings[i].EndAt, now)
 		items[i].Attendees = []attendeeJSON{} // ensure non-null in JSON
 		idxByID[bookings[i].ID] = i
 	}
@@ -1898,15 +1961,13 @@ func (h *Handler) enrichBookings(ctx context.Context, bookings []booking.Booking
 		return nil, err
 	}
 
-	// In the admin "All bookings" view, label each row with its host's name.
-	if withHostName {
-		if err := h.scanPairs(ctx, bookingHostNamesQuery, ids, func(bid, val string) {
-			if i, ok := idxByID[bid]; ok {
-				items[i].HostName = val
-			}
-		}); err != nil {
-			return nil, err
+	// The meeting type's name: what a person reads, where the slug is what a link uses.
+	if err := h.scanPairs(ctx, bookingTypeNamesQuery, ids, func(bid, val string) {
+		if i, ok := idxByID[bid]; ok {
+			items[i].EventTypeName = val
 		}
+	}); err != nil {
+		return nil, err
 	}
 
 	// The booker's RSVP to a Calnode-sent invite, once one has arrived.
@@ -1954,8 +2015,8 @@ const (
 		 LEFT JOIN event_types et ON et.id = b.event_type_id
 		 WHERE b.id IN (%s)`
 
-	bookingHostNamesQuery pairQuery = `SELECT b.id, COALESCE(u.name, '') FROM bookings b
-		 LEFT JOIN users u ON u.id = b.host_id
+	bookingTypeNamesQuery pairQuery = `SELECT b.id, COALESCE(et.name, '') FROM bookings b
+		 LEFT JOIN event_types et ON et.id = b.event_type_id
 		 WHERE b.id IN (%s)`
 
 	bookingRSVPQuery pairQuery = `SELECT a.booking_id, a.rsvp_status FROM booking_attendees a
@@ -1987,7 +2048,7 @@ func (h *Handler) scanPairs(ctx context.Context, q pairQuery, ids []any, apply f
 	return rows.Err()
 }
 
-// CancelBooking handles POST /v1/bookings/{id}/cancel (admin).
+// CancelBooking handles POST /v1/bookings/{id}/cancel (the booking's host).
 func (h *Handler) CancelBooking(w http.ResponseWriter, r *http.Request) {
 	user, _ := userFromContext(r.Context())
 	id := r.PathValue("id")
@@ -2012,15 +2073,11 @@ func (h *Handler) CancelBooking(w http.ResponseWriter, r *http.Request) {
 		attribution = "Cancelled by host"
 	}
 
-	// Admins (and the owner) may cancel any booking — needed to resolve a
-	// departing member's meetings. Non-admin hosts can cancel only their own.
-	var cancelErr error
-	if user.IsAdmin {
-		cancelErr = h.bookingSvc.CancelByID(r.Context(), id, attribution)
-	} else {
-		cancelErr = h.bookingSvc.Cancel(r.Context(), user.ID, id, attribution)
-	}
-	if err := cancelErr; err != nil {
+	// A person cancels the bookings they host, and no others: an admin or the account's
+	// owner gets the same 404 as any member for someone else's booking (Bookmeet,
+	// 2026-12-05). A departing member's meetings are resolved through the archiving
+	// routes (reassign.go), not here.
+	if err := h.bookingSvc.Cancel(r.Context(), user.ID, id, attribution); err != nil {
 		switch {
 		case errors.Is(err, booking.ErrNotFound):
 			h.writeError(w, http.StatusNotFound, "booking not found")

@@ -247,36 +247,36 @@ claims:
   - id: fixed-roles-admin-full-access
     claim: >
       Calnode uses a fixed three-role model (owner/admin/member) with no
-      configurable permission matrix. An admin or owner has full workspace access
-      across every surface — REST, MCP, and the notetaker endpoints — including
-      bookings, notes, and transcripts they don't personally host. This is applied
-      consistently across surfaces, not a per-endpoint inconsistency.
+      configurable permission matrix. In Bookmeet an admin or owner administers
+      the workspace (members, settings) but, since 2026-12-05, does NOT see or
+      change other members' bookings or event types: a person's bookings and
+      event types are their own on REST and MCP alike. Two named exceptions
+      remain admin-gated rather than host-gated: resolving a departing member's
+      upcoming meetings when archiving them, and the parked notetaker's REST
+      endpoints.
     verify:
-      - "internal/handler/mcp_oauth.go's mcpCallerScope — fullAccess = c.IsAdmin,
-         which bypasses every userHostsBooking check for MCP tools."
+      - "internal/handler/mcp_oauth.go's mcpCallerScope — fullAccess is false for
+         every bound caller, whatever their role; only the stdio transport (no
+         caller) has it."
+      - "internal/handler/booking_handler.go's parseBookingListFilter — ViewerID is
+         always the caller, so ?scope=all is ignored; CancelBooking uses the
+         host-scoped booking.Cancel only."
+      - "internal/handler/reassign.go — ListUserUpcomingBookings, ReassignBooking and
+         CancelUserUpcomingBooking are the archiving exception, each gated on
+         IsAdmin; the cancel names the member and only reaches a meeting they host
+         that has not ended."
       - "internal/handler/notetaker_http.go's GetBookingNotes/
-         RegenerateBookingNotes/GetBookingTranscript — gated by requireAdmin only,
-         the same full-access model as MCP's fullAccess, not a narrower host-scoped
-         check."
-      - "grep -rn 'requireAdmin' internal/handler — every admin-only handler grants
-         workspace-wide access; there is no per-resource permission matrix to
-         misconfigure or drift out of sync."
-      - "internal/handler/event_type_hosts.go's canManageEventType — owner or
-         IsAdmin, the one rule behind every event-type edit route except transfer
-         (resolved through eventTypeForEditor, or called directly by PatchEventType and
-         SendTestEmail), so admins manage every event type the same way they see every
-         booking. TransferEventType has its own check: requireAdmin plus
-         expected_owner_id equal to the caller, so it moves only the caller's own."
+         RegenerateBookingNotes/GetBookingTranscript — still gated by requireAdmin
+         only (parked feature, not offered); the MCP notes tools are host-scoped."
+      - "internal/handler/event_type_hosts.go's canManageEventType — owner only."
     status: verified
     caveat: >
-      Recorded here because a prior Layer 2 audit pass flagged REST's admin-only
-      gate on notetaker endpoints as a "cross-host leak" relative to MCP's access
-      control — it isn't; both apply the identical fixed-roles model. Configurable/
-      fine-grained RBAC (e.g. "admin can manage settings but not read other hosts'
-      meeting content") is a deliberate scope decision, not a gap in the current
-      model — see the project's architecture notes. If your threat model requires
-      restricting admins from other hosts' booking content, that needs new code
-      (a permission matrix), not a fix to an existing bug.
+      Upstream Calnode gave an admin or owner full workspace access on every
+      surface, and an earlier version of this claim recorded that. Bookmeet
+      narrowed event types and then bookings to their own person on 2026-12-05.
+      The notetaker REST endpoints were left admin-gated because the feature is
+      parked; they are inconsistent with the MCP notes tools and should be made
+      host-scoped before the notetaker is offered.
 
   - id: rate-limit-keys-on-tcp-source-address
     claim: >

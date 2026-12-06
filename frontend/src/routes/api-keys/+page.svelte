@@ -89,7 +89,7 @@
 		<p class="mt-1 text-sm text-muted-foreground">Authenticate CLI tools and integrations.</p>
 	</div>
 	<Button onclick={() => { showCreate = !showCreate; createError = ''; newKey = ''; }}>
-		{showCreate ? 'Cancel' : 'New key'}
+		{showCreate ? 'Close' : 'New key'}
 	</Button>
 </div>
 

@@ -174,6 +174,8 @@ func TestConsole_signInAsAndReturn(t *testing.T) {
 		{"DELETE", "/v1/settings/assistant/telegram/link"},
 		// Which links a person sees is their own saved choice; a support session only looks.
 		{"PUT", "/v1/personal-links/view"},
+		// Which bookings a person sees is their own saved choice too.
+		{"PUT", "/v1/bookings/view"},
 		// A person's Zoom is their own (review note 27).
 		{"GET", "/v1/zoom/connect"},
 		{"DELETE", "/v1/zoom"},

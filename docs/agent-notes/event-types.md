@@ -103,5 +103,40 @@ ignored. Upstream Calnode let any admin edit every type (discussion #155): do no
 back in a merge. When group or round-robin types are built, hosts get a "Shared with me"
 list, and a host's rights are added in `canManageEventType`.
 
+## A person's bookings are their own (J, 2026-12-05)
+
+The same rule for bookings. Nobody lists, opens, moves or cancels a booking they do not
+host: not an admin, not the account's owner, on the page, the API or the MCP tools.
+
+- `GET /v1/bookings` always pins `ListFilter.ViewerID` to the caller (primary host or a host
+  seat). `?scope=all` is ignored for everyone. Cancel, move and answers by id are the primary
+  host's; anyone else gets the same 404. `mcpCallerScope` gives a signed-in MCP caller no
+  "full access", whatever their role (only the local stdio operator has it). Upstream Calnode
+  let admins see and cancel everything: do not bring that back in a merge.
+- **The one exception is archiving a member** (`reassign.go`): an admin lists, reassigns or
+  cancels that member's upcoming meetings, through routes that name the member
+  (`POST /v1/users/{id}/upcoming-bookings/{bookingId}/cancel`). Never widen
+  `POST /v1/bookings/{id}/cancel` for it.
+- **One chip mapping.** The Bookings page lists by three chips: Upcoming, Past, Cancelled.
+  `booking.GroupOf` (`internal/booking/list.go`) is the only place that decides which, and
+  every status, known or not, lands in exactly one: cancelled is Cancelled; anything else
+  is Upcoming until the meeting ends, then Past. `groupSQL` is the same rule for SQLite.
+  A new booking status needs a line in `TestGroupOf_everyStatusIsInExactlyOneGroup` and in
+  `TestBookingsPage_everyStatusIsUnderExactlyOneChip`; never add a status dropdown ("Any
+  status" once hid cancelled bookings). The server sends each row's `group`; the page
+  works out no time itself.
+- **Search and dates are on the server**, because the list is paged: `q=` (guest name,
+  guest email, meeting name), `range=` (named ranges are days in the person's own time
+  zone, `bookingsDateRange`). `counts` is each chip's number for the search and dates in
+  force, so the page can say where the matches are.
+- **The saved view.** The chosen chips are the person's own, in `users.bookings_view`
+  ("upcoming,past"), sent as `view` by `GET /v1/bookings` and saved by
+  `PUT /v1/bookings/view` (`bookings_view.go`), the same shape as the Personal links
+  page's. Unknown values are refused on save and dropped on read; an empty or broken value
+  reads as Upcoming. The route is behind `NotForSupport`. Dates and the search are not saved.
+- **Words.** "Cancel" on a button only ever cancels a booking or a link. Backing out of a
+  dialog or a form is "Close", "Back" or "Keep it as is" (`ConfirmDialog`'s default is
+  "Keep it"), and an X only ever closes: a row's Move and Cancel are word buttons.
+
 The Event Types list has two switches per row, **Active** and **On booking page**
 (`is_public`), both saved from the list. There is no "not listed" pill.

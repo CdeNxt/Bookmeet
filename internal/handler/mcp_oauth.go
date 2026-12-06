@@ -32,11 +32,11 @@ const (
 )
 
 // mcpCaller is the workspace user a /mcp request is authenticated as, with whether they
-// have full-workspace (admin/owner) access. Bound to the request context by
-// MCPCallerMiddleware so the tools can scope by role.
+// are an admin or the owner. Bound to the request context by MCPCallerMiddleware so the
+// tools can scope to that person. The role widens nothing for bookings (mcpCallerScope).
 type mcpCaller struct {
 	UserID  string
-	IsAdmin bool // owner or admin → full workspace access
+	IsAdmin bool // owner or admin
 }
 
 type mcpCallerKey struct{}
@@ -50,19 +50,21 @@ func mcpCallerFromContext(ctx context.Context) (mcpCaller, bool) {
 	return c, ok
 }
 
-// mcpCallerScope returns the calling user's id and whether they have full-workspace
-// access. No bound caller (the stdio transport, run by the local operator) → full
-// access; an admin/owner over HTTP → full access; a member → scoped to their own
-// bookings (fullAccess=false, userID set).
+// mcpCallerScope returns the calling user's id and whether the call may reach every
+// booking. A signed-in caller, whatever their role, reaches only the bookings they host
+// (fullAccess=false, userID set): an admin or the account's owner gets what any member
+// gets, as on the Bookings page (Bookmeet, 2026-12-05; upstream gave them the workspace).
+// Only a call with no bound caller (the stdio transport, run by the local operator) has
+// full access.
 func mcpCallerScope(ctx context.Context) (userID string, fullAccess bool) {
 	if c, ok := mcpCallerFromContext(ctx); ok {
-		return c.UserID, c.IsAdmin
+		return c.UserID, false
 	}
 	return "", true
 }
 
 // userHostsBooking reports whether userID is a host on the booking — the primary host
-// or any assigned host (matching booking.ListByHost). Used to gate a member's read of a
+// or any assigned host (matching booking.ListByHost). Used to gate a caller's read of a
 // single booking.
 func (h *Handler) userHostsBooking(ctx context.Context, userID, bookingID string) bool {
 	var n int

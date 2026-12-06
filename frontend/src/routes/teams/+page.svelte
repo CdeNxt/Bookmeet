@@ -163,7 +163,7 @@
 		<h1 class="text-2xl font-semibold tracking-tight">Teams</h1>
 		<p class="mt-1 text-sm text-muted-foreground">Group members for round-robin and group event types.</p>
 	</div>
-	<Button onclick={() => { showCreate = !showCreate; }}>{showCreate ? 'Cancel' : 'New team'}</Button>
+	<Button onclick={() => { showCreate = !showCreate; }}>{showCreate ? 'Close' : 'New team'}</Button>
 </div>
 
 {#if showCreate}
@@ -198,7 +198,7 @@
 							<div class="flex items-center gap-2">
 								<Input bind:value={renameValue} class="h-8 w-56" onkeydown={(e) => e.key === 'Enter' && saveRename(team)} />
 								<Button size="sm" class="h-8" onclick={() => saveRename(team)}>Save</Button>
-								<Button size="sm" variant="ghost" class="h-8" onclick={cancelRename}>Cancel</Button>
+								<Button size="sm" variant="ghost" class="h-8" onclick={cancelRename}>Close</Button>
 							</div>
 						{:else}
 							<div class="flex items-center gap-2">
