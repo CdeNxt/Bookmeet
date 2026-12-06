@@ -1,4 +1,4 @@
-import { fmtDateTime } from './prefs';
+import { whenWords } from '$lib/personal-links';
 
 // What the operator console's own listener answers (internal/orgs/console.go). These
 // pages exist only there: in the customer app they draw "Page not found" and ask nothing.
@@ -47,9 +47,9 @@ export type Customer = Account & {
 	actions: ConsoleAction[];
 };
 
-/** A time for the page, or "never". Every use sits beside a label saying what the time is. */
+/** A time for the page in words ("Sat 5 Dec, 8:09 PM"), or "never". Every use sits beside a label saying what the time is. */
 export function when(v: string): string {
-	return v ? fmtDateTime(v) : 'never';
+	return v ? whenWords(v) : 'never';
 }
 
 export function mailLabel(mail: Account['mail']): string {
