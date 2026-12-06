@@ -200,21 +200,19 @@ const etOwnerColumns = `, user_id,
 
 // listEventTypesQuery returns every event type the user owns OR is an assigned
 // host on (the owner is also seeded into event_type_hosts, so ownership is keyed on
-// event_types.user_id, not host membership). The first parameter widens it to every
-// event type on the instance; ListEventTypes sets it only for an admin asking for
-// ?scope=all.
+// event_types.user_id, not host membership). Nobody, an admin included, is given another
+// person's event types (J, 2026-12-05): there is no wider view.
 const listEventTypesQuery = "SELECT " + etColumns + etOwnerColumns + `
 FROM event_types
-WHERE ? = 1
-   OR user_id = ?
+WHERE user_id = ?
    OR id IN (SELECT event_type_id FROM event_type_hosts WHERE user_id = ?)
 ORDER BY created_at`
 
-// getEventTypeQuery fetches one event type by slug if the user owns it, hosts it, or
-// is an admin (the first parameter), with the owner's id, name and email.
+// getEventTypeQuery fetches one event type by slug if the user owns it or hosts it, with
+// the owner's id, name and email.
 const getEventTypeQuery = "SELECT " + etColumns + etOwnerColumns + `
 FROM event_types
-WHERE slug = ? AND (? = 1 OR user_id = ? OR id IN (SELECT event_type_id FROM event_type_hosts WHERE user_id = ?))`
+WHERE slug = ? AND (user_id = ? OR id IN (SELECT event_type_id FROM event_type_hosts WHERE user_id = ?))`
 
 // scanEventTypeWithOwner scans a row of listEventTypesQuery or getEventTypeQuery and
 // fills the fields that describe the event type relative to the caller.
@@ -238,14 +236,6 @@ func (et *eventTypeJSON) setOwnership(user AuthUser, ownerID string) {
 	et.OwnerID = ownerID
 	et.Owned = ownerID == user.ID
 	et.CanEdit = canManageEventType(user, ownerID)
-}
-
-// boolArg binds a Go bool as SQLite's 0/1 for the `? = 1` switches above.
-func boolArg(b bool) int {
-	if b {
-		return 1
-	}
-	return 0
 }
 
 // loadReminders fetches the hours_before list for an event type and sets et.Reminders.
@@ -458,15 +448,13 @@ func (h *Handler) CreateEventType(w http.ResponseWriter, r *http.Request) {
 
 // ListEventTypes handles GET /v1/event-types.
 //
-// By default it lists the event types the caller owns or hosts, for admins too, so an
-// admin's own list stays their own. ?scope=all widens it to every event type on the
-// instance, gated exactly like GET /v1/bookings?scope=all: honoured for an admin,
-// silently ignored for anyone else, so a member cannot use it to escalate.
+// It lists the event types the caller owns or hosts, and only those, whatever their role:
+// a person's meeting types are their own until shared types exist ("Shared with me" then
+// lists the ones they host). ?scope=all is no longer honoured for anyone.
 func (h *Handler) ListEventTypes(w http.ResponseWriter, r *http.Request) {
 	user, _ := userFromContext(r.Context())
-	all := r.URL.Query().Get("scope") == "all" && user.IsAdmin
 
-	rows, err := h.db.QueryContext(r.Context(), listEventTypesQuery, boolArg(all), user.ID, user.ID)
+	rows, err := h.db.QueryContext(r.Context(), listEventTypesQuery, user.ID, user.ID)
 	if err != nil {
 		h.logger.ErrorContext(r.Context(), "list event types", "error", err)
 		h.writeError(w, http.StatusInternalServerError, "internal error")
@@ -497,7 +485,7 @@ func (h *Handler) GetEventType(w http.ResponseWriter, r *http.Request) {
 	user, _ := userFromContext(r.Context())
 	slug := r.PathValue("slug")
 
-	row := h.db.QueryRowContext(r.Context(), getEventTypeQuery, slug, boolArg(user.IsAdmin), user.ID, user.ID)
+	row := h.db.QueryRowContext(r.Context(), getEventTypeQuery, slug, user.ID, user.ID)
 	et, err := scanEventTypeWithOwner(row, user)
 	if err != nil {
 		h.logger.ErrorContext(r.Context(), "get event type", "error", err)

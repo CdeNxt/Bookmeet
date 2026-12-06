@@ -42,14 +42,12 @@ func (h *Handler) resolveEventTypeHosts(ctx context.Context, eventTypeID string)
 	return out, rows.Err()
 }
 
-// canManageEventType is the one rule for who may change an event type: its owner, or
-// any admin (the instance owner is always an admin). Assigned hosts are not on the
-// list - they see the event type read-only. Admins get every event type for the same
-// reason they get every booking (§6): with only the owner able to edit, a shared
-// round-robin event type owned by a shared account could be changed only by signing
-// in as that account (discussion #155).
+// canManageEventType is the one rule for who may change an event type: its owner, and
+// nobody else. Assigned hosts see it read-only. An admin has no say over another person's
+// event types (J, 2026-12-05; upstream Calnode let any admin edit them, discussion #155).
+// When shared types are built, this is where a host's rights are added.
 func canManageEventType(user AuthUser, ownerID string) bool {
-	return ownerID == user.ID || user.IsAdmin
+	return ownerID == user.ID
 }
 
 // eventTypeForEditor resolves an event type the caller may manage from its slug and

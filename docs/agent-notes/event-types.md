@@ -92,3 +92,16 @@ with.
   page.
 - The server still accepts Zoom, Meet or Teams with a pasted link through the API and for a
   meeting type that already has one. The page steers a new pasted link to "Video link".
+
+## A person's event types are their own (J, 2026-12-05)
+
+Nobody lists, opens or changes another person's event type: not an admin, not the account's
+owner, on the page, the API or the MCP tools. `canManageEventType` is the one rule (owner
+only); `listEventTypesQuery` and `getEventTypeQuery` return what the caller owns or hosts;
+`mcpOwnTypes` narrows `list_event_types` and `get_event_type` the same way. `?scope=all` is
+ignored. Upstream Calnode let any admin edit every type (discussion #155): do not bring that
+back in a merge. When group or round-robin types are built, hosts get a "Shared with me"
+list, and a host's rights are added in `canManageEventType`.
+
+The Event Types list has two switches per row, **Active** and **On booking page**
+(`is_public`), both saved from the list. There is no "not listed" pill.

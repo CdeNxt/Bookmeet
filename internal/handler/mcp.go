@@ -112,12 +112,24 @@ type listEventTypesOut struct {
 	EventTypes []eventTypeBrief `json:"event_types"`
 }
 
+// mcpOwnTypes narrows an event type query to the signed-in caller's own types (owned or
+// hosted): a person's event types are their own, on every surface, whatever their role.
+// The local stdio transport has no caller and is run by the operator, so it is not narrowed.
+func mcpOwnTypes(ctx context.Context) (clause string, args []any) {
+	c, ok := mcpCallerFromContext(ctx)
+	if !ok {
+		return "", nil
+	}
+	return ` AND (user_id = ? OR id IN (SELECT event_type_id FROM event_type_hosts WHERE user_id = ?))`, []any{c.UserID, c.UserID}
+}
+
 func (h *Handler) mcpListEventTypes(ctx context.Context, _ *mcp.CallToolRequest, _ listEventTypesIn) (*mcp.CallToolResult, listEventTypesOut, error) {
+	own, args := mcpOwnTypes(ctx)
 	rows, err := h.db.QueryContext(ctx, `
 		SELECT slug, name, duration_minutes, location_type, COALESCE(description, '')
 		FROM event_types
-		WHERE is_active = 1 AND is_public = 1
-		ORDER BY name`)
+		WHERE is_active = 1 AND is_public = 1`+own+`
+		ORDER BY name`, args...) // #nosec G202 -- own is one of two fixed strings, never input
 	if err != nil {
 		return nil, listEventTypesOut{}, fmt.Errorf("list event types: %w", err)
 	}
@@ -166,9 +178,10 @@ func (h *Handler) mcpGetEventType(ctx context.Context, _ *mcp.CallToolRequest, i
 	out := getEventTypeOut{ID: in.EventTypeID, Questions: []eventTypeQuestion{}}
 	var etID string
 	var isActive int
+	own, ownArgs := mcpOwnTypes(ctx)
 	err := h.db.QueryRowContext(ctx, `
 		SELECT id, name, COALESCE(description, ''), duration_minutes, location_type, is_active
-		FROM event_types WHERE slug = ?`, in.EventTypeID).
+		FROM event_types WHERE slug = ?`+own, append([]any{in.EventTypeID}, ownArgs...)...). // #nosec G202 -- own is one of two fixed strings, never input
 		Scan(&etID, &out.Name, &out.Description, &out.DurationMinutes, &out.LocationType, &isActive)
 	if err != nil || isActive == 0 {
 		return nil, getEventTypeOut{}, fmt.Errorf("event type not found: %s", in.EventTypeID)

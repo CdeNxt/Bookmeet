@@ -13,11 +13,11 @@ import (
 	"github.com/calnode/calnode/internal/zoom"
 )
 
-// Admins and the instance owner can list, view, edit and delete every event type on
-// the instance (discussion #155); members keep seeing only what they own or host.
-// Every request here goes through RequireAuth with an X-API-Key, so these tests are
-// also the check that an admin's API key carries the admin's rights and a member's
-// key does not: the role comes from the key's user row, not from the key.
+// A person's event types are their own (J, 2026-12-05): nobody else in the account lists,
+// opens or changes them, an admin and the instance owner included. Upstream Calnode let any
+// admin do all three (discussion #155); these tests are that rule turned round. Every
+// request goes through RequireAuth with an X-API-Key, so they also check that an admin's
+// key carries no more than a member's here.
 
 type etAdminItem struct {
 	Slug       string `json:"slug"`
@@ -98,30 +98,15 @@ func listETs(t *testing.T, h *handler.Handler, key, query string) map[string]etA
 	return out
 }
 
-func TestEventTypes_scopeAllListsEveryEventTypeForAdminsOnly(t *testing.T) {
+func TestEventTypes_nobodyListsAnotherPersonsEventTypes(t *testing.T) {
 	ws := setupAdminWorkspace(t)
 
-	// An admin's own list stays their own: no foreign event types without asking.
-	if _, ok := listETs(t, ws.h, ws.adminKey, "")[ws.slug]; ok {
-		t.Error("admin default list includes a member's event type; want it only under ?scope=all")
-	}
-
-	for name, key := range map[string]string{"admin": ws.adminKey, "instance owner": ws.ownerKey} {
-		it, ok := listETs(t, ws.h, key, "?scope=all")[ws.slug]
-		if !ok {
-			t.Fatalf("%s ?scope=all: member's event type missing", name)
+	for name, key := range map[string]string{"admin": ws.adminKey, "instance owner": ws.ownerKey, "another member": ws.otherKey} {
+		for _, query := range []string{"", "?scope=all"} {
+			if _, ok := listETs(t, ws.h, key, query)[ws.slug]; ok {
+				t.Errorf("%s, list%s: sees another person's event type", name, query)
+			}
 		}
-		if it.Owned || !it.CanEdit {
-			t.Errorf("%s ?scope=all: owned=%v can_edit=%v; want owned=false can_edit=true", name, it.Owned, it.CanEdit)
-		}
-		if it.OwnerID != ws.memberID || it.OwnerName != "Mo Member" || it.OwnerEmail != "member@example.com" {
-			t.Errorf("%s ?scope=all: owner = %q/%q/%q; want the member", name, it.OwnerID, it.OwnerName, it.OwnerEmail)
-		}
-	}
-
-	// A member asking for scope=all is ignored, not refused, exactly like bookings.
-	if _, ok := listETs(t, ws.h, ws.otherKey, "?scope=all")[ws.slug]; ok {
-		t.Error("member ?scope=all sees another member's event type; scope=all must be admin-only")
 	}
 	// The owner's own view is unchanged.
 	it, ok := listETs(t, ws.h, ws.memberKey, "")[ws.slug]
@@ -133,118 +118,54 @@ func TestEventTypes_scopeAllListsEveryEventTypeForAdminsOnly(t *testing.T) {
 	}
 }
 
-func TestEventTypes_adminManagesAnotherMembersEventType(t *testing.T) {
+func TestEventTypes_nobodyOpensOrChangesAnotherPersonsEventType(t *testing.T) {
 	ws := setupAdminWorkspace(t)
 	h := ws.h
 	path := "/v1/event-types/" + ws.slug
 
-	rec := etCall(t, h.RequireAuth(h.GetEventType), http.MethodGet, path, ws.slug, "", ws.adminKey)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("admin get: %d — %s", rec.Code, rec.Body.String())
-	}
-	var got etAdminItem
-	json.Unmarshal(rec.Body.Bytes(), &got)
-	if got.Owned || !got.CanEdit || got.OwnerID != ws.memberID || got.OwnerEmail == "" {
-		t.Errorf("admin get: %+v; want owned=false can_edit=true and the member as owner", got)
-	}
-
-	rec = etCall(t, h.RequireAuth(h.PatchEventType), http.MethodPatch, path, ws.slug, `{"name":"Renamed by admin"}`, ws.adminKey)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("admin patch: %d — %s", rec.Code, rec.Body.String())
-	}
-	json.Unmarshal(rec.Body.Bytes(), &got)
-	if got.Name != "Renamed by admin" || got.Owned || !got.CanEdit || got.OwnerID != ws.memberID {
-		t.Errorf("admin patch response: %+v; want the new name, owned=false, can_edit=true, owner = member", got)
-	}
-	var ownerID string
-	if err := ws.db.QueryRow(`SELECT user_id FROM event_types WHERE id = ?`, ws.etID).Scan(&ownerID); err != nil {
-		t.Fatal(err)
-	}
-	if ownerID != ws.memberID {
-		t.Fatalf("event type owner after admin edit = %q; an edit must never move ownership", ownerID)
-	}
-
-	// The rest of the editor: hosts, questions, duplicate.
-	if rec := putHosts(t, h, ws.slug, ws.adminKey, `{"hosts":[{"user_id":"`+ws.memberID+`","role":"rotation","priority":0},{"user_id":"`+ws.otherID+`","role":"rotation","priority":1}]}`); rec.Code != http.StatusOK {
-		t.Fatalf("admin put hosts: %d — %s", rec.Code, rec.Body.String())
-	}
-	if hosts := getHosts(t, h, ws.slug, ws.adminKey); len(hosts.Items) != 2 {
-		t.Errorf("admin get hosts: %d hosts; want 2", len(hosts.Items))
-	}
-	qPath := path + "/questions"
-	rec = etCall(t, h.RequireAuth(h.CreateQuestion), http.MethodPost, qPath, ws.slug, `{"label":"Company","type":"text"}`, ws.adminKey)
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("admin create question: %d — %s", rec.Code, rec.Body.String())
-	}
-	var q struct {
-		ID string `json:"id"`
-	}
-	json.Unmarshal(rec.Body.Bytes(), &q)
-	req := authReq(http.MethodPatch, qPath+"/"+q.ID, `{"label":"Company name"}`, ws.adminKey)
-	req.SetPathValue("slug", ws.slug)
-	req.SetPathValue("id", q.ID)
-	rec = httptest.NewRecorder()
-	h.RequireAuth(h.UpdateQuestion)(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("admin update question: %d — %s", rec.Code, rec.Body.String())
-	}
-	rec = etCall(t, h.RequireAuth(h.ListQuestionsAdmin), http.MethodGet, qPath+"/admin", ws.slug, "", ws.adminKey)
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Company name") {
-		t.Fatalf("admin list questions: %d — %s", rec.Code, rec.Body.String())
-	}
-
-	rec = etCall(t, h.RequireAuth(h.DuplicateEventType), http.MethodPost, path+"/duplicate", ws.slug, "", ws.adminKey)
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("admin duplicate: %d — %s", rec.Code, rec.Body.String())
-	}
-	var dup etAdminItem
-	json.Unmarshal(rec.Body.Bytes(), &dup)
-	if dup.OwnerID != ws.memberID || dup.Owned {
-		t.Errorf("admin duplicate: owner_id=%q owned=%v; the copy must stay with the source's owner", dup.OwnerID, dup.Owned)
-	}
-
-	rec = etCall(t, h.RequireAuth(h.DeleteEventType), http.MethodDelete, "/v1/event-types/"+dup.Slug, dup.Slug, "", ws.adminKey)
-	if rec.Code != http.StatusNoContent {
-		t.Fatalf("admin delete: %d — %s", rec.Code, rec.Body.String())
-	}
-	var n int
-	ws.db.QueryRow(`SELECT COUNT(*) FROM event_types WHERE slug = ?`, dup.Slug).Scan(&n)
-	if n != 0 {
-		t.Error("admin delete: event type still there")
-	}
-}
-
-func TestEventTypes_memberCannotManageAnotherMembersEventType(t *testing.T) {
-	ws := setupAdminWorkspace(t)
-	h := ws.h
-	path := "/v1/event-types/" + ws.slug
-
-	for _, c := range []struct {
-		name         string
-		fn           http.HandlerFunc
-		method, path string
-		body         string
-	}{
-		{"get", h.GetEventType, http.MethodGet, path, ""},
-		{"patch", h.PatchEventType, http.MethodPatch, path, `{"name":"Hijacked"}`},
-		{"delete", h.DeleteEventType, http.MethodDelete, path, ""},
-		{"get hosts", h.ListEventTypeHosts, http.MethodGet, path + "/hosts", ""},
-		{"put hosts", h.SetEventTypeHosts, http.MethodPut, path + "/hosts", `{"hosts":[{"user_id":"u-other","role":"required","priority":0}]}`},
-		{"list questions", h.ListQuestionsAdmin, http.MethodGet, path + "/questions/admin", ""},
-		{"create question", h.CreateQuestion, http.MethodPost, path + "/questions", `{"label":"x","type":"text"}`},
-		{"duplicate", h.DuplicateEventType, http.MethodPost, path + "/duplicate", ""},
-		{"test email", h.SendTestEmail, http.MethodPost, path + "/test-email", `{"type":"confirmation"}`},
-	} {
-		if rec := etCall(t, h.RequireAuth(c.fn), c.method, c.path, ws.slug, c.body, ws.otherKey); rec.Code != http.StatusNotFound {
-			t.Errorf("member %s on another member's event type: %d; want 404", c.name, rec.Code)
+	for who, key := range map[string]string{"admin": ws.adminKey, "instance owner": ws.ownerKey, "another member": ws.otherKey} {
+		for _, c := range []struct {
+			name         string
+			fn           http.HandlerFunc
+			method, path string
+			body         string
+		}{
+			{"get", h.GetEventType, http.MethodGet, path, ""},
+			{"patch", h.PatchEventType, http.MethodPatch, path, `{"name":"Hijacked"}`},
+			{"take off the booking page", h.PatchEventType, http.MethodPatch, path, `{"is_public":false}`},
+			{"archive", h.PatchEventType, http.MethodPatch, path, `{"archived":true}`},
+			{"delete", h.DeleteEventType, http.MethodDelete, path, ""},
+			{"get hosts", h.ListEventTypeHosts, http.MethodGet, path + "/hosts", ""},
+			{"put hosts", h.SetEventTypeHosts, http.MethodPut, path + "/hosts", `{"hosts":[{"user_id":"u-other","role":"required","priority":0}]}`},
+			{"list questions", h.ListQuestionsAdmin, http.MethodGet, path + "/questions/admin", ""},
+			{"create question", h.CreateQuestion, http.MethodPost, path + "/questions", `{"label":"x","type":"text"}`},
+			{"duplicate", h.DuplicateEventType, http.MethodPost, path + "/duplicate", ""},
+			{"test email", h.SendTestEmail, http.MethodPost, path + "/test-email", `{"type":"confirmation"}`},
+		} {
+			if rec := etCall(t, h.RequireAuth(c.fn), c.method, c.path, ws.slug, c.body, key); rec.Code != http.StatusNotFound {
+				t.Errorf("%s: %s on another person's event type: %d; want 404", who, c.name, rec.Code)
+			}
 		}
 	}
 	var name, ownerID string
-	if err := ws.db.QueryRow(`SELECT name, user_id FROM event_types WHERE id = ?`, ws.etID).Scan(&name, &ownerID); err != nil {
-		t.Fatalf("event type gone after member requests: %v", err)
+	var public, archived, copies int
+	if err := ws.db.QueryRow(`SELECT name, user_id, is_public, archived_at IS NOT NULL FROM event_types WHERE id = ?`, ws.etID).Scan(&name, &ownerID, &public, &archived); err != nil {
+		t.Fatalf("event type gone after other people's requests: %v", err)
 	}
-	if name != "Test Meeting" || ownerID != ws.memberID {
-		t.Errorf("event type changed by a member: name=%q owner=%q", name, ownerID)
+	if name != "Test Meeting" || ownerID != ws.memberID || public != 1 || archived != 0 {
+		t.Errorf("event type changed by someone else: name=%q owner=%q public=%d archived=%d", name, ownerID, public, archived)
+	}
+	if err := ws.db.QueryRow(`SELECT COUNT(*) FROM event_types`).Scan(&copies); err != nil || copies != 1 {
+		t.Errorf("%d event types exist; want only the member's own (%v)", copies, err)
+	}
+
+	// Its owner still does all of it, the list toggle included.
+	rec := etCall(t, h.RequireAuth(h.PatchEventType), http.MethodPatch, path, ws.slug, `{"is_public":false}`, ws.memberKey)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("owner takes it off the booking page: %d - %s", rec.Code, rec.Body.String())
+	}
+	if err := ws.db.QueryRow(`SELECT is_public FROM event_types WHERE id = ?`, ws.etID).Scan(&public); err != nil || public != 0 {
+		t.Errorf("is_public after the owner's toggle = %d (%v); want 0", public, err)
 	}
 }
 
@@ -271,11 +192,9 @@ func TestEventTypes_hostStaysReadOnly(t *testing.T) {
 	}
 }
 
-// When an admin edits someone else's event type, per-owner checks still use the event
-// type's OWNER. The location is the one such check in the edit path: a Zoom location
-// with no manual link is valid only if the owner's Zoom account is connected, as when
-// the owner edits it; the admin's own connection does not count.
-func TestPatchEventType_adminEditValidatesLocationAgainstOwner(t *testing.T) {
+// A Zoom location with no manual link is valid only if the event type's owner has Zoom
+// connected. Somebody else's connection in the same account does not count.
+func TestPatchEventType_zoomLocationNeedsTheOwnersOwnConnection(t *testing.T) {
 	ws := setupAdminWorkspace(t)
 	zc, err := zoom.New(ws.db, "client", "secret", "http://localhost/zoom/callback", strings.Repeat("ab", 32))
 	if err != nil {
@@ -285,18 +204,18 @@ func TestPatchEventType_adminEditValidatesLocationAgainstOwner(t *testing.T) {
 	// Zoom is behind the `zoom` flag; the type's owner has it.
 	ws.h.SetFlagForTest(t, featureflag.Zoom, ws.memberID, true)
 	patch := func() *httptest.ResponseRecorder {
-		return etCall(t, ws.h.RequireAuth(ws.h.PatchEventType), http.MethodPatch, "/v1/event-types/"+ws.slug, ws.slug, `{"location_type":"zoom","location_value":""}`, ws.adminKey)
+		return etCall(t, ws.h.RequireAuth(ws.h.PatchEventType), http.MethodPatch, "/v1/event-types/"+ws.slug, ws.slug, `{"location_type":"zoom","location_value":""}`, ws.memberKey)
 	}
 
-	// Only the admin has Zoom: not good enough, the check is on the owner's account.
+	// Only an admin in the same account has Zoom: not good enough.
 	if _, err := ws.db.Exec(`INSERT INTO zoom_connections (user_id, access_token_enc) VALUES (?, 'x')`, ws.adminID); err != nil {
 		t.Fatal(err)
 	}
 	if rec := patch(); rec.Code != http.StatusBadRequest {
-		t.Fatalf("zoom with only the admin connected: %d — %s; want 400, the location must be validated against the owner, not the admin", rec.Code, rec.Body.String())
+		t.Fatalf("zoom with only the admin connected: %d — %s; want 400, another person's Zoom does not count", rec.Code, rec.Body.String())
 	}
 
-	// The owner connects Zoom: now the same admin edit is valid.
+	// The owner connects Zoom: now the same edit is valid.
 	if _, err := ws.db.Exec(`INSERT INTO zoom_connections (user_id, access_token_enc) VALUES (?, 'x')`, ws.memberID); err != nil {
 		t.Fatal(err)
 	}

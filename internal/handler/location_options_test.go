@@ -21,7 +21,7 @@ type locOption struct {
 // locOptions reads a meeting type as the admin and returns its location list in order.
 func locOptions(t *testing.T, ws adminWorkspace) []locOption {
 	t.Helper()
-	rec := etCall(t, ws.h.RequireAuth(ws.h.GetEventType), http.MethodGet, "/v1/event-types/"+ws.slug, ws.slug, "", ws.adminKey)
+	rec := etCall(t, ws.h.RequireAuth(ws.h.GetEventType), http.MethodGet, "/v1/event-types/"+ws.slug, ws.slug, "", ws.memberKey)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("get event type: %d - %s", rec.Code, rec.Body.String())
 	}
@@ -81,13 +81,13 @@ func TestLocationOptions_agreeWithWhatSavingAccepts(t *testing.T) {
 			}
 			// Saving it with nothing typed in must be accepted exactly when it "works".
 			rec := etCall(t, ws.h.RequireAuth(ws.h.PatchEventType), http.MethodPatch, "/v1/event-types/"+ws.slug, ws.slug,
-				`{"location_type":"`+typ+`","location_value":""}`, ws.adminKey)
+				`{"location_type":"`+typ+`","location_value":""}`, ws.memberKey)
 			if saved := rec.Code == http.StatusOK; saved != got.Works {
 				t.Errorf("%s: the list says %s works=%v but saving it answered %d - %s", when, typ, got.Works, rec.Code, rec.Body.String())
 			}
 			// Back to a location that is always valid, so the next save is a change again.
 			if rec := etCall(t, ws.h.RequireAuth(ws.h.PatchEventType), http.MethodPatch, "/v1/event-types/"+ws.slug, ws.slug,
-				`{"location_type":"in_person","location_value":""}`, ws.adminKey); rec.Code != http.StatusOK {
+				`{"location_type":"in_person","location_value":""}`, ws.memberKey); rec.Code != http.StatusOK {
 				t.Fatalf("reset to in person: %d - %s", rec.Code, rec.Body.String())
 			}
 		}
