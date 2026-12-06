@@ -485,7 +485,7 @@
 	<div class="mt-10">
 		<h2 class="text-lg font-semibold tracking-tight">Zoom</h2>
 		<p class="mt-1 text-sm text-muted-foreground">
-			Connect your Zoom account so bookings with a Zoom location get a real meeting link minted under your account.
+			Connect your Zoom account. Bookings with a Zoom location get a Zoom link from your account.
 		</p>
 		{#if zoomJustConnected && zoom.connected}
 			<p class="mt-3 max-w-md rounded-md bg-green-50 px-3 py-2 text-sm text-green-700">Zoom connected successfully.</p>

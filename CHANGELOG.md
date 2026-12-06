@@ -11,6 +11,18 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ## [Unreleased]
 
+## [Bookmeet 1.49.2] - 2026-12-05
+
+### Security
+- **A "Sign in as" session cannot connect or disconnect a person's Zoom (review note 27).**
+  `GET /v1/zoom/connect` and `DELETE /v1/zoom` now refuse a support session, as the AI-app
+  and Telegram routes already do. The Zoom callback already refused one. This went out
+  unfixed in 1.48.0; Zoom had no keys on any server in between.
+
+### Changed
+- Plainer words where Zoom is connected: "Bookings with a Zoom location get a Zoom link from
+  your account."
+
 ## [Bookmeet 1.49.1] - 2026-12-05
 
 ### Security
