@@ -3,6 +3,7 @@ package handler_test
 import (
 	"database/sql"
 	"encoding/json"
+	"github.com/calnode/calnode/internal/featureflag"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -281,6 +282,8 @@ func TestPatchEventType_adminEditValidatesLocationAgainstOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	ws.h.SetZoom(zc)
+	// Zoom is behind the `zoom` flag; the type's owner has it.
+	ws.h.SetFlagForTest(t, featureflag.Zoom, ws.memberID, true)
 	patch := func() *httptest.ResponseRecorder {
 		return etCall(t, ws.h.RequireAuth(ws.h.PatchEventType), http.MethodPatch, "/v1/event-types/"+ws.slug, ws.slug, `{"location_type":"zoom","location_value":""}`, ws.adminKey)
 	}

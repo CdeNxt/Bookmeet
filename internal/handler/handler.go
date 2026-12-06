@@ -55,24 +55,30 @@ type Handler struct {
 	llmMu               sync.RWMutex
 	llm                 *llm.Client // nil when the optional LLM layer is off/unconfigured
 	zoomMu              sync.RWMutex
-	zoom                *zoom.Client // nil when no Zoom app is configured
-	stripeMu            sync.RWMutex
-	stripe              *stripe.Client // nil when payments are unconfigured
-	livekitMu           sync.RWMutex
-	livekit             *livekit.Client // nil when LiveKit video is unconfigured
-	builtInVideo        bool            // BookMeet's own video rooms are offered; off in the product (built_in_video.go)
-	demoMode            bool            // true on the public demo instance: disables calendar/Zoom connect
-	demoResetInterval   time.Duration
-	demoMu              sync.RWMutex
-	demoNextResetAt     time.Time
-	flags               *featureflag.Store                                // per-person switches for the major features
-	orgID               int64                                             // which organisation this serves; see orgs.go
-	supportEnded        func(ctx context.Context, sessionID string)       // tells the central log a "Sign in as" session ended some other way than Return
-	accountFlags        func(ctx context.Context, k featureflag.Key) bool // set where the service operator decides this organisation's flags (feature_flags.go)
-	platformMail        *SMTPConfig                                       // the BookMeet sender, used when this organisation has no mail settings (nil: not set)
-	hostedAccount       bool                                              // an organisation on the shared service other than the operator's own (hosted.go)
-	operatorEmail       string                                            // the service operator; set on organisation 1 only (support.go)
-	names               PublicNames                                       // nil with a single database
+	// zoomSecretToken verifies Zoom's own calls to BookMeet (zoom_deauth.go). Set once at
+	// start-up from the environment.
+	zoomSecretToken string
+	// zoomRemoveEverywhere, when set, removes a Zoom user's connections in every
+	// organisation (internal/orgs sets it). Unset, only this database is searched.
+	zoomRemoveEverywhere func(ctx context.Context, zoomUserID string) int64
+	zoom                 *zoom.Client // nil when no Zoom app is configured
+	stripeMu             sync.RWMutex
+	stripe               *stripe.Client // nil when payments are unconfigured
+	livekitMu            sync.RWMutex
+	livekit              *livekit.Client // nil when LiveKit video is unconfigured
+	builtInVideo         bool            // BookMeet's own video rooms are offered; off in the product (built_in_video.go)
+	demoMode             bool            // true on the public demo instance: disables calendar/Zoom connect
+	demoResetInterval    time.Duration
+	demoMu               sync.RWMutex
+	demoNextResetAt      time.Time
+	flags                *featureflag.Store                                // per-person switches for the major features
+	orgID                int64                                             // which organisation this serves; see orgs.go
+	supportEnded         func(ctx context.Context, sessionID string)       // tells the central log a "Sign in as" session ended some other way than Return
+	accountFlags         func(ctx context.Context, k featureflag.Key) bool // set where the service operator decides this organisation's flags (feature_flags.go)
+	platformMail         *SMTPConfig                                       // the BookMeet sender, used when this organisation has no mail settings (nil: not set)
+	hostedAccount        bool                                              // an organisation on the shared service other than the operator's own (hosted.go)
+	operatorEmail        string                                            // the service operator; set on organisation 1 only (support.go)
+	names                PublicNames                                       // nil with a single database
 }
 
 // SetLiveKit swaps the active LiveKit client (nil disables built-in video rooms).

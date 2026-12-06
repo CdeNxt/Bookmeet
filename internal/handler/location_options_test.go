@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/calnode/calnode/internal/calendar"
+	"github.com/calnode/calnode/internal/featureflag"
 	"github.com/calnode/calnode/internal/uid"
 	"github.com/calnode/calnode/internal/zoom"
 )
@@ -103,6 +104,18 @@ func TestLocationOptions_agreeWithWhatSavingAccepts(t *testing.T) {
 		t.Fatal(err)
 	}
 	ws.h.SetZoom(zc)
+	// Spec E3: Zoom is behind the `zoom` flag. With the flag off for the owner, a Zoom app
+	// on the server changes nothing for them, even with the owner connected.
+	if _, err := ws.db.Exec(`INSERT INTO zoom_connections (user_id, access_token_enc) VALUES (?, 'x')`, ws.memberID); err != nil {
+		t.Fatal(err)
+	}
+	check("a Zoom app, the owner's zoom flag off", map[string]locOption{
+		"zoom": {Needs: "not_available"},
+	})
+	if _, err := ws.db.Exec(`DELETE FROM zoom_connections WHERE user_id = ?`, ws.memberID); err != nil {
+		t.Fatal(err)
+	}
+	ws.h.SetFlagForTest(t, featureflag.Zoom, ws.memberID, true)
 	// The admin who is reading has Zoom and a Google Calendar; the owner has neither.
 	if _, err := ws.db.Exec(`INSERT INTO zoom_connections (user_id, access_token_enc) VALUES (?, 'x')`, ws.adminID); err != nil {
 		t.Fatal(err)

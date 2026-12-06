@@ -1,12 +1,19 @@
 package orgs
 
 import (
+	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/calnode/calnode/internal/config"
+	"github.com/calnode/calnode/internal/featureflag"
 )
 
 // platformRoutes is everything a hosted account is refused: what BookMeet sets for every
@@ -15,7 +22,7 @@ var platformRoutes = []struct{ method, path string }{
 	{"GET", "/v1/settings/email"}, {"PATCH", "/v1/settings/email"}, {"POST", "/v1/settings/email/test"},
 	{"POST", "/v1/settings/email/rsvp-webhook"},
 	{"GET", "/v1/settings/google"}, {"PATCH", "/v1/settings/google"},
-	{"GET", "/v1/settings/zoom"}, {"PATCH", "/v1/settings/zoom"}, {"GET", "/v1/zoom/connect"},
+	{"GET", "/v1/settings/zoom"}, {"PATCH", "/v1/settings/zoom"},
 	{"GET", "/v1/settings/livekit"}, {"PATCH", "/v1/settings/livekit"},
 	{"GET", "/v1/settings/storage"}, {"PATCH", "/v1/settings/storage"},
 	{"GET", "/v1/settings/stripe"}, {"PATCH", "/v1/settings/stripe"},
@@ -61,7 +68,7 @@ func TestHosted_platformRoutesAreRefused(t *testing.T) {
 
 	// The first organisation is not a hosted account: nothing changes for it.
 	for _, p := range platformRoutes {
-		if p.method != "GET" || strings.Contains(p.path, "/x") || p.path == "/v1/zoom/connect" {
+		if p.method != "GET" || strings.Contains(p.path, "/x") {
 			continue
 		}
 		if rec := w.do(p.method, p.path, nil, asSession(one.session)); rec.Code != http.StatusOK {
@@ -144,5 +151,102 @@ func TestHosted_connectsGoogleCalendarThroughThePlatformsApp(t *testing.T) {
 	back := "/v1/calendar/callback?code=x&state=" + url.QueryEscape(q.Get("state"))
 	if rec := w.do("GET", back, nil, asSession(w.tenants[1].session)); rec.Code != http.StatusForbidden {
 		t.Errorf("another organisation's owner finishing the connection: %d", rec.Code)
+	}
+}
+
+// Spec E3. A hosted account connects Zoom through BookMeet's own Zoom app, as it does
+// Google, once the operator has switched `zoom` on for it; until then there is no Zoom.
+func TestHosted_connectsZoomThroughThePlatformsAppBehindItsFlag(t *testing.T) {
+	w := newWorldWith(t, func(c *config.Config) {
+		c.ZoomClientID, c.ZoomClientSecret = "platform-zoom-client", "platform-zoom-secret"
+	})
+	two := w.tenants[2]
+	w.org(2).handler.SetHosted(true)
+
+	// Flag off (what a new account gets): no Zoom anywhere.
+	if rec := w.do("GET", "/v1/zoom/connect", nil, asSession(two.session)); rec.Code != http.StatusNotImplemented {
+		t.Fatalf("connect with the flag off: %d", rec.Code)
+	}
+	if out := w.call(two, "GET", "/v1/zoom/status", nil); out["configured"] != false {
+		t.Fatalf("status with the flag off: %v", out)
+	}
+
+	if err := w.m.setFlag(context.Background(), two.id, featureflag.Zoom, true, "test"); err != nil {
+		t.Fatal(err)
+	}
+	if out := w.call(two, "GET", "/v1/zoom/status", nil); out["configured"] != true || out["connected"] != false {
+		t.Fatalf("status with the flag on: %v", out)
+	}
+	rec := w.do("GET", "/v1/zoom/connect", nil, asSession(two.session))
+	to, err := url.Parse(rec.Header().Get("Location"))
+	if rec.Code != http.StatusFound || err != nil {
+		t.Fatalf("connect: %d %s", rec.Code, rec.Body)
+	}
+	q := to.Query()
+	if to.Host != "zoom.us" || q.Get("client_id") != "platform-zoom-client" ||
+		q.Get("redirect_uri") != w.cfg.BaseURL+"/v1/zoom/callback" || q.Get("state") == "" {
+		t.Errorf("connect goes to %s", to.Redacted())
+	}
+	if strings.Contains(rec.Header().Get("Location")+rec.Body.String(), "platform-zoom-secret") {
+		t.Fatal("connect carries the Zoom app's secret")
+	}
+	// The app's keys stay out of a hosted account's reach.
+	if rec := w.do("GET", "/v1/settings/zoom", nil, asSession(two.session)); rec.Code != http.StatusForbidden {
+		t.Errorf("hosted owner reads the Zoom app's settings: %d", rec.Code)
+	}
+	// Coming back, nobody else's browser finishes it.
+	back := "/v1/zoom/callback?code=x&state=" + url.QueryEscape(q.Get("state"))
+	if rec := w.do("GET", back, nil, asSession(w.tenants[1].session)); rec.Code != http.StatusForbidden {
+		t.Errorf("another organisation's owner finishing the connection: %d", rec.Code)
+	}
+}
+
+// Spec E3. Zoom's removal notice reaches one address and names only a Zoom user: that
+// person's connection goes in every organisation they connected in, and nobody else's.
+func TestZoomRemovalNoticeReachesEveryOrganisationAndOnlyThatPerson(t *testing.T) {
+	const token = "zoom-secret-token-for-test"
+	w := newWorldWith(t, func(c *config.Config) {
+		c.ZoomClientID, c.ZoomClientSecret = "platform-zoom-client", "platform-zoom-secret"
+		c.ZoomSecretToken = token
+	})
+	one, two := w.tenants[1], w.tenants[2]
+	w.exec(1, `INSERT INTO zoom_connections (user_id, access_token_enc, zoom_user_id) VALUES (?, 'x', 'Z-leaving')`, one.userID)
+	w.exec(2, `INSERT INTO zoom_connections (user_id, access_token_enc, zoom_user_id) VALUES (?, 'x', 'Z-leaving')`, two.userID)
+	count := func(org int64) (n int) {
+		t.Helper()
+		if err := w.org(org).db.QueryRow(`SELECT COUNT(*) FROM zoom_connections`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	send := func(body, key string) int {
+		ts := strconv.FormatInt(time.Now().Unix(), 10)
+		mac := hmac.New(sha256.New, []byte(key))
+		mac.Write([]byte("v0:" + ts + ":" + body))
+		return w.do("POST", "/v1/zoom/deauthorized", body, map[string]string{
+			"x-zm-request-timestamp": ts, "x-zm-signature": "v0=" + hex.EncodeToString(mac.Sum(nil)),
+		}).Code
+	}
+
+	// Someone else's Zoom user, and a forged notice: nothing goes.
+	if code := send(`{"event":"app_deauthorized","payload":{"user_id":"Z-someone-else"}}`, token); code != http.StatusOK {
+		t.Fatalf("notice for an unknown Zoom user: %d", code)
+	}
+	if code := send(`{"event":"app_deauthorized","payload":{"user_id":"Z-leaving"}}`, "not-zooms-token"); code != http.StatusUnauthorized {
+		t.Fatalf("forged notice: %d", code)
+	}
+	if count(1) != 1 || count(2) != 1 {
+		t.Fatalf("a notice that was not theirs removed a connection: %d and %d left", count(1), count(2))
+	}
+
+	before := w.snapshot(2, "zoom_connections")
+	if code := send(`{"event":"app_deauthorized","payload":{"user_id":"Z-leaving"}}`, token); code != http.StatusOK {
+		t.Fatalf("signed notice: %d", code)
+	}
+	if count(1) != 0 || count(2) != 0 {
+		t.Fatalf("after the notice: %d and %d connections left; want none in either organisation", count(1), count(2))
+	}
+	if diff := changed(before, w.snapshot(2, "zoom_connections")); len(diff) > 0 {
+		t.Errorf("the notice changed more than the Zoom connection in organisation 2: %v", diff)
 	}
 }

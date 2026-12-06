@@ -51,6 +51,13 @@ page `frontend/src/routes/settings/feature-flags`. Table: `feature_flag_override
 - **`links_chat`** (1.39.0): the chat on the admin's Personal links page. Checked by
   `linksChatOn` on all three of its routes; it also needs `agent_assistant` and an AI model.
 
+- **`zoom`** (1.48.0): connecting Zoom and choosing Zoom as a meeting type's location.
+  Checked through `zoomFor(ctx, userID)` in `ConnectZoom`, `ZoomStatus`, `validateLocation`,
+  `smartDefaultLocation` and `locationOptions`. Off looks like no Zoom app at all. **Booking,
+  moving and cancelling call `getZoom()` and are not flagged**: a meeting type already on
+  Zoom keeps getting its meetings, and `DELETE /v1/zoom` always works. Default off; on for
+  the owner of organisation 1.
+
 ## A flag held back from the owner
 `Def.OffForOwner` (only `send_from_gmail` today) switches off the owner's early access: for
 a feature that cannot work until something outside BookMeet is set up. It is still switched

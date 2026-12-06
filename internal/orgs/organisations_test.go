@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/calnode/calnode/internal/featureflag"
 	"github.com/calnode/calnode/internal/handler"
 	"github.com/calnode/calnode/internal/uid"
 )
@@ -90,6 +91,9 @@ func TestAccountConnectionNeedsTheStartersOwnBrowser(t *testing.T) {
 	one, two := w.tenants[1], w.tenants[2]
 	for _, app := range []string{"google", "zoom"} {
 		w.call(two, "PATCH", "/v1/settings/"+app, map[string]any{"client_id": "test-client", "client_secret": "test-secret"})
+	}
+	if err := w.m.setFlag(context.Background(), two.id, featureflag.Zoom, true, "test"); err != nil {
+		t.Fatal(err)
 	}
 	for _, provider := range []string{"calendar", "zoom"} {
 		rec := w.do("GET", "/v1/"+provider+"/connect", nil, asSession(two.session))

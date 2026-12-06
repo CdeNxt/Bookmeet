@@ -168,6 +168,9 @@ func init() {
 	add(from(header("X-Telegram-Bot-Api-Secret-Token", handler.CredTelegram)), "POST /v1/telegram/webhook")
 	add(from(query("state", handler.CredCalendarState), session), "GET /v1/calendar/callback")
 	add(from(query("state", handler.CredZoomState), session), "GET /v1/zoom/callback")
+	// Zoom's removal notice: the first organisation verifies the signature (the Secret Token
+	// is the service's own) and removes the Zoom user's connections in every organisation.
+	add(firstOrg, "POST /v1/zoom/deauthorized")
 }
 
 // newRouter matches a request against the real route table and hands it to the chosen
