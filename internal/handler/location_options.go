@@ -15,7 +15,7 @@ type LocationOption struct {
 	Works bool   `json:"works"`
 	// Needs says what is missing when Works is false: "connect_google",
 	// "connect_microsoft", "connect_zoom", or "not_available" (nothing the person can do
-	// here, e.g. no Zoom app for this account).
+	// here: no Zoom app, or the `zoom` flag is off for this person).
 	Needs string `json:"needs,omitempty"`
 }
 
@@ -38,7 +38,7 @@ func (h *Handler) locationOptions(ctx context.Context, ownerID string) []Locatio
 		}
 	}
 	zoom := LocationOption{Type: "zoom", Needs: "not_available"}
-	if zc := h.getZoom(); zc != nil {
+	if zc := h.zoomFor(ctx, ownerID); zc != nil {
 		zoom.Needs = "connect_zoom"
 		if ok, err := zc.Connected(ctx, ownerID); err == nil && ok {
 			zoom.Works, zoom.Needs = true, ""

@@ -63,7 +63,10 @@ type Config struct {
 	MicrosoftTenant       string
 
 	// Zoom OAuth app (per-host meeting links) — DB settings take priority over these.
-	ZoomClientID     string
+	ZoomClientID string
+	// ZoomSecretToken is the Zoom app's Secret Token: Zoom signs its calls to BookMeet
+	// with it (the removal notice). Environment only.
+	ZoomSecretToken  string
 	ZoomClientSecret string
 
 	// DataDir is where uploaded files (avatars, branding assets) are written.
@@ -162,6 +165,7 @@ func Load() *Config {
 
 		ZoomClientID:     getEnv("ZOOM_CLIENT_ID", ""),
 		ZoomClientSecret: getEnv("ZOOM_CLIENT_SECRET", ""),
+		ZoomSecretToken:  getEnv("ZOOM_SECRET_TOKEN", ""),
 
 		EmbedAllowedOrigins: splitCSV(getEnv("EMBED_ALLOWED_ORIGINS", "")),
 		DataDir:             getEnv("DATA_DIR", "data"),

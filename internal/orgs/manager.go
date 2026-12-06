@@ -233,8 +233,10 @@ func (m *Manager) load(u *unlocked) (o *organisation, err error) {
 	// be copied into its database, where its admin would see it.
 	platformMail := m.platformMail()
 	cfg.SMTPHost, cfg.SMTPPass = "", ""
-	// Zoom is off for every organisation but the first: the service's Zoom app is not shared.
-	cfg.ZoomClientID, cfg.ZoomClientSecret = "", ""
+	// The Zoom app in the environment is BookMeet's own and shared, as the Google app is:
+	// one registered redirect address. Each person connects their own Zoom account, and
+	// the tokens are kept in their organisation's database under its own key. The `zoom`
+	// flag withholds it per account (off for a new one).
 	if cfg.GoogleClientID == "" {
 		first := m.get(DefaultOrg)
 		var key [32]byte
@@ -272,6 +274,15 @@ func (m *Manager) build(id int64, database *sql.DB, cfg *config.Config, platform
 		// Every other organisation's features are the operator's to switch, not its owner's.
 		h.SetAccountFlags(func(ctx context.Context, k featureflag.Key) bool { return m.flagOn(ctx, id, k) })
 	}
+	// Zoom's removal notice names a Zoom user, not an organisation, and one Zoom account
+	// may be connected in several: every loaded organisation is searched.
+	h.SetZoomRemoveEverywhere(func(ctx context.Context, zoomUserID string) int64 {
+		var n int64
+		for _, o := range m.loaded() {
+			n += o.handler.RemoveZoomUser(ctx, zoomUserID)
+		}
+		return n
+	})
 	return &organisation{id: id, db: database, handler: h, routes: server.Routes(h, cfg), drain: drain}
 }
 

@@ -276,6 +276,7 @@ func BuildHandler(ctx context.Context, cfg *config.Config, db *sql.DB, logger *s
 		zoomClientSecret = dbZoom.ClientSecret
 		logger.Info("Zoom OAuth: credentials loaded from database")
 	}
+	h.SetZoomSecretToken(cfg.ZoomSecretToken)
 	if zoomClientID != "" && zoomClientSecret != "" {
 		zoomRedirect := cfg.BaseURL + "/v1/zoom/callback"
 		if zc, err := zoom.New(db, zoomClientID, zoomClientSecret, zoomRedirect, cfg.EncryptionKey); err != nil {
@@ -627,7 +628,11 @@ func Routes(h *handler.Handler, cfg *config.Config) *RouteMux {
 	mux.HandleFunc("DELETE /v1/calendar", h.RequireAuth(h.DisconnectCalendar))
 
 	// Zoom — per-host OAuth connect (auto-mint meeting links).
-	mux.HandleFunc("GET /v1/zoom/connect", h.RequireAuth(h.PlatformOnly(h.ConnectZoom)))
+	// Connecting is open to hosted accounts too: the Zoom app is BookMeet's, shared, and the
+	// `zoom` flag (checked in ConnectZoom) is what withholds it.
+	mux.HandleFunc("GET /v1/zoom/connect", h.RequireAuth(h.ConnectZoom))
+	// Zoom's notice that a person removed the app. Public; trusted by Zoom's signature.
+	mux.HandleFunc("POST /v1/zoom/deauthorized", h.ZoomDeauthorized)
 	mux.HandleFunc("GET /v1/zoom/callback", h.ZoomCallback)
 	mux.HandleFunc("GET /v1/zoom/status", h.RequireAuth(h.ZoomStatus))
 	mux.HandleFunc("DELETE /v1/zoom", h.RequireAuth(h.DisconnectZoom))

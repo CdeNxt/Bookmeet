@@ -208,7 +208,7 @@ func (h *Handler) validateLocation(ctx context.Context, ownerID, locType string,
 		}
 		// No link — only allowed when the owner has connected their Zoom account, so a
 		// real meeting can be auto-minted per booking.
-		if zc := h.getZoom(); zc != nil {
+		if zc := h.zoomFor(ctx, ownerID); zc != nil {
 			if connected, err := zc.Connected(ctx, ownerID); err == nil && connected {
 				return nil
 			}
@@ -268,7 +268,7 @@ func (h *Handler) smartDefaultLocation(ctx context.Context, ownerID string) stri
 			}
 		}
 	}
-	if zc := h.getZoom(); zc != nil {
+	if zc := h.zoomFor(ctx, ownerID); zc != nil {
 		if ok, err := zc.Connected(ctx, ownerID); err == nil && ok {
 			return "zoom"
 		}

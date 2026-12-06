@@ -16,6 +16,8 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
+	"strings"
 	"time"
 
 	"golang.org/x/oauth2"
@@ -31,7 +33,12 @@ type Client struct {
 	db      *sql.DB
 	logger  *slog.Logger
 	apiBase string // https://api.zoom.us/v2; overridable in tests
+	// revokeURL is Zoom's token revocation endpoint; overridable in tests.
+	revokeURL string
 }
+
+// ClientID is the Zoom app's public client id (never the secret).
+func (c *Client) ClientID() string { return c.config.ClientID }
 
 // New builds a Client from the instance's Zoom OAuth app credentials. encKeyHex is the
 // 64-char hex AES-256 server key (same one used for calendar tokens).
@@ -53,10 +60,11 @@ func New(db *sql.DB, clientID, clientSecret, redirectURL, encKeyHex string) (*Cl
 			// No Scopes: Zoom grants the app's configured scopes when scope is omitted,
 			// which avoids "invalid scope" errors when the app uses granular scopes.
 		},
-		key:     key,
-		db:      db,
-		logger:  slog.Default(),
-		apiBase: "https://api.zoom.us/v2",
+		key:       key,
+		db:        db,
+		logger:    slog.Default(),
+		apiBase:   "https://api.zoom.us/v2",
+		revokeURL: "https://zoom.us/oauth/revoke",
 	}, nil
 }
 
@@ -83,13 +91,52 @@ func (c *Client) DecryptState(state string) (string, error) {
 	return secret.Decrypt(c.key, string(b))
 }
 
-// Exchange swaps an auth code for tokens and persists them for userID.
+// Exchange swaps an auth code for tokens and persists them for userID. It then asks Zoom
+// who the person is and keeps Zoom's id for them, which is the only thing Zoom sends when
+// the person later removes the app (see RemoveZoomUser). A failure to read it does not
+// undo the connection: meetings still work, and only the removal notice cannot be matched.
 func (c *Client) Exchange(ctx context.Context, userID, code string) error {
 	tok, err := c.config.Exchange(ctx, code)
 	if err != nil {
 		return fmt.Errorf("zoom: token exchange: %w", err)
 	}
-	return c.saveToken(ctx, userID, tok)
+	if err := c.saveToken(ctx, userID, tok); err != nil {
+		return err
+	}
+	zoomUserID, err := c.zoomUserID(ctx, tok)
+	if err != nil {
+		c.logger.WarnContext(ctx, "zoom: could not read the Zoom user id; a removal notice from Zoom will not find this connection", "error", err, "user_id", userID)
+		return nil
+	}
+	if _, err := c.db.ExecContext(ctx, `UPDATE zoom_connections SET zoom_user_id = ? WHERE user_id = ?`, zoomUserID, userID); err != nil {
+		return fmt.Errorf("zoom: save zoom user id: %w", err)
+	}
+	return nil
+}
+
+// zoomUserID reads the connected person's Zoom user id (GET /users/me, scope
+// user:read:user, listed in docs/ZOOM.md).
+func (c *Client) zoomUserID(ctx context.Context, tok *oauth2.Token) (string, error) {
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, c.apiBase+"/users/me", nil)
+	req.Header.Set("Authorization", "Bearer "+tok.AccessToken)
+	resp, err := (&http.Client{Timeout: 10 * time.Second}).Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("users/me returned %d", resp.StatusCode)
+	}
+	var out struct {
+		ID string `json:"id"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&out); err != nil {
+		return "", err
+	}
+	if out.ID == "" {
+		return "", fmt.Errorf("users/me carried no id")
+	}
+	return out.ID, nil
 }
 
 // Connected reports whether userID has a Zoom connection.
@@ -100,10 +147,52 @@ func (c *Client) Connected(ctx context.Context, userID string) (bool, error) {
 	return n > 0, err
 }
 
-// Disconnect removes userID's Zoom connection.
+// Disconnect removes userID's Zoom connection, and first tells Zoom to revoke the token so
+// it stops working there too. The revocation is best effort: the connection is deleted
+// here whatever Zoom answers.
 func (c *Client) Disconnect(ctx context.Context, userID string) error {
+	var accessEnc string
+	if err := c.db.QueryRowContext(ctx,
+		`SELECT access_token_enc FROM zoom_connections WHERE user_id = ?`, userID).Scan(&accessEnc); err == nil {
+		if access, derr := secret.Decrypt(c.key, accessEnc); derr == nil && access != "" {
+			if rerr := c.revoke(ctx, access); rerr != nil {
+				c.logger.WarnContext(ctx, "zoom: revoke on disconnect", "error", rerr, "user_id", userID)
+			}
+		}
+	}
 	_, err := c.db.ExecContext(ctx, `DELETE FROM zoom_connections WHERE user_id = ?`, userID)
 	return err
+}
+
+// revoke asks Zoom to revoke a token (POST /oauth/revoke, the app's own credentials).
+func (c *Client) revoke(ctx context.Context, token string) error {
+	form := url.Values{"token": {token}}
+	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, c.revokeURL, strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.SetBasicAuth(c.config.ClientID, c.config.ClientSecret)
+	resp, err := (&http.Client{Timeout: 10 * time.Second}).Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 300 {
+		return fmt.Errorf("revoke returned %d", resp.StatusCode)
+	}
+	return nil
+}
+
+// RemoveZoomUser deletes every connection in this database that belongs to the Zoom user
+// Zoom names, and returns how many there were. Zoom calls for this when the person removes
+// the app on Zoom's side; the token is already dead there, so nothing is revoked.
+func (c *Client) RemoveZoomUser(ctx context.Context, zoomUserID string) (int64, error) {
+	if zoomUserID == "" {
+		return 0, nil
+	}
+	res, err := c.db.ExecContext(ctx, `DELETE FROM zoom_connections WHERE zoom_user_id = ?`, zoomUserID)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
 }
 
 // saveToken encrypts and upserts a Zoom OAuth token for userID (one row per user). Zoom

@@ -11,6 +11,26 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ## [Unreleased]
 
+## [Bookmeet 1.48.0] - 2026-12-05
+
+### Added
+- **Zoom for hosted accounts, behind a flag (part E3).** BookMeet's own Zoom app is now
+  shared by every account, as its Google app is. A person connects their own Zoom account
+  on the Calendar page and can then pick Zoom as a meeting type's location. The new `zoom`
+  flag decides who sees it: off for a new account and for members, on for the owner of the
+  first account; the operator switches it per account. With the flag off there is no Zoom
+  on the Calendar page and Zoom reads "Not available yet" in the location list.
+- **Zoom's removal notice** (`POST /v1/zoom/deauthorized`, needs `ZOOM_SECRET_TOKEN`). When
+  a person removes the app on Zoom's side, BookMeet checks Zoom's signature and deletes
+  their Zoom connection in every account. Meeting types and bookings stay. Without the
+  secret the address answers 404.
+
+### Changed
+- Disconnecting Zoom now also revokes the token at Zoom.
+- Connecting keeps Zoom's id for the person (`zoom_connections.zoom_user_id`, migration
+  00099, added with an empty default; existing connections keep working).
+- Bookings are not flagged: a meeting type already on Zoom keeps getting its meetings.
+
 ## [Bookmeet 1.47.0] - 2026-12-05
 
 ### Changed

@@ -9,12 +9,12 @@ func (h *Handler) ConnectZoom(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, http.StatusServiceUnavailable, "not available in the demo")
 		return
 	}
-	zc := h.getZoom()
+	user, _ := userFromContext(r.Context())
+	zc := h.zoomFor(r.Context(), user.ID)
 	if zc == nil {
-		h.writeError(w, http.StatusNotImplemented, "Zoom integration not configured")
+		h.writeError(w, http.StatusNotImplemented, "Zoom is not available for this account yet")
 		return
 	}
-	user, _ := userFromContext(r.Context())
 	state, err := zc.EncryptState(user.ID)
 	if err != nil {
 		h.logger.ErrorContext(r.Context(), "zoom connect: encrypt state", "error", err)
@@ -60,12 +60,15 @@ func (h *Handler) ZoomCallback(w http.ResponseWriter, r *http.Request) {
 // ZoomStatus handles GET /v1/zoom/status (auth required) — whether Zoom is configured for
 // the instance and whether the current host has connected their account.
 func (h *Handler) ZoomStatus(w http.ResponseWriter, r *http.Request) {
-	zc := h.getZoom()
+	user, _ := userFromContext(r.Context())
+	// With the flag off the page shows no Zoom at all, as if there were no Zoom app. A
+	// connection made earlier is still there, still used for bookings, and can still be
+	// removed (DELETE /v1/zoom is not flagged).
+	zc := h.zoomFor(r.Context(), user.ID)
 	if zc == nil {
 		h.writeJSON(w, http.StatusOK, map[string]any{"configured": false, "connected": false})
 		return
 	}
-	user, _ := userFromContext(r.Context())
 	connected, err := zc.Connected(r.Context(), user.ID)
 	if err != nil {
 		h.logger.ErrorContext(r.Context(), "zoom status", "error", err)

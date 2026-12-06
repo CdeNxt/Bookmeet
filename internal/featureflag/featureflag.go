@@ -47,6 +47,10 @@ const (
 	// LinksChat: the chat on the admin's Personal links page, where the person asks for a
 	// personal link in plain words and gets BookMeet's card.
 	LinksChat Key = "links_chat"
+	// Zoom: the person can connect their own Zoom account and use Zoom as a meeting type's
+	// location. Off for hosted accounts until Zoom has approved BookMeet's Zoom app, because
+	// until then Zoom refuses anyone outside the app owner's own Zoom account.
+	Zoom Key = "zoom"
 )
 
 // Def describes one flag.
@@ -82,6 +86,9 @@ var defs = []Def{
 	{LinksChat, "Chat on the Personal links page",
 		"The person asks for a personal link in plain words, in BookMeet's admin, and gets the same card as in Claude and ChatGPT. Needs the assistant in Claude and ChatGPT switched on too.",
 		false, true, false},
+	{Zoom, "Zoom links",
+		"The person can connect their own Zoom account, and a meeting type set to Zoom gets a Zoom meeting for each booking. Needs BookMeet's Zoom app; people outside its owner's Zoom account can connect only once Zoom has approved it.",
+		false, false, false},
 }
 
 // All returns every flag, in a stable order.

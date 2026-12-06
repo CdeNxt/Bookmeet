@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/oauth2"
+
 	"github.com/calnode/calnode/internal/db"
 	"github.com/calnode/calnode/internal/secret"
 )
@@ -133,5 +135,78 @@ func TestDeleteMeeting_idempotentOn404(t *testing.T) {
 	connectZoom(t, c.db, "host-3", "tok")
 	if err := c.DeleteMeeting(context.Background(), "host-3", "999"); err != nil {
 		t.Errorf("DeleteMeeting should treat 404 as success, got: %v", err)
+	}
+}
+
+// Disconnecting tells Zoom to revoke the token with the app's own credentials, and removes
+// the connection here whatever Zoom answers.
+func TestDisconnect_revokesAtZoomAndRemovesTheConnection(t *testing.T) {
+	for _, zoomAnswers := range []int{http.StatusOK, http.StatusInternalServerError} {
+		c := newTestClient(t)
+		seedUser(t, c.db, "u1")
+		connectZoom(t, c.db, "u1", "live-access-token")
+		var gotToken, gotUser string
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_ = r.ParseForm()
+			gotToken = r.PostForm.Get("token")
+			gotUser, _, _ = r.BasicAuth()
+			w.WriteHeader(zoomAnswers)
+		}))
+		c.revokeURL = srv.URL
+		if err := c.Disconnect(context.Background(), "u1"); err != nil {
+			t.Fatalf("Zoom answering %d: Disconnect: %v", zoomAnswers, err)
+		}
+		srv.Close()
+		if gotToken != "live-access-token" || gotUser != "client-id" {
+			t.Errorf("Zoom answering %d: revoke got token %q from app %q", zoomAnswers, gotToken, gotUser)
+		}
+		if ok, _ := c.Connected(context.Background(), "u1"); ok {
+			t.Errorf("Zoom answering %d: still connected after Disconnect", zoomAnswers)
+		}
+	}
+}
+
+// RemoveZoomUser deletes only the connections of the Zoom user it is given, and none when
+// the id is empty (a connection made before ids were kept has an empty one).
+func TestRemoveZoomUser_onlyThatZoomUser(t *testing.T) {
+	c := newTestClient(t)
+	for _, u := range []string{"u1", "u2", "u3"} {
+		seedUser(t, c.db, u)
+		connectZoom(t, c.db, u, "tok-"+u)
+	}
+	if _, err := c.db.Exec(`UPDATE zoom_connections SET zoom_user_id = 'Z1' WHERE user_id = 'u1'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.db.Exec(`UPDATE zoom_connections SET zoom_user_id = 'Z2' WHERE user_id = 'u2'`); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := c.RemoveZoomUser(context.Background(), ""); err != nil || n != 0 {
+		t.Fatalf("empty id removed %d (%v); want none", n, err)
+	}
+	if n, err := c.RemoveZoomUser(context.Background(), "Z1"); err != nil || n != 1 {
+		t.Fatalf("Z1 removed %d (%v); want 1", n, err)
+	}
+	for u, want := range map[string]bool{"u1": false, "u2": true, "u3": true} {
+		if ok, _ := c.Connected(context.Background(), u); ok != want {
+			t.Errorf("%s connected = %v; want %v", u, ok, want)
+		}
+	}
+}
+
+// Connecting keeps Zoom's id for the person, read from /users/me.
+func TestZoomUserID_readFromUsersMe(t *testing.T) {
+	c := newTestClient(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/users/me" || r.Header.Get("Authorization") != "Bearer tok" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		_, _ = io.WriteString(w, `{"id":"Zabc","email":"x@example.com"}`)
+	}))
+	defer srv.Close()
+	c.apiBase = srv.URL
+	id, err := c.zoomUserID(context.Background(), &oauth2.Token{AccessToken: "tok"})
+	if err != nil || id != "Zabc" {
+		t.Fatalf("zoomUserID = %q, %v", id, err)
 	}
 }
