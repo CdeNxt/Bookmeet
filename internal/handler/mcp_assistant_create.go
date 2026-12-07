@@ -132,18 +132,7 @@ func (h *Handler) offerTypeOfLength(ctx context.Context, userID string, minutes 
 		SELECT slug FROM event_types WHERE user_id = ? AND is_active = 1 AND duration_minutes = ?
 		ORDER BY is_public DESC, name LIMIT 1`, userID, minutes).Scan(&slug)
 	if errors.Is(err, sql.ErrNoRows) {
-		var have []string
-		rows, qerr := h.db.QueryContext(ctx, `SELECT name, duration_minutes FROM event_types WHERE user_id = ? AND is_active = 1 ORDER BY duration_minutes, name`, userID)
-		if qerr == nil {
-			for rows.Next() {
-				var n string
-				var m int
-				if rows.Scan(&n, &m) == nil {
-					have = append(have, fmt.Sprintf("%s (%d min)", n, m))
-				}
-			}
-			rows.Close()
-		}
+		have := h.ownerTypeLengths(ctx, userID)
 		return nil, ownerRefusal(ctx, fmt.Sprintf("You have no %d-minute meeting type. Tap Meeting type to pick one.", minutes),
 			fmt.Errorf("the owner has no %d-minute meeting type. Their types: %s. Ask the owner which to use and pass its slug as event_type", minutes, strings.Join(have, ", ")))
 	}
@@ -152,6 +141,25 @@ func (h *Handler) offerTypeOfLength(ctx context.Context, userID string, minutes 
 	}
 	et, _, err := h.offerType(ctx, userID, slug)
 	return et, err
+}
+
+// ownerTypeLengths is each of the owner's active meeting types as "Name (N min)", for a
+// refusal that names what they have. A read failure gives none; the refusal still stands.
+func (h *Handler) ownerTypeLengths(ctx context.Context, userID string) []string {
+	rows, err := h.db.QueryContext(ctx, `SELECT name, duration_minutes FROM event_types WHERE user_id = ? AND is_active = 1 ORDER BY duration_minutes, name`, userID)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var have []string
+	for rows.Next() {
+		var n string
+		var m int
+		if rows.Scan(&n, &m) == nil {
+			have = append(have, fmt.Sprintf("%s (%d min)", n, m))
+		}
+	}
+	return have
 }
 
 // checkOffer validates the agent's windows exactly as the Telegram panel does and asks the
