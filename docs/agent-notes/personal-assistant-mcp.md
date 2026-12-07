@@ -59,6 +59,11 @@ create or change a link), `mcp_assistant_book.go` (`book_for_guest`).
   offer carries back what was asked (guest, `event_type`, topic, place query) for the draft.
   `frontend/src/lib/mcp-card.test.ts` runs the card in a browser with nothing named: a new
   card result goes in its list.
+- **The card's address carries the version (1.55.3).** ChatGPT keeps a card it has fetched.
+  Tools point at `mcpCardURI()` (from `buildinfo.Version`, so bump `VERSION` with a card
+  change); `ui://bookmeet/card.html` and every `card-<version>.html` still answer with
+  today's card, for apps holding an old tool list. Never remove those templates. The
+  resource carries `openai/widgetDescription`, which only reduces ChatGPT's own copy.
 - **Nothing is dropped without the owner (1.55.1).** A link or change with a window that
   offers nothing returns the offer (card) or a refusal (text) until `accept_empty_windows`,
   which the card's tap sends and an agent sends only after asking.

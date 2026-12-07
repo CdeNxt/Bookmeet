@@ -9,6 +9,8 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/calnode/calnode/internal/buildinfo"
+
 	"github.com/calnode/calnode/internal/calendar"
 	"github.com/calnode/calnode/internal/slots"
 )
@@ -71,7 +73,7 @@ func approve(t *testing.T, cs *mcp.ClientSession, ticket, key string) *mcp.CallT
 func TestMCPCards_theCardIsServedAndOwnerApproveIsAppOnly(t *testing.T) {
 	f := newOwnerFixture(t)
 	cs := connectCardApp(t, f.h)
-	res, err := cs.ReadResource(context.Background(), &mcp.ReadResourceParams{URI: mcpCardURI})
+	res, err := cs.ReadResource(context.Background(), &mcp.ReadResourceParams{URI: mcpCardURI()})
 	if err != nil || len(res.Contents) != 1 || res.Contents[0].MIMEType != mcpCardMIME || !strings.Contains(res.Contents[0].Text, "ui/initialize") {
 		t.Fatalf("card resource: %v %+v", err, res)
 	}
@@ -82,7 +84,7 @@ func TestMCPCards_theCardIsServedAndOwnerApproveIsAppOnly(t *testing.T) {
 	withCards := map[string]bool{}
 	for _, tool := range tools.Tools {
 		ui, _ := tool.Meta["ui"].(map[string]any)
-		if ui["resourceUri"] == mcpCardURI {
+		if ui["resourceUri"] == mcpCardURI() {
 			withCards[tool.Name] = true
 		}
 		if tool.Name == "owner_approve" {
@@ -96,6 +98,46 @@ func TestMCPCards_theCardIsServedAndOwnerApproveIsAppOnly(t *testing.T) {
 		if !withCards[name] {
 			t.Errorf("%s has no card", name)
 		}
+	}
+}
+
+// Each version has its own card address, so an app cannot keep showing the last release's
+// card, and an app still holding an older tool list is answered, not left blank.
+func TestMCPCards_theAddressCarriesTheVersionAndOldOnesStillAnswer(t *testing.T) {
+	was := buildinfo.Version
+	t.Cleanup(func() { buildinfo.Version = was })
+	buildinfo.Version = "9.8.7"
+	f := newOwnerFixture(t)
+	cs := connectCardApp(t, f.h)
+	if got := mcpCardURI(); got != "ui://bookmeet/card-9.8.7.html" {
+		t.Fatalf("address = %s", got)
+	}
+	tools, err := cs.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range tools.Tools {
+		if ui, ok := tool.Meta["ui"].(map[string]any); ok && ui["resourceUri"] != mcpCardURI() {
+			t.Errorf("%s points at %v", tool.Name, ui["resourceUri"])
+		}
+	}
+	listed, err := cs.ListResources(context.Background(), nil)
+	if err != nil || len(listed.Resources) != 1 || listed.Resources[0].URI != mcpCardURI() {
+		t.Fatalf("resources/list: %v %+v; want today's card alone", err, listed)
+	}
+	for _, uri := range []string{mcpCardURI(), "ui://bookmeet/card.html", "ui://bookmeet/card-1.55.3.html", "ui://bookmeet/card-dev.html"} {
+		res, err := cs.ReadResource(context.Background(), &mcp.ReadResourceParams{URI: uri})
+		if err != nil || len(res.Contents) != 1 {
+			t.Errorf("%s: %v", uri, err)
+			continue
+		}
+		c := res.Contents[0]
+		if c.URI != uri || c.MIMEType != mcpCardMIME || c.Text != mcpCardHTML || c.Meta["openai/widgetDescription"] != mcpCardSays {
+			t.Errorf("%s answered %s %s, description %v", uri, c.URI, c.MIMEType, c.Meta["openai/widgetDescription"])
+		}
+	}
+	if _, err := cs.ReadResource(context.Background(), &mcp.ReadResourceParams{URI: "ui://bookmeet/other.html"}); err == nil {
+		t.Error("an address that is not a card answered")
 	}
 }
 

@@ -1096,7 +1096,7 @@ purpose-built, and none of them can set an owner waiver. Rules: CLAUDE.md, "Pers
 assistant over MCP".
 
 **Cards and tap approvals (2026-11-14).** Apps that draw MCP Apps cards get Bookmeet's card
-(`ui://bookmeet/card.html`) on the assistant tools, and an owner's exception is approved by a
+(`ui://bookmeet/card-<version>.html`) on the assistant tools, and an owner's exception is approved by a
 tap on it: `owner_approve` is app-only (`visibility: ["app"]`), needs a one-use ticket plus a
 key carried only in the result's `_meta`, and is refused on connections that did not declare
 cards. On J's decision this replaces "exceptions only by the owner's Telegram tap" for card

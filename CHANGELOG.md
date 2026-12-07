@@ -11,6 +11,15 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ## [Unreleased]
 
+## [Bookmeet 1.55.3] - 2026-12-07
+
+### Changed
+- **A new card address with each version** (`ui://bookmeet/card-<version>.html`), so ChatGPT
+  cannot go on showing the card it fetched before a release. Earlier addresses still answer,
+  with today's card.
+- **ChatGPT is told the card is the whole answer** (`openai/widgetDescription`). This can
+  reduce its own copy of the card, not prevent it.
+
 ## [Bookmeet 1.55.2] - 2026-12-07
 
 ### Fixed
