@@ -434,7 +434,7 @@ func (h *Handler) addAssistantTools(s *mcp.Server) {
 	mcp.AddTool(s, withCard(&mcp.Tool{
 		Name:        "cancel_personal_link",
 		Title:       "Cancel a booking link",
-		Description: "Cancel a personal link so the guest can no longer book from it. The guest is not told. A link that was already booked, cancelled or replaced cannot be cancelled; to cancel the meeting itself, use cancel_booking with its booking_id.",
+		Description: "Cancel a personal link so the guest can no longer book from it. Ask the owner first, in one short question, and cancel only on their yes. The guest is not told. A link that was already booked, cancelled or replaced cannot be cancelled; to cancel the meeting itself, use cancel_booking with its booking_id.",
 		Annotations: toolDestructive,
 	}), h.mcpCancelPersonalLink)
 }

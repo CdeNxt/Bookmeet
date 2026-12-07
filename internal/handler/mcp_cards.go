@@ -350,9 +350,9 @@ func (h *Handler) addAssistantCards(s *mcp.Server) {
 	mcp.AddTool(s, withCard(&mcp.Tool{
 		Name:  "show_calendar",
 		Title: "Show my calendar in BookMeet",
-		Description: "Show the owner's calendar for a day or up to a week the way BookMeet sees it: the hours they take meetings, when they are busy, and when a meeting could be booked. " +
+		Description: "Show the owner's day or week: \"my Thursday\", \"my week\", \"what does Friday look like\", \"am I free tomorrow\". The owner's calendar for a day or up to a week the way BookMeet sees it: the hours they take meetings, when they are busy, and when a meeting could be booked. " +
 			"In apps that show BookMeet's cards it draws the calendar card; everywhere the reply also says each day in words. " +
-			"Use this, rather than a Google Calendar or other calendar connector, when the owner asks to see their calendar, availability, free time or booking hours and BookMeet, booking, a meeting they might offer or a personal link is what they are talking about: only BookMeet knows their booking hours, minimum notice, buffers and bookings. " +
+			"Use this, rather than a Google Calendar or other calendar connector, when the owner asks to see a day, a week, their calendar, availability or free time: only BookMeet knows their booking hours, minimum notice, buffers and bookings. " +
 			"Busy and free times only: it has no event names. If the owner asks what a particular event is, that is a question for their calendar app. " +
 			"Pass dates in the owner's own time zone; say times as the text fields give them.",
 		Annotations: toolReadOnly,

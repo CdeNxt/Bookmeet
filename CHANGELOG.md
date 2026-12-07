@@ -11,6 +11,36 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ## [Unreleased]
 
+## [Bookmeet 1.55.1] - 2026-12-07
+
+What the first run in the real Claude and ChatGPT apps found (Maya's list and J's own run,
+2026-12-07).
+
+### Fixed
+- **No more blank cards.** Claude and ChatGPT did not tell BookMeet's card which tool ran, so
+  the made link, the links list and the cancelled link came out as "Your assistant has the
+  details". Every result now names its tool in `_meta["bookmeet/tool"]`, and the card also
+  recognises each result by what it holds. A browser test runs the card with no tool named.
+- **The draft card shows what was asked.** The offer now carries the guest, meeting type,
+  topic and place query back, and the card starts from those, since an app may never pass it
+  the call's arguments (the card showed an empty name and "30 min" for a one-hour request).
+- **A first name is enough.** No tool asks for a full name. With no name at all, a card app
+  gets the offer with its name box; a change keeps the link's guest.
+- **A day that offers nothing is never dropped quietly.** Making or changing a link with such
+  a day returns the card with the reason, and the owner's tap goes ahead; an agent passes
+  `accept_empty_windows` only after asking. Both apps had dropped a busy Thursday.
+
+### Added
+- `duration_minutes` on the link tools: "a one-hour link" picks the owner's one-hour type.
+  No type of that length is a refusal naming the lengths they have.
+
+### Changed
+- The guide: a four-line answer to "What can BookMeet do?", one line after a card, ask once
+  before cancelling, `show_calendar` for "my Thursday" rather than another calendar
+  connector, places picked on the card rather than in the chat.
+- The recorded-call tools (`get_meeting_notes`, `get_transcript`) are offered only while
+  BookMeet's own video is, which it is not (E1).
+
 ## [Bookmeet 1.55.0] - 2026-12-06
 
 1.54.0 is held for PR 57 (the console's customer pages, a draft).

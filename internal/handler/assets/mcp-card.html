@@ -415,28 +415,32 @@ button.picked { border-color: var(--accent); }
     try { fn(); } catch (err) { showError("This card could not be drawn. Your assistant has the details in text."); }
   }
 
+  // What to draw is decided by the tool the result came from, which the server names in the
+  // result's _meta (an app may not tell the card, 1.55.0), and failing that by what the
+  // result holds. Never by the name alone: a blank card is a bug.
   function render(name, res) {
     var s = res.structuredContent || {};
+    name = (res._meta || {})["bookmeet/tool"] || name || "";
     if (res.isError) return showError(ownerText(res, "That could not be done. Your assistant can tell you why."));
     if (s.approval) return renderApproval(s.approval, (res._meta || {})["bookmeet/approvalKey"]);
-    if (name === "owner_approve") {
-      if (s.link) return renderLink(s.link, guestName());
+    if (name === "owner_approve" || s.result !== undefined && (s.link || s.booked)) {
+      if (s.link) return renderLink(s.link, guestName() || (s.link.offer || {}).guest_name || "");
       if (s.booked) return renderBooked(s.booked);
       return card("ok", s.result || "Done", "", "");
     }
     if (name === "check_personal_link_offer" || s.windows && s.can_create !== undefined) return renderOffer(s);
-    // A link that waits for the owner to pick its place comes back as the offer, with the
-    // place buttons; the owner's Create link tap makes it.
-    if (name === "create_personal_link" && !s.url && s.offer) return renderOffer(s.offer);
-    if (name === "create_personal_link" || s.url && s.link_id && s.offer) return renderLink(s, guestName());
-    if (name === "cancel_personal_link") {
+    // A link that waits for the owner (a place to pick, a name, a day with nothing in it)
+    // comes back as the offer, with its buttons; the owner's tap makes it.
+    if (!s.url && s.offer) return renderOffer(s.offer);
+    if (name === "create_personal_link" || s.url && s.offer) return renderLink(s, guestName() || (s.offer || {}).guest_name || "");
+    if (name === "cancel_personal_link" || s.link_id && s.status === "cancelled" && s.owner_timezone === undefined) {
       card("", "Link cancelled", "", '<p>' + esc((s.guest_name ? s.guest_name + "'s link" : "The link") + " can no longer be used to book.") + '</p>' + backRow());
       return wireBack();
     }
     if (name === "book_for_guest" || s.booking_id && s.when) return renderBooked(s);
     if (name === "show_calendar" || s.dates && s.days) return renderCalendar(s);
     if (name === "list_personal_links" || s.links) return renderLinks(s);
-    if (name === "get_personal_link") return renderOneLink(s);
+    if (name === "get_personal_link" || s.link_id && s.owner_timezone !== undefined) return renderOneLink(s);
     card("", "BookMeet", "", '<p class="muted">Your assistant has the details.</p>');
   }
 
@@ -456,6 +460,14 @@ button.picked { border-color: var(--accent); }
 
   // ── the offer: Telegram's details panel, every action a button ───────────────────
   function guestName() { return (draft && draft.guest_name) || toolArgs.guest_name || ""; }
+  // The offer as the server checked it names what it was asked (guest, meeting type, place),
+  // so the card starts from that even when the app never passed it the call's arguments.
+  function askedOf(s) {
+    var a = {};
+    Object.keys(toolArgs).forEach(function (k) { a[k] = toolArgs[k]; });
+    ["guest_name", "guest_email", "topic", "event_type", "place_query", "place", "replaces_link_id"].forEach(function (k) { if (s[k]) a[k] = s[k]; });
+    return a;
+  }
   function draftFrom(a) {
     return { guest_name: a.guest_name || "", guest_email: a.guest_email || "", topic: a.topic || "", event_type: a.event_type || "",
       windows: (a.windows || []).map(function (w) { return { date: w.date, start: w.start || "", end: w.end || "" }; }),
@@ -496,7 +508,7 @@ button.picked { border-color: var(--accent); }
   function snapshot() { return JSON.parse(JSON.stringify(draft)); }
 
   function renderOffer(s, problem) {
-    if (!draft) draft = draftFrom(toolArgs);
+    if (!draft) draft = draftFrom(askedOf(s));
     lastOffer = s;
     // The editor starts from the stretches as the server wrote them, in the owner's zone.
     var ws = s.windows || [];
@@ -530,7 +542,7 @@ button.picked { border-color: var(--accent); }
     var needsAllow = s.needs_owner_approval && !allowed;
     if (s.needs_owner_approval && allowed) h += '<div class="note ok">Allowed. The link will include the times outside your usual booking rules.</div>';
     else if (s.needs_owner_approval && canGo) h += '<div class="note warn">Some of these times are outside your usual booking rules. Tap “Allow outside my hours” to include them, or change the times.</div>';
-    else if (!s.can_create && s.owner_note && !options.length && !(draft.place_query && !s.place)) h += '<div class="note warn">' + esc(s.owner_note) + '</div>';
+    else if (s.owner_note && !options.length && !(draft.place_query && !s.place)) h += '<div class="note warn">' + esc(s.owner_note) + '</div>';
     h += '<div class="actions edit"><button id="ed-type">Meeting type</button><button id="ed-times">Days and times</button>' +
       (s.can_have_place ? '<button id="ed-place">Place</button>' : "") + '</div>';
     var spans = ws.filter(function (w) { return w.start && w.end; });
@@ -581,7 +593,11 @@ button.picked { border-color: var(--accent); }
       // The owner's tap makes the link. Times outside their rules were allowed with their
       // own tap just before (allowed), so the approval the server asks for is given here.
       btn.disabled = true; btn.textContent = "Working…";
-      request("tools/call", { name: "create_personal_link", arguments: createArgs() }).then(function (res) {
+      // The owner sees every window's badge here, so their tap goes ahead with a day that
+      // offers nothing; an assistant must ask before it sends this.
+      var args = createArgs();
+      args.accept_empty_windows = true;
+      request("tools/call", { name: "create_personal_link", arguments: args }).then(function (res) {
         var sc = res && res.structuredContent;
         var key = res && res._meta && res._meta["bookmeet/approvalKey"];
         if (sc && sc.approval && key && allowed && !res.isError) {

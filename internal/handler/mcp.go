@@ -83,19 +83,23 @@ func (h *Handler) MCPServer() *mcp.Server {
 		Description: "Cancel a booking by its id, with an optional reason: removes the calendar events and tells the guest and hosts. Ask the owner before cancelling.",
 	}, h.mcpCancelBooking)
 
-	mcp.AddTool(s, &mcp.Tool{
-		Name:        "get_meeting_notes",
-		Title:       "Get notes from a recorded call",
-		Annotations: toolReadOnly,
-		Description: "Get the AI meeting notes (Markdown) for a booking's built-in video call, produced by the notetaker after a recorded meeting. exists=false if the meeting wasn't recorded or notes aren't ready. NOTE: contains the meeting's spoken content.",
-	}, h.mcpGetMeetingNotes)
+	// Notes and transcripts come only from BookMeet's own video calls, which are not offered
+	// (E1). While they are not, no app is told it can ask for them.
+	if h.builtInVideoOffered() {
+		mcp.AddTool(s, &mcp.Tool{
+			Name:        "get_meeting_notes",
+			Title:       "Get notes from a recorded call",
+			Annotations: toolReadOnly,
+			Description: "Get the AI meeting notes (Markdown) for a booking's built-in video call, produced by the notetaker after a recorded meeting. exists=false if the meeting wasn't recorded or notes aren't ready. NOTE: contains the meeting's spoken content.",
+		}, h.mcpGetMeetingNotes)
 
-	mcp.AddTool(s, &mcp.Tool{
-		Name:        "get_transcript",
-		Title:       "Get the transcript of a recorded call",
-		Annotations: toolReadOnly,
-		Description: "Get the word-for-word transcript for a booking's built-in video call (speakers labelled Speaker 0, Speaker 1, …). exists=false if the meeting wasn't recorded/transcribed. NOTE: contains the meeting's spoken content.",
-	}, h.mcpGetTranscript)
+		mcp.AddTool(s, &mcp.Tool{
+			Name:        "get_transcript",
+			Title:       "Get the transcript of a recorded call",
+			Annotations: toolReadOnly,
+			Description: "Get the word-for-word transcript for a booking's built-in video call (speakers labelled Speaker 0, Speaker 1, …). exists=false if the meeting wasn't recorded/transcribed. NOTE: contains the meeting's spoken content.",
+		}, h.mcpGetTranscript)
+	}
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "bookmeet_help",

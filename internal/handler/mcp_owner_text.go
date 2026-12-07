@@ -16,6 +16,11 @@ import (
 // ownerTextMeta is the _meta key for a refusal's sentence to the owner.
 const ownerTextMeta = "bookmeet/ownerText"
 
+// toolMeta is the _meta key naming the tool a result came from. The card picks what to draw
+// by it: an app may not tell the card which tool ran (Claude and ChatGPT did not, 1.55.0),
+// and both keep a result's _meta for the card.
+const toolMeta = "bookmeet/tool"
+
 type ownerTextKey struct{}
 
 type ownerTextSlot struct{ text string }
@@ -29,7 +34,8 @@ func ownerRefusal(ctx context.Context, owner string, err error) error {
 	return err
 }
 
-// mcpOwnerText puts a refusal's owner sentence, if the tool gave one, in the result's _meta.
+// mcpOwnerText puts the tool's name, and a refusal's owner sentence if the tool gave one, in
+// the result's _meta.
 func mcpOwnerText(next mcp.MethodHandler) mcp.MethodHandler {
 	return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
 		if method != "tools/call" {
@@ -37,11 +43,16 @@ func mcpOwnerText(next mcp.MethodHandler) mcp.MethodHandler {
 		}
 		slot := &ownerTextSlot{}
 		res, err := next(context.WithValue(ctx, ownerTextKey{}, slot), method, req)
-		if r, ok := res.(*mcp.CallToolResult); ok && r.IsError && slot.text != "" {
+		if r, ok := res.(*mcp.CallToolResult); ok {
 			if r.Meta == nil {
 				r.Meta = mcp.Meta{}
 			}
-			r.Meta[ownerTextMeta] = slot.text
+			if p, ok := req.GetParams().(*mcp.CallToolParamsRaw); ok {
+				r.Meta[toolMeta] = p.Name
+			}
+			if r.IsError && slot.text != "" {
+				r.Meta[ownerTextMeta] = slot.text
+			}
 		}
 		return res, err
 	}
