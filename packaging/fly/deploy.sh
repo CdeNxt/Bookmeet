@@ -1,7 +1,7 @@
 #!/bin/sh
 # Deploy the checked-out commit to Fly.io and confirm the app reports it.
 #
-#   packaging/fly/deploy.sh staging      any pushed commit that contains origin/bookmeet; test it at https://staging.bookmeet.date
+#   packaging/fly/deploy.sh staging      any pushed commit that contains origin/bookmeet; test it on the tailnet (bookmeet-staging.<tailnet>.ts.net)
 #   packaging/fly/deploy.sh production   only a commit on origin/bookmeet that staging is running
 #
 # Needs: flyctl signed in (fly auth login) and a clean checkout. Bump VERSION (1.N) in the push.
@@ -27,12 +27,28 @@ fi
 version=$(tr -d '[:space:]' < VERSION)
 commit=$(git rev-parse HEAD)
 
-# running <app>: the /version answer of that app, asked at its fly.dev address (staging's own
-# address sits behind a login). A sleeping machine starts on the request, hence the retries.
+# versionURL <app>: where to ask that app's /version. Production at its fly.dev address;
+# staging has no public address since Jonah's lockdown (2026-12-07), only its tailnet name,
+# so it is asked there. The tailnet's name is read from this machine's Tailscale, never
+# written in this public repo; BOOKMEET_STAGING_URL overrides it.
+versionURL() {
+  if [ "$1" = bookmeet-staging ]; then
+    if [ -n "${BOOKMEET_STAGING_URL:-}" ]; then echo "$BOOKMEET_STAGING_URL/version"; return; fi
+    suffix=$(tailscale status --json 2>/dev/null | sed -n 's/.*"MagicDNSSuffix": *"\([^"]*\)".*/\1/p' | head -1)
+    [ -n "$suffix" ] || { echo "Staging is on the tailnet only: connect Tailscale, or set BOOKMEET_STAGING_URL." >&2; return 1; }
+    echo "https://bookmeet-staging.$suffix/version"
+  else
+    echo "https://$1.fly.dev/version"
+  fi
+}
+
+# running <app>: the /version answer of that app. A sleeping machine starts on the request,
+# hence the retries.
 running() {
+  url=$(versionURL "$1") || return 1
   n=0
   while [ "$n" -lt 30 ]; do
-    if out=$(curl -fsS -m 8 "https://$1.fly.dev/version" 2>/dev/null); then echo "$out"; return 0; fi
+    if out=$(curl -fsS -m 8 "$url" 2>/dev/null); then echo "$out"; return 0; fi
     n=$((n + 1)); sleep 4
   done
   return 1
@@ -61,8 +77,17 @@ fi
 
 branch=$(git rev-parse --abbrev-ref HEAD)
 echo "Deploying $version ($commit, branch $branch) to $target ($app)"
-fly deploy . --config "$config" --app "$app" --ha=false \
+# Staging never gets a public address back (Jonah's lockdown, 2026-12-07): a plain deploy
+# of a config with an http_service would allocate one.
+public=""
+[ "$target" = staging ] && public="--no-public-ips"
+fly deploy . --config "$config" --app "$app" --ha=false $public \
   --build-arg "VERSION=$version" --build-arg "COMMIT=$commit"
+
+if [ "$target" = staging ] && [ -n "$(fly ips list --app "$app" --json 2>/dev/null | tr -d '[:space:][]')" ]; then
+  echo "Staging has a public address again. Release it now: fly ips list --app $app, then fly ips release." >&2
+  exit 1
+fi
 
 case "$(running "$app" || true)" in
   *"$commit"*) echo "$target now runs $version ($commit)" ;;
@@ -73,7 +98,7 @@ case "$(running "$app" || true)" in
 esac
 
 if [ "$target" = staging ]; then
-  echo "Check it at https://staging.bookmeet.date, then: packaging/fly/deploy.sh production"
+  echo "Check it at $(versionURL bookmeet-staging | sed 's#/version$##'), then: packaging/fly/deploy.sh production"
   exit 0
 fi
 line="- $(date +%F) release $version ($(git rev-parse --short HEAD)) deployed to Fly.io: $(git log -1 --format=%s)"
