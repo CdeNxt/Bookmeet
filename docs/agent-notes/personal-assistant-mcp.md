@@ -53,6 +53,15 @@ create or change a link), `mcp_assistant_book.go` (`book_for_guest`).
   model text in the card. `TestMCPCards_noCardShowsModelWords` checks the card's source and
   every result in its scenarios (no tool or field name, no "the owner", a sentence on every
   refusal): add a scenario for a new card result.
+- **The card never relies on the app naming the tool (1.55.1).** Claude and ChatGPT did not
+  pass `toolInfo` or the call's arguments to the card. Every result names its tool in
+  `_meta["bookmeet/tool"]` (`mcpOwnerText`), the card falls back to a result's shape, and an
+  offer carries back what was asked (guest, `event_type`, topic, place query) for the draft.
+  `frontend/src/lib/mcp-card.test.ts` runs the card in a browser with nothing named: a new
+  card result goes in its list.
+- **Nothing is dropped without the owner (1.55.1).** A link or change with a window that
+  offers nothing returns the offer (card) or a refusal (text) until `accept_empty_windows`,
+  which the card's tap sends and an agent sends only after asking.
 - **A place is picked on the card.** `create_personal_link` with `place_query` on a card app
   returns the offer with the place buttons, not an error; the owner's Create link makes it.
 - **Personal links belong to one person.** Assistant tools act for the signed-in caller, or

@@ -20,7 +20,7 @@ import (
 // agent is told only which of the two it was, never what is on the calendar.
 
 type bookForGuestIn struct {
-	GuestName  string `json:"guest_name" jsonschema:"the guest's full name"`
+	GuestName  string `json:"guest_name" jsonschema:"the guest's name as the owner said it; a first name is enough"`
 	GuestEmail string `json:"guest_email" jsonschema:"the guest's email, as the owner gave it; the invitation goes there"`
 	EventType  string `json:"event_type" jsonschema:"slug of one of the owner's meeting types (list_event_types)"`
 	Date       string `json:"date" jsonschema:"the day, YYYY-MM-DD, in the owner's time zone"`

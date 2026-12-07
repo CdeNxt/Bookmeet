@@ -137,6 +137,7 @@ func TestMCPTools_titlesAndAnnotations(t *testing.T) {
 		"cancel_booking": destroy, "cancel_personal_link": destroy,
 	}
 	f := newOwnerFixture(t)
+	f.h.SetBuiltInVideoOffered(true) // so the recorded-call tools are listed too
 	seen := map[string]bool{}
 	for _, tool := range listAllTools(t, connectCardApp(t, f.h)) {
 		seen[tool.Name] = true
