@@ -11,6 +11,14 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ## [Unreleased]
 
+## [Bookmeet 1.55.2] - 2026-12-07
+
+### Fixed
+- **A change keeps the link's place** (Maya's rerun of 1.55.1 in Claude). Changing an
+  in-person link no longer asks "Which place?" again, and an agent's change that says
+  nothing about the place no longer drops it. Only the card's "no place" tap, or an agent's
+  `remove_place`, takes it off.
+
 ## [Bookmeet 1.55.1] - 2026-12-07
 
 What the first run in the real Claude and ChatGPT apps found (Maya's list and J's own run,

@@ -477,6 +477,8 @@ button.picked { border-color: var(--accent); }
     var a = { windows: draft.windows.map(function (w) { var o = { date: w.date }; if (w.start && w.end) { o.start = w.start; o.end = w.end; } return o; }) };
     ["event_type", "place_query", "place", "replaces_link_id"].forEach(function (k) { if (draft[k]) a[k] = draft[k]; });
     if (draft.limit) a.only_inside_my_hours = true;
+    // A change keeps the link's place unless the owner took it off here.
+    if (draft.remove_place && draft.replaces_link_id) a.remove_place = true;
     return a;
   }
   function createArgs() {
@@ -694,10 +696,10 @@ button.picked { border-color: var(--accent); }
     on("find", function (btn) {
       var q = document.getElementById("place-q").value.trim();
       if (!q) return document.getElementById("place-q").focus();
-      var before = snapshot(); draft.place_query = q; draft.place = "";
+      var before = snapshot(); draft.place_query = q; draft.place = ""; draft.remove_place = false;
       recheck(btn, before);
     });
-    on("no-place", function (btn) { var before = snapshot(); draft.place_query = ""; draft.place = ""; recheck(btn, before); });
+    on("no-place", function (btn) { var before = snapshot(); draft.place_query = ""; draft.place = ""; draft.remove_place = true; recheck(btn, before); });
   }
 
   // Change a made link: the same panel, on the link's own offer. It keeps its address.
