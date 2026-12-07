@@ -38,6 +38,7 @@ type mcpOfferIn struct {
 	PlaceQuery      string        `json:"place_query,omitempty" jsonschema:"for an in-person meeting: the place as the owner named it (\"Equator Coffee on Mission\"). The check looks it up and returns place_options"`
 	Place           string        `json:"place,omitempty" jsonschema:"for an in-person meeting: the option the owner picked, copied exactly from place_options. Never write an address yourself"`
 	AcceptEmpty     bool          `json:"accept_empty_windows,omitempty" jsonschema:"create only: set to true only after the owner agreed to go ahead although some windows offer no time (busy, for example). Without it such a link is not made or changed, so no day is dropped without the owner knowing"`
+	RemovePlace     bool          `json:"remove_place,omitempty" jsonschema:"when changing a link: true to take its place off. Otherwise a change keeps the link's place unless a new place is given"`
 	OnlyInsideHours bool          `json:"only_inside_my_hours,omitempty" jsonschema:"set to true when the owner wants the link kept to their usual hours: BookMeet trims each window to the times inside them, leaves out a stretch with nothing inside, and no approval is needed. Never trim times yourself"`
 	AskOwner        bool          `json:"ask_owner,omitempty" jsonschema:"only for apps that show no BookMeet cards, ignored otherwise. Create only: when some times are outside the owner's usual hours, send the owner the details (Telegram, or email without it) to confirm with their own tap. Only after the owner says yes to asking"`
 }
@@ -257,7 +258,25 @@ func (h *Handler) checkOffer(ctx context.Context, o *mcpOwner, in mcpOfferIn) (*
 	// the results, and the address always comes from the search, never from the model.
 	var placeOptions []string
 	place, placeUnverified := "", false
-	if q := strings.TrimSpace(in.PlaceQuery); q != "" {
+	// A change keeps the link's place unless the owner gives another or takes it off
+	// (Maya, 1.55.1): the place was found for the owner when the link was made, so it is
+	// not looked up again, and nobody is asked "which place?" twice.
+	kept := ""
+	if id := strings.TrimSpace(in.ReplacesLinkID); id != "" && !in.RemovePlace {
+		if l, err := h.personalLinks().Get(ctx, o.UserID, id); err == nil {
+			cur := strings.TrimSpace(l.PlaceAddress)
+			p, q := strings.TrimSpace(in.Place), strings.TrimSpace(in.PlaceQuery)
+			if cur != "" && (p == cur || (p == "" && (q == "" || q == cur))) {
+				kept = cur
+			}
+		}
+	}
+	if kept != "" {
+		if !et.AllowInPerson {
+			return nil, nil, nil, fmt.Errorf("the meeting type %q has no in-person option, and this link has a place. Tell the owner, and ask whether to take the place off (remove_place) or keep the meeting type", et.Name)
+		}
+		place = kept
+	} else if q := strings.TrimSpace(in.PlaceQuery); q != "" {
 		if !et.AllowInPerson {
 			return nil, nil, nil, fmt.Errorf("the meeting type %q has no in-person option. Tell the owner, and ask whether they want a different meeting type", et.Name)
 		}

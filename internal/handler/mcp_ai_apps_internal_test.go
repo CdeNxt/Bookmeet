@@ -6,6 +6,7 @@ package handler
 // is off.
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"strings"
@@ -199,5 +200,59 @@ func TestMCPLinks_aDayWithNothingIsNeverDroppedQuietly(t *testing.T) {
 	structured(t, callRaw(t, cs, "get_personal_link", map[string]any{"link_id": made.LinkID}), &l)
 	if len(l.Windows) != 2 || l.Windows[0].From != "09:00" {
 		t.Errorf("the link changed without the owner's yes: %+v", l.Windows)
+	}
+}
+
+// A change keeps the link's place (Maya's rerun of 1.55.1): the card and an agent that says
+// nothing about the place get the same place back, without a new search or a "which place?",
+// and only remove_place takes it off.
+func TestMCPLinks_aChangeKeepsThePlace(t *testing.T) {
+	f := newOwnerFixture(t)
+	if _, err := f.h.db.Exec(`UPDATE event_types SET allow_in_person = 1 WHERE id = ?`, f.etID); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("BOOKMEET_GOOGLE_PLACES_KEY", "test-key")
+	const cafe = "Equator Coffee, 2 Miller Ave, Mill Valley"
+	searches := 0
+	old := searchPlaces
+	searchPlaces = func(context.Context, string, string) ([]string, error) {
+		searches++
+		return []string{cafe, "Equator Coffee, 244 CA-1, Mill Valley"}, nil
+	}
+	t.Cleanup(func() { searchPlaces = old })
+	cs := connectCardApp(t, f.h)
+	a := offerArgs(3, "09:00", "11:00")
+	a["place_query"], a["place"] = "Equator Coffee Mill Valley", cafe
+	var made createPersonalLinkOut
+	structured(t, callRaw(t, cs, "create_personal_link", a), &made)
+	if made.URL == "" || made.Offer.Place != cafe {
+		t.Fatalf("made = %+v", made)
+	}
+	searches = 0
+	move := func(extra map[string]any) createPersonalLinkOut {
+		t.Helper()
+		c := offerArgs(3, "13:00", "15:00")
+		c["replaces_link_id"] = made.LinkID
+		for k, v := range extra {
+			c[k] = v
+		}
+		var out createPersonalLinkOut
+		structured(t, callRaw(t, cs, "create_personal_link", c), &out)
+		return out
+	}
+	for name, extra := range map[string]map[string]any{
+		"an agent says nothing about the place": nil,
+		"the card sends the link's own place":   {"place_query": cafe, "place": cafe},
+	} {
+		got := move(extra)
+		if !got.Replaced || got.Offer.Place != cafe || len(got.Offer.PlaceOptions) != 0 {
+			t.Errorf("%s: %+v", name, got.Offer)
+		}
+	}
+	if searches != 0 {
+		t.Errorf("the place was looked up again %d times", searches)
+	}
+	if got := move(map[string]any{"remove_place": true}); !got.Replaced || got.Offer.Place != "" {
+		t.Errorf("remove_place: %+v", got.Offer)
 	}
 }
