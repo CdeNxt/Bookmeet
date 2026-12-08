@@ -1,8 +1,9 @@
 # The operator's console and "Sign in as"
 
 The one place that looks across organisations. Owner's spec: `SPEC-1.28-and-friend-readiness`
-(Part B) and Part F in the vault. Code: `internal/orgs/console.go` (routes, central log and
-record), `console_tailnet.go` (the listener and who is let in), `console_handoff.go` (how a
+(Part B) and Part F in the vault. Code: `internal/orgs/console.go` (handlers, central log and
+record), `console_tailnet.go` (the listener, its doors and routes), `console_permissions.go`
+(the permission list), `console_staff.go` (staff, groups, the owner), `console_handoff.go` (how a
 "Sign in as" reaches a browser tab), `flags.go`, `invitations.go`,
 `internal/handler/support.go` (what one organisation answers, and the session itself),
 `frontend/src/routes/console`, `frontend/src/lib/console.ts`,
@@ -24,15 +25,15 @@ Code: `internal/orgs/console_tailnet.go`, tests `console_tailnet_test.go`, start
 - `BOOKMEET_CONSOLE=tailnet` opens a **second listener on `127.0.0.1` only**
   (`BOOKMEET_CONSOLE_PORT`, 3001 unless set). Unset: no listener, and nothing else changes.
   It needs organisations (`BOOKMEET_ORGANISATIONS=off` or demo mode: no console).
-- It serves the console and nothing else: `GET /` (to `/admin/console`), `GET /admin/console`
-  and `GET /admin/console/customers/{id}` (the admin app's page, marked as the console),
+- It serves the console and nothing else: `GET /` (to `/admin/console`), `GET /admin/console`,
+  `GET /admin/console/customers/{id}` and `GET /admin/console/staff` (the admin app's page,
+  marked as the console),
   `GET /admin/_app/…` and `/admin/favicon.svg` (real built files only, no page fallback), and
   the `/v1/console/*` routes listed under "Routes" below. No sign-in, no other `/v1`, no MCP,
   no booking pages.
 - **Who:** each request must carry exactly one `Tailscale-User-Login` header whose value
-  (lower-cased, trimmed) is `BOOKMEET_OPERATOR_EMAIL` or one of the comma-separated
-  `BOOKMEET_CONSOLE_LOGINS`. Everyone else gets a plain 404 for every address, built files
-  included. Adding a second person is that variable and a restart, no code.
+  (lower-cased, trimmed) is on the staff list ("Staff and permissions" below). Everyone else
+  gets a plain 404 for every address, built files included.
   `tailscale serve` removes any `Tailscale-User-*` header a caller sent and sets its own;
   it sets none for a tagged device, so a tagged device gets 404.
 - **The header is trusted only on that listener.** Nothing on the public listener reads it
@@ -57,10 +58,12 @@ Code: `internal/orgs/console_tailnet.go`, tests `console_tailnet_test.go`, start
   `default-src 'none'` with only its own files, and its one inline start-up script by hash
   (computed from the built page at start-up). Links to other sites (the web font) are taken
   out of the page there. Styles keep `'unsafe-inline'`: components set style attributes.
-- **A new route** goes in `tailnetRoutes` through `tailnetRoute` (which hands the handler
-  the Tailscale login, and refuses a request that did not come through the door), and in
-  `tailnetInventory` in the test, which fails otherwise. A route that changes something also
-  needs its own test of who may and what it writes.
+- **A new route** goes in `tailnetRoutes` through `mux.route(pattern, handler, permissions…)`
+  (which hands the handler who is asking, checks the permissions, and refuses a request that
+  did not come through the door), in `tailnetInventory` and in `routeNeeds`
+  (`console_staff_test.go`), whose tests fail otherwise. A route added any other way answers
+  nobody. A route that changes something also needs its own test of who may and what it
+  writes.
 - **The operator log records the Tailscale login.** Handlers get it as `operator`, so
   `support_log.operator` and `console_actions.operator` are the login of whoever acted, not
   the configured address. Every
@@ -89,35 +92,70 @@ Cloudflare Access lets only the listed emails through (Jonah's #devops step 2). 
   RS256-signed by a current key of the team (`BOOKMEET_CF_ACCESS_TEAM_DOMAIN`, keys from
   `/cdn-cgi/access/certs`, re-read hourly or on an unknown key id, at most every 30 s),
   `aud` holding `BOOKMEET_CF_ACCESS_AUD`, `iss` the team, not expired, not before `nbf`,
-  and an `email` on the console's list. Anything else is the same 404. The token is never
-  logged and never reaches a handler. Missing team or audience: no console.
+  and an `email` on the staff list. Anything else is the same 404. The token is never
+  logged and never reaches a handler. Missing team or audience: no console. Cloudflare
+  Access itself lets in `@tokamaklabs.app` addresses only (F2 §6), so **everyone on
+  production's staff list, the owner included, needs such an address**.
 - `BOOKMEET_CONSOLE_HOST` (for example `console.bookmeet.date`) serves the console on the
   public listener for that host alone (`withConsoleHost`), because Cloudflare reaches the
   public app. Every other host (bookmeet.date, bookmeet.fly.dev) is the customer app, which
   has no console; that host without a good stamp is 404 on everything.
 - Keys are trusted for an hour at most; when they cannot be read again the door fails
   closed (404 for everyone) until Cloudflare answers. Emails compare without case.
-- `deploy.sh production` stops while any of `BOOKMEET_CONSOLE`, `BOOKMEET_CONSOLE_HOST`,
-  `BOOKMEET_CF_ACCESS_TEAM_DOMAIN`, `BOOKMEET_CF_ACCESS_AUD` is missing on production (Fly
+- `deploy.sh production` stops while any of `BOOKMEET_OPERATOR_EMAIL`, `BOOKMEET_CONSOLE`,
+  `BOOKMEET_CONSOLE_HOST`, `BOOKMEET_CF_ACCESS_TEAM_DOMAIN`, `BOOKMEET_CF_ACCESS_AUD` is
+  missing on production (Fly
   secret names or fly.toml `[env]`). Order: Jonah's Access app and Fly's certificate, then
   the settings, then the release.
 - Staging keeps `tailnet`. The page says "Over Cloudflare as …" from `whoami`'s `door`.
 - Tests: `console_cloudflare_test.go` (forged key, wrong audience or issuer, expired, no
   header, wrong email, `alg none`, HS256, swapped claims, two tokens, the public listener).
 
-## Who the operator is
-- Whoever `tailscale serve` names in `Tailscale-User-Login`, when that login is
-  `BOOKMEET_OPERATOR_EMAIL` or in `BOOKMEET_CONSOLE_LOGINS` (above). Nothing else: being the
-  owner of organisation 1 and signed in to the customer app is not being the operator.
+## Staff and permissions (F2)
+Who the door names (Tailscale or Cloudflare) is looked up in the central staff list **on
+every request**; nothing is remembered between requests. Being the owner of organisation 1
+and signed in to the customer app is nothing here.
+
+- **The list of permissions** is `consoleAreas` (`console_permissions.go`): a row per area,
+  its actions as checkboxes (`customers.view`, `features.edit`, …). The Staff screen draws
+  from it. **A new console area adds its row there**; it is then the owner's and nobody
+  else's until ticked.
+- **Not on the list: 404. On it without a route's permission: 403 "Not allowed".** Hiding a
+  button is not the check. Acting on a customer also needs `customers.view`; a screen's
+  actions also need that screen's `view`; one account's feature switch needs both.
+- **Answers are narrowed too.** A customer page carries switches only with `features.view`,
+  logs only with `supportlog.view`. **Without `contacts.view` no answer carries a customer's
+  email address** (fields emptied, addresses typed into names blanked, search does not match
+  addresses). A new answer with a customer's address in it goes through `consoleViewer`
+  (`address`, `text`, `user`) and into `TestStaff_contactDetailsAreHidden`. "Sign in as"
+  opens the person's own account, addresses included: that is its own box.
+- **Groups** are named sets of boxes. A person's own ticks and unticks are stored only where
+  they differ from the group (what the screen marks); when a group comes to say the same,
+  the difference is dropped. Deleting a group takes what it gave from its members.
+- **The owner** is recorded once from `BOOKMEET_OPERATOR_EMAIL` (at start), holds every
+  permission including ones added later, and no route can change or remove them. Changing
+  the setting later does not move the owner (the server log says they differ); moving it is
+  a hand edit of `console_staff` in the central database. No owner: no console.
+- **Giving:** nobody gives a box they do not hold; only the owner gives `staff.*`. Taking
+  away needs only the staff permission for the action.
+- **Losing `signinas.use`** (removal, untick, group change or delete) ends that person's
+  open "Sign in as" sessions and unused codes (`endSupportNoLongerAllowed`).
+- Every change is a row in `console_staff_log` (who, what, before, after, when), written in
+  the same transaction as the change, and shown on the Staff screen.
+- Not built: limiting a person to certain customers (F2 §7). It would be a second check in
+  `Manager.customer` and the lists, beside the permission.
 - `BOOKMEET_OPERATOR_EMAIL` still marks organisation 1 as the operator's own
   (`SetOperator`, on organisation 1 alone), which is what `OperatorsSettings` guards.
 
 ## Routes (the manager's own, not in an organisation's route table)
-All on the console's listener, through `tailnetRoute`, in `tailnetInventory`:
+All on the console's listener, through `mux.route`, in `tailnetInventory` (each route's
+permissions: `routeNeeds` in `console_staff_test.go`):
 
 | Route | Does |
 |---|---|
-| `GET /v1/console/whoami` | The login the door accepted |
+| `GET /v1/console/whoami` | The login the door accepted, and what it may do |
+| `GET`, `POST /v1/console/staff`, `PUT`, `DELETE /v1/console/staff/{id}` | The staff list, groups and record of changes; add, change, remove a person |
+| `POST /v1/console/groups`, `PUT`, `DELETE /v1/console/groups/{id}` | Make, change, delete a group |
 | `GET /v1/console/customers?q=` | Every account: name, owner, people count, created, last active, where its mail goes from. **Search is on the server**: `q` matches the account's name or any person's name or email, case-insensitive; `matched` says which people matched. Also the BookMeet sender's status |
 | `GET /v1/console/customers/{id}` | One customer: the same facts, each person (name, email, role, what they have connected, their feature switches, whether they sign in with a password), the account's features, its "Sign in as" log and the console's record for it |
 | `PUT /v1/console/customers/{id}/people/{user}/flags` | One person's own switch for a feature: `{"flag", "state": "on" \| "off" \| "default"}` |

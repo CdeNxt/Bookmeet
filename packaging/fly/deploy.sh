@@ -66,10 +66,11 @@ if [ "$target" = production ]; then
   # Production's console sits behind Cloudflare Access (J, 2026-12-07). Without its settings
   # this release has no console at all, so it waits until Jonah's Access app and Fly's
   # certificate are in place and the settings are set: on fly.toml's [env] or as Fly
-  # secrets (names only are read here, never values).
+  # secrets (names only are read here, never values). BOOKMEET_OPERATOR_EMAIL is who the
+  # console's owner is recorded as at the first start: without it nobody is on the staff list.
   if [ -f internal/orgs/console_cloudflare.go ]; then
     have="$(fly secrets list --app "$app" --json 2>/dev/null || true) $(sed -n '/^\[env\]/,/^\[/p' "$config")"
-    for name in BOOKMEET_CONSOLE BOOKMEET_CONSOLE_HOST BOOKMEET_CF_ACCESS_TEAM_DOMAIN BOOKMEET_CF_ACCESS_AUD; do
+    for name in BOOKMEET_OPERATOR_EMAIL BOOKMEET_CONSOLE BOOKMEET_CONSOLE_HOST BOOKMEET_CF_ACCESS_TEAM_DOMAIN BOOKMEET_CF_ACCESS_AUD; do
       case "$have" in
         *"\"$name\""*|*"$name ="*|*"$name="*) ;;
         *) echo "Production has no $name. Set the console's Cloudflare settings first (docs/agent-notes/operator-console.md)." >&2; exit 1 ;;

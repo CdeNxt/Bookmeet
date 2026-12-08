@@ -11,6 +11,26 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ## [Unreleased]
 
+## [Bookmeet 1.57.0] - 2026-12-08
+
+### Added
+- **Console staff and permissions** (J, 2026-12-08, Part F2). The console has its own staff
+  list, kept centrally. Each person's access is a set of checkboxes from one list in the code
+  (customers, contact details, feature switches, password resets, "Sign in as", support log,
+  invitations, staff and groups). Groups are saved sets of boxes that change every member; a
+  person can differ box by box, and the screen marks where. The owner is recorded from
+  `BOOKMEET_OPERATOR_EMAIL` at the first start, holds everything and cannot be changed in the
+  console. Nobody can give a box they lack, and only the owner gives "Staff and groups".
+  Checked on the server on every request: not on the list is 404, without the permission
+  "Not allowed". Every change is logged with before and after, on the new Staff screen.
+- Without "Customer contact details: view", no console page or answer carries a customer's
+  email address, and search does not match on addresses.
+- Taking "Sign in as" away from someone, or removing them, ends the sessions they have open.
+
+### Changed
+- **`BOOKMEET_CONSOLE_LOGINS` is no longer read.** Add people on the console's Staff screen.
+- The production release script also waits for `BOOKMEET_OPERATOR_EMAIL`.
+
 ## [Bookmeet 1.56.0] - 2026-12-07
 
 ### Changed
