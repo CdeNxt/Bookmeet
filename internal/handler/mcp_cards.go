@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/subtle"
 	_ "embed"
 	"encoding/hex"
@@ -15,7 +16,6 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/calnode/calnode/internal/booking"
-	"github.com/calnode/calnode/internal/buildinfo"
 	"github.com/calnode/calnode/internal/personallink"
 )
 
@@ -46,10 +46,13 @@ const (
 	approvalKeyMeta  = "bookmeet/approvalKey"
 )
 
-// The card's address carries the version: ChatGPT keeps a card it has already fetched, so
-// a release needs a new address or friends go on seeing the old card until they press
-// Refresh. An app can also hold an old tool list, so every earlier address still answers,
-// with today's card.
+// The card's address carries a short hash of the card itself (1.55.5; the version before):
+// ChatGPT keeps a card it has already fetched, so a changed card needs a new address or
+// friends go on seeing the old one until they press Refresh. From the contents, a changed
+// card can never keep an old address, and a release that leaves the card alone keeps it,
+// so apps have nothing to fetch again. An app can also hold an old tool list, so every
+// earlier address (card.html, card-<version>.html, card-<hash>.html) still answers, with
+// today's card.
 const (
 	mcpCardURIVersions = "ui://bookmeet/card-{version}.html"
 	mcpCardURIBefore   = "ui://bookmeet/card.html" // up to 1.55.2
@@ -58,15 +61,13 @@ const (
 	mcpCardSays = "BookMeet's card already shows the whole result (the offer, the link, the calendar, the booking or the approval) with its own buttons. Don't repeat it or draw your own version; one short line at most."
 )
 
-// mcpCardURI is this build's card address.
-func mcpCardURI() string {
-	v := strings.Map(func(r rune) rune {
-		if r == '.' || r == '-' || (r >= '0' && r <= '9') || (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') {
-			return r
-		}
-		return '-'
-	}, buildinfo.Version)
-	return strings.Replace(mcpCardURIVersions, "{version}", v, 1)
+// mcpCardURI is the card's address: what the app fetches, named by what it holds (the page
+// and the description ChatGPT is given with it).
+func mcpCardURI() string { return mcpCardURIFor(mcpCardHTML, mcpCardSays) }
+
+func mcpCardURIFor(page, says string) string {
+	sum := sha256.Sum256([]byte(page + "\x00" + says))
+	return strings.Replace(mcpCardURIVersions, "{version}", hex.EncodeToString(sum[:])[:12], 1)
 }
 
 // withCard attaches the card to a tool.

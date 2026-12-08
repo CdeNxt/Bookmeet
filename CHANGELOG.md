@@ -32,6 +32,15 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
   `BOOKMEET_CONSOLE=tailnet` and Tailscale there is then no console at all.
 - For accounts on the shared service a person's own feature switch, set from the console,
   now comes before the account's.
+## [Bookmeet 1.55.5] - 2026-12-07
+
+### Changed
+- **The card's address comes from the card itself** (Maya's note on 1.55.3): a short hash of
+  the card, not the version. A changed card always gets a new address, so ChatGPT fetches it;
+  a release that leaves the card alone keeps the address. Every earlier address still answers.
+- **BookMeet says it is a modified fork of Calnode** (README, MODIFICATIONS.md, and a notice in
+  each file changed from Calnode; Apache-2.0 section 4(b)). Nothing a user sees changes.
+
 ## [Bookmeet 1.55.4] - 2026-12-07
 
 ### Changed

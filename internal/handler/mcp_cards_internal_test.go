@@ -103,15 +103,24 @@ func TestMCPCards_theCardIsServedAndOwnerApproveIsAppOnly(t *testing.T) {
 
 // Each version has its own card address, so an app cannot keep showing the last release's
 // card, and an app still holding an older tool list is answered, not left blank.
-func TestMCPCards_theAddressCarriesTheVersionAndOldOnesStillAnswer(t *testing.T) {
+func TestMCPCards_theAddressCarriesTheCardsHashAndOldOnesStillAnswer(t *testing.T) {
+	// The address follows the card, not the version: a release that leaves the card alone
+	// keeps it, and any change to the page or its description gives a new one.
 	was := buildinfo.Version
 	t.Cleanup(func() { buildinfo.Version = was })
+	first := mcpCardURI()
 	buildinfo.Version = "9.8.7"
+	if got := mcpCardURI(); got != first {
+		t.Errorf("a new version with the same card moved the address: %s, then %s", first, got)
+	}
+	if !strings.HasPrefix(first, "ui://bookmeet/card-") || !strings.HasSuffix(first, ".html") || len(first) != len("ui://bookmeet/card-")+12+len(".html") {
+		t.Errorf("address = %s", first)
+	}
+	if mcpCardURIFor(mcpCardHTML+" ", mcpCardSays) == first || mcpCardURIFor(mcpCardHTML, mcpCardSays+" ") == first {
+		t.Error("a changed card or description kept the old address")
+	}
 	f := newOwnerFixture(t)
 	cs := connectCardApp(t, f.h)
-	if got := mcpCardURI(); got != "ui://bookmeet/card-9.8.7.html" {
-		t.Fatalf("address = %s", got)
-	}
 	tools, err := cs.ListTools(context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -125,7 +134,7 @@ func TestMCPCards_theAddressCarriesTheVersionAndOldOnesStillAnswer(t *testing.T)
 	if err != nil || len(listed.Resources) != 1 || listed.Resources[0].URI != mcpCardURI() {
 		t.Fatalf("resources/list: %v %+v; want today's card alone", err, listed)
 	}
-	for _, uri := range []string{mcpCardURI(), "ui://bookmeet/card.html", "ui://bookmeet/card-1.55.3.html", "ui://bookmeet/card-dev.html"} {
+	for _, uri := range []string{mcpCardURI(), "ui://bookmeet/card.html", "ui://bookmeet/card-1.55.3.html", "ui://bookmeet/card-1.55.4.html", "ui://bookmeet/card-dev.html"} {
 		res, err := cs.ReadResource(context.Background(), &mcp.ReadResourceParams{URI: uri})
 		if err != nil || len(res.Contents) != 1 {
 			t.Errorf("%s: %v", uri, err)
