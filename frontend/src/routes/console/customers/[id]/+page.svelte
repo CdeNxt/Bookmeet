@@ -8,7 +8,7 @@
 	import { Switch } from '$lib/components/ui/switch';
 	import { toast } from 'svelte-sonner';
 	import { consoleDoor } from '$lib/console-door';
-	import { type Customer, type Flags, type Person, when, mailLabel, logEnding } from '$lib/console';
+	import { type Customer, type Flags, type Person, consoleMe, can, nameAndAddress, when, mailLabel, logEnding } from '$lib/console';
 
 	// One customer: the account, its people, what each has connected (by kind only), their
 	// feature switches, and what was done from the console. Only on the console's own
@@ -19,13 +19,17 @@
 	let loading = $state(consoleDoor);
 	let customer = $state<Customer | null>(null);
 	let saving = $state('');
+	let refused = $state(false);
+	// What is drawn follows the boxes ticked for this person; the server checks each request.
+	const has = (perm: string) => can($consoleMe, perm);
 
 	onMount(async () => {
 		if (!consoleDoor) return;
 		try {
 			customer = await api.get<Customer>(url);
-		} catch {
+		} catch (e: any) {
 			customer = null;
+			refused = e.status === 403;
 		} finally {
 			loading = false;
 		}
@@ -79,7 +83,7 @@
 			notice = {
 				kind: 'done',
 				title: 'Password-reset email sent',
-				text: `Sent to ${out.to}. The link in it works once, for one hour. You never see the link or the password.`
+				text: `Sent to ${out.to || p.name}. The link in it works once, for one hour. You never see the link or the password.`
 			};
 		} catch (e: any) {
 			notice = { kind: 'refused', title: 'No email was sent', text: e.message ?? 'The email could not be sent.' };
@@ -145,7 +149,7 @@
 	<p class="py-8 text-sm text-muted-foreground">Loading…</p>
 {:else if !customer}
 	<div class="rounded-lg border bg-card p-8 text-center">
-		<p class="text-sm font-medium">Page not found</p>
+		<p class="text-sm font-medium">{refused ? 'Not allowed' : 'Page not found'}</p>
 		{#if consoleDoor}
 			<a href={`${base}/console`} class={buttonVariants({ variant: 'outline', size: 'sm' }) + ' mt-4'}>Back to all accounts</a>
 		{/if}
@@ -163,7 +167,7 @@
 	<dl class="mb-8 grid gap-x-6 gap-y-3 rounded-lg border bg-card p-4 text-sm sm:grid-cols-2">
 		<div class="min-w-0">
 			<dt class="text-xs text-muted-foreground">Owner</dt>
-			<dd class="break-words">{customer.owner ? `${customer.owner.name} (${customer.owner.email})` : 'none'}</dd>
+			<dd class="break-words">{customer.owner ? nameAndAddress(customer.owner) : 'none'}</dd>
 		</div>
 		<div>
 			<dt class="text-xs text-muted-foreground">People</dt>
@@ -214,30 +218,34 @@
 				<div class="flex flex-wrap items-start justify-between gap-x-4 gap-y-3 border-b p-4">
 					<div class="min-w-0">
 						<p class="break-words font-medium">{p.name}</p>
-						<p class="break-words text-xs text-muted-foreground">{p.email} · {p.role}</p>
+						<p class="break-words text-xs text-muted-foreground">{p.email ? `${p.email} · ` : ''}{p.role}</p>
 						<p class="mt-1 break-words text-xs text-muted-foreground">
 							Connected: {p.connected.length ? p.connected.join(', ') : 'nothing'}
 						</p>
 					</div>
 					<div class="flex flex-wrap gap-2">
-						<Button
-							variant="outline"
-							size="sm"
-							disabled={saving !== ''}
-							onclick={() => {
-								chosen = p;
-								resetOpen = true;
-							}}>Send password reset</Button
-						>
-						<Button
-							variant="outline"
-							size="sm"
-							disabled={saving !== ''}
-							onclick={() => {
-								chosen = p;
-								signInOpen = true;
-							}}>Sign in as</Button
-						>
+						{#if has('resets.send')}
+							<Button
+								variant="outline"
+								size="sm"
+								disabled={saving !== ''}
+								onclick={() => {
+									chosen = p;
+									resetOpen = true;
+								}}>Send password reset</Button
+							>
+						{/if}
+						{#if has('signinas.use')}
+							<Button
+								variant="outline"
+								size="sm"
+								disabled={saving !== ''}
+								onclick={() => {
+									chosen = p;
+									signInOpen = true;
+								}}>Sign in as</Button
+							>
+						{/if}
 					</div>
 				</div>
 				<div class="divide-y">
@@ -258,13 +266,13 @@
 									<Button
 										variant="ghost"
 										size="sm"
-										disabled={saving !== ''}
+										disabled={saving !== '' || !has('features.edit')}
 										onclick={() => setPersonFlag(p, f.key, 'default')}>{first ? 'Clear' : 'Follow account'}</Button
 									>
 								{/if}
 								<Switch
 									checked={f.on}
-									disabled={saving !== ''}
+									disabled={saving !== '' || !has('features.edit')}
 									aria-label={`${flagName[f.key] ?? f.key} for ${p.name}`}
 									onCheckedChange={(v) => setPersonFlag(p, f.key, v ? 'on' : 'off')}
 								/>
@@ -296,7 +304,7 @@
 					<Switch
 						class="shrink-0"
 						checked={customer.account.on[flag.key]}
-						disabled={saving !== ''}
+						disabled={saving !== '' || !has('features.edit')}
 						aria-label={`${flag.name} for ${customer.name}`}
 						onCheckedChange={(v) => setAccountFlag(flag.key, v)}
 					/>
@@ -305,6 +313,7 @@
 		</div>
 	{/if}
 
+	{#if has('supportlog.view')}
 	<h2 class="mb-3 mt-10 text-sm font-semibold uppercase tracking-wide text-muted-foreground">Sign in as: log for this account</h2>
 	{#if customer.log.length === 0}
 		<div class="rounded-lg border bg-card p-6 text-center">
@@ -315,7 +324,7 @@
 			{#each customer.log as entry}
 				<div class="p-4">
 					<p class="break-words text-sm">
-						<span class="font-medium">{entry.user_email}</span>
+						<span class="font-medium">{entry.user_email || entry.user_name || 'Someone'}</span>
 						<span class="text-muted-foreground">· by {entry.operator}</span>
 					</p>
 					<p class="mt-0.5 text-xs text-muted-foreground">Started: {when(entry.started_at)} · {logEnding(entry)}</p>
@@ -335,19 +344,20 @@
 				<div class="p-4">
 					<p class="break-words text-sm">
 						<span class="font-medium">{actionLabel[a.action] ?? a.action}</span>
-						<span class="text-muted-foreground">· {actionText(a.detail)}{a.user_email ? ` · for ${a.user_email}` : ''}</span>
+						<span class="text-muted-foreground">· {actionText(a.detail)}{a.user_email || a.user_name ? ` · for ${a.user_email || a.user_name}` : ''}</span>
 					</p>
 					<p class="mt-0.5 break-words text-xs text-muted-foreground">Done: {when(a.at)} · by {a.operator}</p>
 				</div>
 			{/each}
 		</div>
 	{/if}
+	{/if}
 {/if}
 
 <ConfirmDialog
 	bind:open={signInOpen}
 	title={`Sign in as ${chosen?.name ?? 'this person'}?`}
-	description={`Their BookMeet opens in a new tab, as ${chosen?.email ?? 'them'} in ${customer?.name ?? 'their account'}. You will see and can change what they can. It is written to the log, ends after 60 minutes, and never reaches their password, AI apps or Telegram.`}
+	description={`Their BookMeet opens in a new tab, as ${chosen?.email || chosen?.name || 'them'} in ${customer?.name ?? 'their account'}. You will see and can change what they can. It is written to the log, ends after 60 minutes, and never reaches their password, AI apps or Telegram.`}
 	confirmText="Sign in as"
 	cancelText="Back"
 	onConfirm={signInAs}
@@ -356,7 +366,7 @@
 <ConfirmDialog
 	bind:open={resetOpen}
 	title={`Send ${chosen?.name ?? 'this person'} a password-reset email?`}
-	description={`BookMeet emails ${chosen?.email ?? 'them'} the same link as "Forgot password" on the sign-in page. It works once, for one hour. You do not see the link and cannot set the password.`}
+	description={`BookMeet emails ${chosen?.email || 'them'} the same link as "Forgot password" on the sign-in page. It works once, for one hour. You do not see the link and cannot set the password.`}
 	confirmText="Send email"
 	cancelText="Back"
 	onConfirm={sendReset}

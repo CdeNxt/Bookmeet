@@ -1,3 +1,4 @@
+import { writable } from 'svelte/store';
 import { whenWords } from '$lib/personal-links';
 
 // What the operator console's own listener answers (internal/orgs/console.go). These
@@ -21,10 +22,61 @@ export type Flag = { key: string; name: string; description: string; uses_bookme
 export type FlagAccount = { id: number; name: string; on: Record<string, boolean>; own: Record<string, boolean> };
 export type Flags = { flags: Flag[]; all_accounts: Record<string, boolean>; accounts: FlagAccount[] };
 
+// ── who is using the console, and what they may do ──
+// A hint for what to draw. The server checks every request against its staff list.
+
+export type ConsoleMe = { login: string; door: string; owner: boolean; permissions: string[] };
+export const consoleMe = writable<ConsoleMe | null>(null);
+export const can = (me: ConsoleMe | null, perm: string): boolean => me?.permissions.includes(perm) ?? false;
+
+export type PermissionArea = { key: string; label: string; actions: string[] };
+export const permKey = (area: string, action: string) => `${area}.${action}`;
+export const actionWord = (action: string) => action.charAt(0).toUpperCase() + action.slice(1);
+
+/** "customers.view" as "Customers: view". */
+export function permWords(areas: PermissionArea[], perm: string): string {
+	const [area, action] = perm.split('.');
+	return `${areas.find((a) => a.key === area)?.label ?? area}: ${action}`;
+}
+
+export type StaffMember = {
+	id: number;
+	email: string;
+	owner: boolean;
+	group_id: number;
+	overrides: Record<string, boolean>;
+	permissions: string[];
+};
+export type StaffGroup = { id: number; name: string; permissions: string[]; members: number };
+type StaffState = { name?: string; group?: string; permissions: string[]; members?: string[] };
+export type StaffLogEntry = {
+	actor: string;
+	action:
+		| 'owner_created'
+		| 'staff_added'
+		| 'staff_changed'
+		| 'staff_removed'
+		| 'group_created'
+		| 'group_changed'
+		| 'group_deleted';
+	target: string;
+	before: StaffState | null;
+	after: StaffState | null;
+	at: string;
+};
+export type StaffPage = {
+	areas: PermissionArea[];
+	staff: StaffMember[];
+	groups: StaffGroup[];
+	log: StaffLogEntry[];
+	you: { login: string; owner: boolean; permissions: string[]; grantable: string[] };
+};
+
 export type LogEntry = {
 	operator: string;
 	organisation: number;
 	organisation_name: string;
+	user_name: string;
 	user_email: string;
 	started_at: string;
 	ended_at: string;
@@ -37,7 +89,10 @@ export type Person = ConsoleUser & {
 	password_sign_in: boolean;
 };
 
-export type ConsoleAction = { operator: string; action: string; user_email: string; detail: string; at: string };
+export type ConsoleAction = { operator: string; action: string; user_name: string; user_email: string; detail: string; at: string };
+
+/** A person as "Name (address)", or the name alone for someone without contact details. */
+export const nameAndAddress = (u: { name: string; email: string }) => (u.email ? `${u.name} (${u.email})` : u.name);
 
 export type Customer = Account & {
 	people: Person[];

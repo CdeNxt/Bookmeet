@@ -9,7 +9,7 @@
 	import { Label } from '$lib/components/ui/label';
 	import { toast } from 'svelte-sonner';
 	import { consoleDoor } from '$lib/console-door';
-	import { type Account, type Flags, type LogEntry, when, mailLabel, logEnding } from '$lib/console';
+	import { type Account, type Flags, type LogEntry, consoleMe, can, nameAndAddress, when, logEnding } from '$lib/console';
 
 	// The console lives on its own listener, over Tailscale. In the customer app this
 	// address is a page that is not there: nothing is asked of the server.
@@ -26,6 +26,11 @@
 
 	let loading = $state(consoleDoor);
 	let allowed = $state(consoleDoor);
+	// What is drawn follows the boxes ticked for this person; the server checks each request.
+	const has = (perm: string) => can($consoleMe, perm);
+	const nothing = $derived(
+		!['customers.view', 'invitations.view', 'features.view', 'supportlog.view'].some((p) => can($consoleMe, p))
+	);
 	let customers = $state<Account[]>([]);
 	let total = $state(0);
 	let sender = $state<Sender | null>(null);
@@ -63,11 +68,19 @@
 
 	onMount(async () => {
 		if (!consoleDoor) return;
+		// The layout asked who this is before drawing the page. Nobody: not on the list.
+		if (!$consoleMe) {
+			allowed = false;
+			loading = false;
+			return;
+		}
 		try {
-			await load('');
-			log = (await api.get<{ log: LogEntry[] }>('/v1/console/support/log')).log ?? [];
-			flags = await api.get<Flags>('/v1/console/flags');
-			invitations = (await api.get<{ invitations: Invitation[] }>('/v1/console/invitations')).invitations ?? [];
+			if (has('customers.view')) await load('');
+			if (has('supportlog.view')) log = (await api.get<{ log: LogEntry[] }>('/v1/console/support/log')).log ?? [];
+			if (has('features.view')) flags = await api.get<Flags>('/v1/console/flags');
+			if (has('invitations.view')) {
+				invitations = (await api.get<{ invitations: Invitation[] }>('/v1/console/invitations')).invitations ?? [];
+			}
 		} catch {
 			// Everyone the listener does not know gets "not found": say no more than that.
 			allowed = false;
@@ -151,13 +164,20 @@
 	<div class="rounded-lg border bg-card p-8 text-center">
 		<p class="text-sm font-medium">Page not found</p>
 	</div>
+{:else if nothing}
+	<div class="rounded-lg border bg-card p-8 text-center">
+		<p class="text-sm font-medium">
+			{has('staff.view') ? 'Your access is to the staff list: use Staff at the top.' : 'Nothing is ticked for you here yet.'}
+		</p>
+		{#if !has('staff.view')}
+			<p class="mt-1 text-sm text-muted-foreground">Ask the console's owner for the access you need.</p>
+		{/if}
+	</div>
 {:else}
+	{#if has('customers.view')}
 	<div class="mb-6">
 		<h1 class="text-2xl font-semibold tracking-tight">Customers</h1>
-		<p class="mt-1 text-sm text-muted-foreground">
-			Every BookMeet account. Open one to see its people, switch a feature, send a password-reset
-			email or sign in as someone.
-		</p>
+		<p class="mt-1 text-sm text-muted-foreground">Every BookMeet account. Open one to see its people.</p>
 	</div>
 
 	{#if sender && !sender.set}
@@ -178,7 +198,7 @@
 		<Input
 			id="customer-search"
 			type="search"
-			placeholder="Account name, a person's name or email address"
+			placeholder={has('contacts.view') ? "Account name, a person's name or email address" : "Account name or a person's name"}
 			autocomplete="off"
 			bind:value={q}
 			oninput={onSearch}
@@ -213,7 +233,7 @@
 							{/if}
 						</p>
 						<p class="mt-0.5 break-words text-xs text-muted-foreground">
-							Owner: {c.owner ? `${c.owner.name} (${c.owner.email})` : 'none'} · {c.members}
+							Owner: {c.owner ? nameAndAddress(c.owner) : 'none'} · {c.members}
 							{c.members === 1 ? 'person' : 'people'}
 						</p>
 						<p class="mt-0.5 text-xs text-muted-foreground">
@@ -221,7 +241,7 @@
 						</p>
 						{#if c.matched?.length}
 							<p class="mt-1 break-words text-xs">
-								Found: {c.matched.map((u) => `${u.name} (${u.email})`).join(', ')}
+								Found: {c.matched.map(nameAndAddress).join(', ')}
 							</p>
 						{/if}
 					</a>
@@ -229,12 +249,15 @@
 			{/each}
 		</ul>
 	{/if}
+	{/if}
 
+	{#if has('invitations.view')}
 	<h2 class="mb-1 mt-10 text-sm font-semibold uppercase tracking-wide text-muted-foreground">Invitations</h2>
 	<p class="mb-3 text-sm text-muted-foreground">
 		An invitation is a link that lets one person create their own account, with the address you give
 		here. It works once, for 14 days. BookMeet sends nothing: you pass the link on yourself.
 	</p>
+	{#if has('invitations.create')}
 	<form class="rounded-lg border bg-card p-4" onsubmit={invite}>
 		<div class="grid gap-4 sm:grid-cols-2">
 			<div class="space-y-1.5">
@@ -248,6 +271,7 @@
 		</div>
 		<Button type="submit" class="mt-4" disabled={inviting}>{inviting ? 'Making…' : 'Make invitation link'}</Button>
 	</form>
+	{/if}
 	{#if newLink}
 		<div class="mt-4 rounded-lg border border-emerald-300 bg-emerald-50 p-4 text-sm text-emerald-950 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-50" role="status">
 			<p class="font-medium">Copy this link now. It is not shown again.</p>
@@ -261,9 +285,9 @@
 				<div class="flex items-center justify-between gap-4 px-4 py-3">
 					<div class="min-w-0">
 						<p class="truncate text-sm font-medium">{i.name}</p>
-						<p class="break-words text-xs text-muted-foreground">{i.email} · {invitationState(i)}</p>
+						<p class="break-words text-xs text-muted-foreground">{i.email ? `${i.email} · ` : ''}{invitationState(i)}</p>
 					</div>
-					{#if i.status === 'waiting'}
+					{#if i.status === 'waiting' && has('invitations.delete')}
 						<Button
 							variant="outline"
 							size="sm"
@@ -277,6 +301,7 @@
 				</div>
 			{/each}
 		</div>
+	{/if}
 	{/if}
 
 	{#if flags}
@@ -298,7 +323,7 @@
 					<Switch
 						class="shrink-0"
 						checked={flags.all_accounts[flag.key]}
-						disabled={saving !== ''}
+						disabled={saving !== '' || !has('features.edit')}
 						aria-label={`${flag.name} for all accounts`}
 						onCheckedChange={(v) => setAllAccounts(flag.key, v)}
 					/>
@@ -307,6 +332,7 @@
 		</div>
 	{/if}
 
+	{#if has('supportlog.view')}
 	<h2 class="mb-3 mt-10 text-sm font-semibold uppercase tracking-wide text-muted-foreground">Sign in as: log</h2>
 	{#if log.length === 0}
 		<div class="rounded-lg border bg-card p-6 text-center">
@@ -317,7 +343,7 @@
 			{#each log as entry}
 				<div class="p-4">
 					<p class="break-words text-sm">
-						<span class="font-medium">{entry.user_email}</span>
+						<span class="font-medium">{entry.user_email || entry.user_name || 'Someone'}</span>
 						<span class="text-muted-foreground">· {entry.organisation_name} · by {entry.operator}</span>
 					</p>
 					<p class="mt-0.5 text-xs text-muted-foreground">
@@ -326,6 +352,7 @@
 				</div>
 			{/each}
 		</div>
+	{/if}
 	{/if}
 {/if}
 

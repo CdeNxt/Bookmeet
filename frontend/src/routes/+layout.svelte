@@ -16,6 +16,7 @@
 	import SupportBanner from '$lib/components/support-banner.svelte';
 	import BookingLinkBar from '$lib/components/booking-link-bar.svelte';
 	import { consoleDoor } from '$lib/console-door';
+	import { type ConsoleMe, consoleMe, can } from '$lib/console';
 	import type { Snippet } from 'svelte';
 
 	let { children }: { children: Snippet } = $props();
@@ -31,7 +32,7 @@
 	let version = $state('');
 	// On the operator console's own listener (over Tailscale) there is no customer app:
 	// no sign-in, no navigation, only the console page. Who is asking comes from Tailscale.
-	let consoleLogin = $state('');
+	const consoleLogin = $derived($consoleMe?.login ?? '');
 	let consoleVia = $state('Tailscale');
 	// Set to the person's name once a "Sign in as" session is ended from its banner.
 	let supportClosed = $state('');
@@ -168,8 +169,8 @@
 	onMount(async () => {
 		if (consoleDoor) {
 			try {
-				const who = await api.get<{ login: string; door: string }>('/v1/console/whoami');
-				consoleLogin = who.login;
+				const who = await api.get<ConsoleMe>('/v1/console/whoami');
+				consoleMe.set(who);
 				consoleVia = who.door === 'cloudflare' ? 'Cloudflare' : 'Tailscale';
 			} catch {
 				// The page says "not found" on its own when the server refuses.
@@ -322,7 +323,12 @@
 	<div class="flex h-full flex-col">
 		<header class="border-b border-border bg-background">
 			<div class="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-3 md:px-8">
-				<a href={`${base}/console`} class="text-sm font-semibold">BookMeet console</a>
+				<div class="flex items-center gap-3">
+					<a href={`${base}/console`} class="text-sm font-semibold">BookMeet console</a>
+					{#if can($consoleMe, 'staff.view')}
+						<a href={`${base}/console/staff`} class={buttonVariants({ variant: 'outline', size: 'sm' })}>Staff</a>
+					{/if}
+				</div>
 				{#if consoleLogin}
 					<p class="min-w-0 truncate text-xs text-muted-foreground">Over {consoleVia} as {consoleLogin}</p>
 				{/if}
