@@ -218,14 +218,17 @@ func audienceHas(raw json.RawMessage, want string) bool {
 	return false
 }
 
-// key returns the team's signing key with this id. Keys are read again after an hour, or
-// sooner when a token names one we do not have (Cloudflare rotates them), but at most
-// once every 30 seconds, so a stream of made-up key ids cannot make us hammer Cloudflare.
+// key returns the team's signing key with this id. Keys are kept for an hour at most
+// (cfKeysLast). They are read again when they are older, or sooner when a token names one
+// we do not have (Cloudflare rotates them), but a read is tried at most every 30 seconds,
+// so a stream of made-up key ids cannot make us hammer Cloudflare. It fails closed: when
+// the keys cannot be read and the ones we hold are past their hour, nothing is accepted.
 func (c *cfAccess) key(ctx context.Context, kid string) (*rsa.PublicKey, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	now := c.now()
-	if k, ok := c.keys[kid]; ok && now.Sub(c.fetched) < time.Hour {
+	fresh := func() bool { return c.keys != nil && now.Sub(c.fetched) < cfKeysLast }
+	if k, ok := c.keys[kid]; ok && fresh() {
 		return k, nil
 	}
 	if now.Sub(c.tried) >= 30*time.Second {
@@ -234,11 +237,17 @@ func (c *cfAccess) key(ctx context.Context, kid string) (*rsa.PublicKey, error) 
 			c.keys, c.fetched = keys, now
 		}
 	}
+	if !fresh() {
+		return nil, errors.New("no current keys")
+	}
 	if k, ok := c.keys[kid]; ok {
 		return k, nil
 	}
 	return nil, errors.New("unknown key")
 }
+
+// cfKeysLast is how long keys read from Cloudflare are trusted without reading them again.
+const cfKeysLast = time.Hour
 
 func (c *cfAccess) fetch(ctx context.Context) (map[string]*rsa.PublicKey, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.certsURL, nil)

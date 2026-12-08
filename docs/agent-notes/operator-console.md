@@ -95,6 +95,12 @@ Cloudflare Access lets only the listed emails through (Jonah's #devops step 2). 
   public listener for that host alone (`withConsoleHost`), because Cloudflare reaches the
   public app. Every other host (bookmeet.date, bookmeet.fly.dev) is the customer app, which
   has no console; that host without a good stamp is 404 on everything.
+- Keys are trusted for an hour at most; when they cannot be read again the door fails
+  closed (404 for everyone) until Cloudflare answers. Emails compare without case.
+- `deploy.sh production` stops while any of `BOOKMEET_CONSOLE`, `BOOKMEET_CONSOLE_HOST`,
+  `BOOKMEET_CF_ACCESS_TEAM_DOMAIN`, `BOOKMEET_CF_ACCESS_AUD` is missing on production (Fly
+  secret names or fly.toml `[env]`). Order: Jonah's Access app and Fly's certificate, then
+  the settings, then the release.
 - Staging keeps `tailnet`. The page says "Over Cloudflare as …" from `whoami`'s `door`.
 - Tests: `console_cloudflare_test.go` (forged key, wrong audience or issuer, expired, no
   header, wrong email, `alg none`, HS256, swapped claims, two tokens, the public listener).

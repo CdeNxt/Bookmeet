@@ -292,3 +292,55 @@ func TestConsoleCloudflare_ownHostOnThePublicListener(t *testing.T) {
 		t.Errorf("no host configured: whoami = %d, want 404", rec.Code)
 	}
 }
+
+// When Cloudflare's keys cannot be read, the door fails closed: a good token is refused,
+// and keys held from before stop counting after their hour. The email is compared without
+// regard to case.
+func TestConsoleCloudflare_failsClosedWithoutKeys(t *testing.T) {
+	w, _, _, _ := doorWorld(t)
+	team := newCFTeam(t)
+	t.Setenv("BOOKMEET_CF_ACCESS_TEAM_DOMAIN", "bookmeet-test")
+	t.Setenv("BOOKMEET_CF_ACCESS_AUD", team.aud)
+	cf, err := cfAccessFromEnv()
+	if err != nil {
+		t.Fatal(err)
+	}
+	clock := time.Now()
+	cf.now = func() time.Time { return clock }
+	door := w.m.cloudflareDoor(w.m.tailnetRoutes(), cf)
+	whoami := func(email string) int {
+		tk := team.good(email)
+		tk.claims["exp"] = clock.Add(10 * time.Minute).Unix()
+		tk.claims["nbf"] = clock.Add(-time.Minute).Unix()
+		return knock(door, "GET", "/v1/console/whoami", withToken(tk.String())).Code
+	}
+
+	// Cloudflare unreachable from the start: nothing gets in.
+	cf.certsURL = "http://127.0.0.1:1/certs"
+	if got := whoami("alpha@example.com"); got != http.StatusNotFound {
+		t.Errorf("no keys readable: whoami = %d, want 404", got)
+	}
+	// Keys readable: in, and the email's case does not matter.
+	cf.certsURL = team.certs.URL
+	clock = clock.Add(time.Minute) // past the 30-second retry spacing
+	if got := whoami("ALPHA@Example.COM"); got != http.StatusOK {
+		t.Fatalf("keys readable: whoami = %d, want 200", got)
+	}
+	// Cloudflare goes away: the held keys still count within their hour...
+	cf.certsURL = "http://127.0.0.1:1/certs"
+	clock = clock.Add(30 * time.Minute)
+	if got := whoami("alpha@example.com"); got != http.StatusOK {
+		t.Errorf("within the hour: whoami = %d, want 200", got)
+	}
+	// ...and not after it.
+	clock = clock.Add(31 * time.Minute)
+	if got := whoami("alpha@example.com"); got != http.StatusNotFound {
+		t.Errorf("keys past their hour and unreadable: whoami = %d, want 404", got)
+	}
+	// Cloudflare back: in again.
+	cf.certsURL = team.certs.URL
+	clock = clock.Add(time.Minute)
+	if got := whoami("alpha@example.com"); got != http.StatusOK {
+		t.Errorf("keys readable again: whoami = %d, want 200", got)
+	}
+}
