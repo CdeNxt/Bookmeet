@@ -685,12 +685,14 @@ func Routes(h *handler.Handler, cfg *config.Config) *RouteMux {
 	mux.Handle("GET /admin", http.RedirectHandler("/admin/", http.StatusMovedPermanently))
 	mux.Handle("/admin/", http.StripPrefix("/admin", adminSPA))
 
-	// Bare root → admin. The `{$}` anchor matches ONLY the exact path "/", so it
-	// stays a no-op for every other unmatched path (those still 404). Public
-	// visitors always arrive via a full /book/{slug} link, so this only affects
-	// an operator landing on the domain root. 302 (not 301) so it isn't cached
-	// permanently if a marketing landing page is ever added here.
-	mux.Handle("GET /{$}", http.RedirectHandler("/admin/", http.StatusFound))
+	// BookMeet's own public pages: the homepage and the legal pages (handler/public_site.go).
+	// The `{$}` anchor matches ONLY the exact path, so every other unmatched path still
+	// 404s. The admin is at /admin/, which "Log in" links to.
+	mux.HandleFunc("GET /{$}", h.HomePage)
+	mux.HandleFunc("GET /privacy", h.PrivacyPage)
+	mux.HandleFunc("GET /terms", h.TermsPage)
+	mux.Handle("GET /privacy/{$}", http.RedirectHandler("/privacy", http.StatusMovedPermanently))
+	mux.Handle("GET /terms/{$}", http.RedirectHandler("/terms", http.StatusMovedPermanently))
 
 	return mux
 }

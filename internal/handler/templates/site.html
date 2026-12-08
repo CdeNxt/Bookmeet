@@ -1,0 +1,71 @@
+{{- /* BookMeet's public pages: the homepage, /privacy and /terms (public_site.go).
+       The homepage's words are the owner's spec, word for word. No script: everything a
+       reviewer or a crawler needs is in the page. */ -}}
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#eae9e1" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#15161e" media="(prefers-color-scheme: dark)">
+<title>{{.Title}}</title>
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+{{template "siteIcons"}}
+{{.Style}}
+</head>
+<body>
+<header class="head">
+  <a class="brand" href="/">{{.Logo}}</a>
+  <a class="head-login" href="/admin/">Log in</a>
+</header>
+{{if .Legal}}
+<main class="legal">
+{{.Legal}}</main>
+{{else}}
+<main>
+  <section class="hero">
+    <p class="eyebrow">BookMeet is in beta and open by invitation.</p>
+    <h1><span>Tell Claude when you're free.</span> <span>Your guest gets a link with just those times.</span></h1>
+    <p class="lede">Connect BookMeet to Claude, say who it's for and when, then tap to create the link. Your guest picks one of your times, and it goes straight onto your calendar.</p>
+    <p class="actions">
+      <a class="button primary" href="mailto:support@bookmeet.date?subject=BookMeet%20invite%20request">Request an invite</a>
+      <a class="button" href="/admin/">Log in</a>
+    </p>
+  </section>
+  <div class="rows">
+    <section class="row">
+      <h2>Ask, and it's done</h2>
+      <p>Tell Claude "send Priya some times next week for a 30-minute call, mornings only." BookMeet makes a personal link with just those times, ready to copy.</p>
+    </section>
+    <section class="row">
+      <h2>Only times that work for you</h2>
+      <p>BookMeet checks your Google Calendar and your working hours. Anything outside your hours waits for your tap.</p>
+    </section>
+    <section class="row">
+      <h2>Booked into your calendar</h2>
+      <p>Each booking goes into your Google Calendar. Guests can move or cancel from their confirmation email.</p>
+    </section>
+    <section class="row">
+      <h2>Your own booking page too</h2>
+      <p>Share one link, and guests pick from the times you're free.</p>
+    </section>
+  </div>
+  <section class="row data">
+    <h2>Your data</h2>
+    <p>BookMeet asks to connect your Google Calendar so it can see when you're busy and add the meetings it books. We don't sell your data, use it for ads, or let anyone train AI models on it. <a href="/privacy">Read our Privacy page</a>.</p>
+  </section>
+</main>
+{{end}}
+<footer class="foot">
+  <p>BookMeet is run by Tokamak Labs.</p>
+  <nav aria-label="Footer">
+    <a href="/privacy"{{if eq .Path "/privacy"}} aria-current="page"{{end}}>Privacy</a>
+    <a href="/terms"{{if eq .Path "/terms"}} aria-current="page"{{end}}>Terms</a>
+    <a href="/admin/">Log in</a>
+    <a href="mailto:support@bookmeet.date">support@bookmeet.date</a>
+  </nav>
+  <p>© {{.Year}} Tokamak Labs</p>
+</footer>
+</body>
+</html>

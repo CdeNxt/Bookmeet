@@ -174,7 +174,7 @@ docker run -d -p 3000:3000 \
 `main`. For reproducible deploys, pin a release — `:0.1` (tracks patches within the
 minor) or an exact `:0.1.0`. See [releases](https://github.com/Calnode/calnode/releases).
 
-Open `/` → it redirects to `/admin/` and walks you through first-run setup (create
+Open `/admin/` and it walks you through first-run setup (create
 the owner account, connect a calendar, add an event type). Put a TLS-terminating
 proxy in front that forwards the original `Host` header.
 
