@@ -1,4 +1,5 @@
 #!/bin/sh
+# Modified by BookMeet, a fork of Calnode (Apache-2.0). See MODIFICATIONS.md.
 set -e
 
 mkdir -p /data

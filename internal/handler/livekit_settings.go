@@ -1,3 +1,5 @@
+// Modified by BookMeet, a fork of Calnode (Apache-2.0). See MODIFICATIONS.md.
+
 package handler
 
 import (

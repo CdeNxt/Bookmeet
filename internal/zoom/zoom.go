@@ -1,3 +1,5 @@
+// Modified by BookMeet, a fork of Calnode (Apache-2.0). See MODIFICATIONS.md.
+
 // Package zoom mints Zoom meeting links for bookings. Zoom is a meeting-link provider,
 // not a calendar: each host connects their OWN Zoom account via OAuth (so the meeting is
 // hosted by the assigned host and concurrent bookings across a team don't collide), and a

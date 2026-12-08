@@ -1,3 +1,5 @@
+// Modified by BookMeet, a fork of Calnode (Apache-2.0). See MODIFICATIONS.md.
+
 module github.com/calnode/calnode
 
 go 1.26.0

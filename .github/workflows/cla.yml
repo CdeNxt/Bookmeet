@@ -1,3 +1,4 @@
+# Modified by BookMeet, a fork of Calnode (Apache-2.0). See MODIFICATIONS.md.
 # CLA Assistant — gates pull requests on a signed Contributor License Agreement.
 #
 # How it works: when someone opens a PR, the bot checks whether they've signed. If not, it

@@ -1,3 +1,4 @@
+// Modified by BookMeet, a fork of Calnode (Apache-2.0). See MODIFICATIONS.md.
 // Run: node --test internal/handler/assets/booking-logic.test.js
 const test = require('node:test');
 const assert = require('node:assert');
