@@ -62,6 +62,10 @@ func TestCardLab(t *testing.T) {
 	if _, err := f.h.db.Exec(`UPDATE availability_rules SET start_time = '09:00', end_time = '17:00' WHERE start_time = '00:00'`); err != nil {
 		t.Fatal(err)
 	}
+	// The owner in Pacific time, like J, so the card's zone line reads as it does for him.
+	if _, err := f.h.db.Exec(`UPDATE users SET iana_timezone = 'America/Los_Angeles'`); err != nil {
+		t.Fatal(err)
+	}
 	// A stand-in place search, for the in-person place question.
 	t.Setenv("BOOKMEET_GOOGLE_PLACES_KEY", "cardlab")
 	searchPlaces = func(context.Context, string, string) ([]string, error) {

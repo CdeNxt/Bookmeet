@@ -70,10 +70,11 @@ type calendarDay struct {
 }
 
 type calendarDaysOut struct {
-	Zone    string        `json:"zone"`
-	H24     bool          `json:"h24"`
-	Checked bool          `json:"calendar_checked"`
-	Days    []calendarDay `json:"days"`
+	Zone     string        `json:"zone"`
+	ZoneName string        `json:"zone_name,omitempty"`
+	H24      bool          `json:"h24"`
+	Checked  bool          `json:"calendar_checked"`
+	Days     []calendarDay `json:"days"`
 }
 
 func (h *Handler) mcpCalendarDays(ctx context.Context, req *mcp.CallToolRequest, in calendarDaysIn) (*mcp.CallToolResult, calendarDaysOut, error) {
@@ -118,7 +119,7 @@ func (h *Handler) mcpCalendarDays(ctx context.Context, req *mcp.CallToolRequest,
 	last, _ := time.ParseInLocation("2006-01-02", dates[len(dates)-1], o.Loc)
 	from, to := first, last.AddDate(0, 0, 1)
 
-	out := calendarDaysOut{Zone: o.zone(), H24: o.H24}
+	out := calendarDaysOut{Zone: o.zone(), ZoneName: o.zoneName(), H24: o.H24}
 
 	// Busy times from the owner's calendars, minus the events BookMeet put there itself:
 	// those are drawn as bookings, from BookMeet's own records.
@@ -313,6 +314,7 @@ type showCalendarDay struct {
 
 type showCalendarOut struct {
 	OwnerTimezone string            `json:"owner_timezone"`
+	OwnerZoneName string            `json:"owner_zone_name,omitempty" jsonschema:"the zone as the owner says it, for BookMeet's card"`
 	Today         string            `json:"today"`
 	Meeting       string            `json:"meeting" jsonschema:"the meeting type the open times are for"`
 	Minutes       int               `json:"duration_minutes"`
@@ -365,7 +367,7 @@ func (h *Handler) mcpShowCalendar(ctx context.Context, _ *mcp.CallToolRequest, i
 		_ = h.db.QueryRowContext(ctx, `SELECT name FROM event_types WHERE id = ?`, et.ID).Scan(&name)
 	}
 	last := first.AddDate(0, 0, n)
-	out := showCalendarOut{OwnerTimezone: o.zone(), Today: today, Meeting: name, Minutes: et.Minutes, EventType: et.Slug}
+	out := showCalendarOut{OwnerTimezone: o.zone(), OwnerZoneName: o.zoneName(), Today: today, Meeting: name, Minutes: et.Minutes, EventType: et.Slug}
 
 	// Busy: the owner's calendars and their BookMeet bookings, as times only.
 	var busy []slots.Interval

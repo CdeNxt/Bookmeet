@@ -51,7 +51,11 @@ ul.windows li { display: flex; justify-content: space-between; gap: 10px; align-
 .note.bad { background: var(--bad-soft); color: var(--bad); }
 .note.ok { background: var(--ok-soft); color: var(--ok); }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-button { font: inherit; border-radius: 10px; padding: 9px 14px; border: 1px solid var(--line); background: var(--soft); color: var(--fg); cursor: pointer; }
+/* What can be tapped looks it: buttons are outlined in the accent colour on the card's own
+   background, while rows that only show something (days, times) are flat grey with no edge.
+   A choice (a place, a meeting type) has a round marker, filled when it is the one picked. */
+button { font: inherit; border-radius: 10px; padding: 9px 14px; border: 1.5px solid color-mix(in srgb, var(--accent) 55%, var(--line)); background: var(--bg); color: var(--accent); font-weight: 600; cursor: pointer; }
+button:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 8%, var(--bg)); }
 button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); font-weight: 600; }
 button:disabled { opacity: .55; cursor: default; }
 button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -72,10 +76,21 @@ h2 { font-size: 13px; color: var(--muted); font-weight: 600; margin: 14px 0 4px;
 .win { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px 10px; border-radius: 10px; background: var(--soft); margin: 6px 0; }
 .win input { background: var(--bg); }
 .win .to { color: var(--muted); }
-.win button { margin-left: auto; padding: 6px 10px; background: var(--bg); }
-.actions.edit button { padding: 7px 12px; font-size: 13px; }
+.win button { margin-left: auto; padding: 6px 10px; }
 button.danger { background: var(--bad-soft); border-color: color-mix(in srgb, var(--bad) 40%, var(--line)); color: var(--bad); font-weight: 600; }
-button.picked { border-color: var(--accent); }
+button.choice { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; font-weight: 500; color: var(--fg); padding: 10px 12px; }
+button.choice::before { content: ""; flex: none; width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--accent); box-sizing: border-box; }
+button.choice.picked { border: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--bg)); font-weight: 600; }
+button.choice.picked::before { background: var(--accent); box-shadow: inset 0 0 0 3px var(--bg); }
+/* The offer's buttons at phone width: the three edits on one row, the main tap with Discard
+   beside it, and the lesser ones as plain links underneath. */
+.actions.edit { display: flex; flex-wrap: nowrap; gap: 6px; }
+.actions.edit button { flex: 1 1 auto; padding: 8px 6px; font-size: 13px; white-space: nowrap; }
+.actions.main { flex-wrap: nowrap; }
+.actions.main button.primary { flex: 1 1 auto; }
+.links { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 10px; }
+button.link { border: 0; background: none; padding: 4px 0; color: var(--accent); font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }
+button.link:hover:not(:disabled) { background: none; }
 .manual { width: 100%; font: inherit; font-size: 13px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--accent); background: var(--soft); color: var(--fg); resize: none; margin-top: 6px; }
 /* Show my calendar: the days side by side, the hours down the left. */
 .cal { margin-top: 12px; }
@@ -275,7 +290,10 @@ button.picked { border-color: var(--accent); }
   // The days a card is about, side by side: the owner's usual hours, when their calendar is
   // busy (no titles: BookMeet never puts calendar titles on a card), their BookMeet bookings
   // and the times being asked about. Drawn from show_my_calendar, which only this card calls.
-  function calendarButton(spans) { return spans && spans.length ? '<button id="show-cal">Show my calendar</button>' : ""; }
+  // The zone line under a card's title. The server names the zone as people say it
+  // ("Pacific time"); an older server sends only the zone's code, shown as it is.
+  function zoneLine(z) { return z ? "Times are " + z : ""; }
+  function calendarButton(spans, cls) { return spans && spans.length ? '<button id="show-cal"' + (cls ? ' class="' + cls + '"' : "") + '>Show my calendar</button>' : ""; }
   function wireCalendar(eventType, spans) {
     on("show-cal", function (btn) {
       var box = document.getElementById("cal");
@@ -383,7 +401,7 @@ button.picked { border-color: var(--accent); }
       (some("asked") ? '<span><i style="border:2px solid var(--warn)"></i>Asked for</span>' : "") + '</div>';
     if (!c.calendar_checked) h += '<p class="muted">Your calendar could not be read just now, so busy times are missing.</p>';
     if (some("events") || some("all_day")) h += '<p class="muted">Names are shown to you only, here on the card. Your assistant sees busy and free times.</p>';
-    if (c.zone) h += '<p class="muted">Times in ' + esc(c.zone) + '.</p>';
+    if (c.zone) h += '<p class="muted">' + esc(zoneLine(c.zone_name || c.zone)) + '.</p>';
     return h;
   }
   document.addEventListener("click", function (e) {
@@ -398,7 +416,7 @@ button.picked { border-color: var(--accent); }
     var days = s.days || [];
     var h = '<div id="cal" class="cal"><div class="list">';
     days.forEach(function (d) { h += '<div class="item">' + esc(d.owner_summary) + '</div>'; });
-    h += '</div>' + (s.owner_timezone ? '<p class="muted">Times in ' + esc(s.owner_timezone) + '.</p>' : "") + '</div>';
+    h += '</div>' + (s.owner_timezone ? '<p class="muted">' + esc(zoneLine(s.owner_zone_name || s.owner_timezone)) + '.</p>' : "") + '</div>';
     if (!s.calendar_checked) h += '<p class="muted">Your calendar could not be read just now, so busy times may be missing.</p>';
     var title = days.length === 1 ? "Your calendar, " + days[0].text : days.length ? "Your calendar, " + days[0].text + " to " + days[days.length - 1].text : "Your calendar";
     card("", title, (s.meeting ? "Open times are for " + s.meeting + (s.duration_minutes ? " (" + s.duration_minutes + " min)" : "") + "." : ""), h);
@@ -537,7 +555,7 @@ button.picked { border-color: var(--accent); }
     var options = !s.place && s.place_options && s.place_options.length ? s.place_options : [];
     if (options.length) {
       h += '<h2>Which place?</h2><div class="list">';
-      options.forEach(function (p, i) { h += '<button data-place="' + i + '">' + esc(p) + '</button>'; });
+      options.forEach(function (p, i) { h += '<button class="choice" data-place="' + i + '">' + esc(p) + '</button>'; });
       h += '</div>';
     } else if (draft.place_query && !s.place) h += '<div class="note warn">No place was found for “' + esc(draft.place_query) + '”. Tap Place to try other words.</div>';
     var canGo = s.can_create || (s.needs_owner_approval && s.times_offered > 0);
@@ -549,14 +567,15 @@ button.picked { border-color: var(--accent); }
       (s.can_have_place ? '<button id="ed-place">Place</button>' : "") + '</div>';
     var spans = ws.filter(function (w) { return w.start && w.end; });
     var goLabel = changing ? "Save changes" : "Create link";
-    h += '<div class="actions">';
+    h += '<div class="actions main">';
     if (canGo && needsAllow) h += '<button class="primary" id="allow-outside">Allow outside my hours</button>';
     else if (canGo) h += '<button class="primary" id="go">' + goLabel + '</button>';
     var notOpen = ws.some(function (w) { return w.verdict !== "open"; });
-    h += calendarButton(spans) + (draft.full ? '<button id="unlimit">Show all the times I asked for</button>' : (notOpen ? '<button id="limit">Limit to available hours</button>' : "")) +
-      '<button id="discard">Discard</button></div>';
+    h += '<button id="discard">Discard</button></div>';
+    var lesser = calendarButton(spans, "link") + (draft.full ? '<button class="link" id="unlimit">Show all the times I asked for</button>' : (notOpen ? '<button class="link" id="limit">Limit to available hours</button>' : ""));
+    if (lesser) h += '<div class="links">' + lesser + '</div>';
     var title = changing ? "Change " + (guest ? guest + "'s link" : "link") : (guest ? "Personal link for " + guest : "Personal link");
-    card("", title, s.owner_timezone ? "Times in " + s.owner_timezone : "", h);
+    card("", title, zoneLine(s.owner_zone_name || s.owner_timezone), h);
     wireCalendar(draft.event_type, spans);
     on("ed-type", function (btn) { keepName(); renderTypes(btn); });
     on("ed-times", function () { keepName(); renderTimes(s); });
@@ -623,9 +642,9 @@ button.picked { border-color: var(--accent); }
   // Meeting type: the owner's types, from a tool only this card calls.
   function renderTypes(btn) {
     function draw(types) {
-      var h = '<div class="list"><button data-type=""' + (draft.event_type ? "" : ' class="picked"') + '>Any meeting type (your guest picks)</button>';
+      var h = '<div class="list"><button data-type="" class="choice' + (draft.event_type ? "" : ' picked') + '">Any meeting type (your guest picks)</button>';
       types.forEach(function (t) {
-        h += '<button data-type="' + esc(t.slug) + '"' + (draft.event_type === t.slug ? ' class="picked"' : "") + '>' + esc(t.name) + ' · ' + esc(t.minutes) + ' min' + (t.in_person ? ' · in person' : '') + (t.hidden ? ' · not on your booking page' : '') + '</button>';
+        h += '<button data-type="' + esc(t.slug) + '" class="choice' + (draft.event_type === t.slug ? ' picked' : "") + '">' + esc(t.name) + ' · ' + esc(t.minutes) + ' min' + (t.in_person ? ' · in person' : '') + (t.hidden ? ' · not on your booking page' : '') + '</button>';
       });
       h += '</div><div class="actions"><button id="back">Back</button></div>';
       card("", "Meeting type", "", h);
@@ -666,7 +685,7 @@ button.picked { border-color: var(--accent); }
       if (!ws.length) h += '<p class="empty">No days yet.</p>';
       h += '<p class="muted">Leave both times empty to offer your usual hours that day.</p>';
       h += '<div class="actions"><button id="add-day">Add a day</button><button class="primary" id="done">Done</button><button id="back">Back</button></div>';
-      card("", "Days and times", s.owner_timezone ? "Times in " + s.owner_timezone : "", h);
+      card("", "Days and times", zoneLine(s.owner_zone_name || s.owner_timezone), h);
       on("add-day", function () { read(); var last = ws[ws.length - 1]; ws.push({ date: "", start: last ? last.start : "", end: last ? last.end : "" }); draw(); });
       on("back", function () { renderOffer(lastOffer); });
       Array.prototype.forEach.call(document.querySelectorAll("[data-rm]"), function (b) {
