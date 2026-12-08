@@ -59,11 +59,13 @@ create or change a link), `mcp_assistant_book.go` (`book_for_guest`).
   offer carries back what was asked (guest, `event_type`, topic, place query) for the draft.
   `frontend/src/lib/mcp-card.test.ts` runs the card in a browser with nothing named: a new
   card result goes in its list.
-- **The card's address carries the version (1.55.3).** ChatGPT keeps a card it has fetched.
-  Tools point at `mcpCardURI()` (from `buildinfo.Version`, so bump `VERSION` with a card
-  change); `ui://bookmeet/card.html` and every `card-<version>.html` still answer with
-  today's card, for apps holding an old tool list. Never remove those templates. The
-  resource carries `openai/widgetDescription`, which only reduces ChatGPT's own copy.
+- **The card's address carries a hash of the card (1.55.5; the version in 1.55.3).** ChatGPT
+  keeps a card it has fetched. Tools point at `mcpCardURI()`: `card-<12 hex>.html`, from
+  SHA-256 of the page and `mcpCardSays`, so a changed card always gets a new address and an
+  unchanged one keeps it, with no rule to remember. `ui://bookmeet/card.html` and every
+  `card-<anything>.html` (old versions, old hashes) still answer with today's card, for apps
+  holding an old tool list. Never remove those templates. The resource carries
+  `openai/widgetDescription`, which only reduces ChatGPT's own copy.
 - **The card's look (1.55.4).** A tap is outlined in the accent colour; information (days,
   times, rows) is flat grey with no edge, so the two never look alike. A choice is
   `button.choice` (round marker, filled when `picked`). The offer has three rows: the edits,
