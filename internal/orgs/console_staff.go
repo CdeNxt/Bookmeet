@@ -36,6 +36,10 @@ import (
 // change reads (who is asking, what the target has) cannot move under it.
 // docs/agent-notes/operator-console.md.
 
+// Not built: limiting a person to certain customers (F2 §7). The room for it is
+// console_staff.id, which is never used again once its person is removed (AUTOINCREMENT):
+// a later table of (staff_id, org_id) can be added beside these without changing them, and
+// nobody added afterwards inherits another person's limit.
 const staffSchema = `
 CREATE TABLE IF NOT EXISTS console_groups (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -859,6 +859,37 @@ func TestStaff_theCloudflareDoorUsesTheSameList(t *testing.T) {
 	}
 }
 
+// Who is asking is the email inside Cloudflare's signed token and nothing else: no header
+// or cookie that merely says so counts, with or without a good token beside it.
+func TestStaff_identityIsOnlyTheSignedOne(t *testing.T) {
+	w, one, _ := consoleWorld(t)
+	team := newCFTeam(t)
+	door := team.door(t, w)
+	claims := map[string]string{
+		"Cf-Access-Authenticated-User-Email": operatorLogin,
+		tailnetLoginHeader:                   operatorLogin,
+		"X-Forwarded-Email":                  operatorLogin,
+		"X-Forwarded-User":                   operatorLogin,
+		"Cookie":                             "CF_Authorization=" + team.good(operatorLogin).String() + "; " + handler.SessionCookieName + "=" + one.session,
+	}
+	if rec := knock(door, "GET", "/v1/console/whoami", claims); rec.Code != http.StatusNotFound {
+		t.Errorf("headers and cookies without a signed token = %d, want 404", rec.Code)
+	}
+	stranger := withToken(team.good("stranger@example.com").String(), claims)
+	if rec := knock(door, "GET", "/v1/console/whoami", stranger); rec.Code != http.StatusNotFound {
+		t.Errorf("a stranger's token beside the owner's name = %d, want 404", rec.Code)
+	}
+	w.addStaff("ana@example.com", 0)
+	rec := knock(door, "GET", "/v1/console/whoami", withToken(team.good("ANA@Example.com").String(), claims))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"login":"ana@example.com"`) || !strings.Contains(rec.Body.String(), `"owner":false`) {
+		t.Errorf("ana's token beside the owner's name = %d %s, want ana", rec.Code, rec.Body)
+	}
+	// And the console never sets a cookie that could stand in for it.
+	if rec.Header().Get("Set-Cookie") != "" {
+		t.Error("the console set a cookie")
+	}
+}
+
 // ── break-glass ─────────────────────────────────────────────────────────────
 
 // If the staff list is broken or empty, the owner named in the setting still gets in, and
@@ -896,6 +927,17 @@ func TestStaff_breakGlass(t *testing.T) {
 			t.Errorf("unreadable list and no setting = %d, want 404", got)
 		}
 	})
+	// Any one of the tables the list is read from.
+	for _, table := range []string{"console_staff_overrides", "console_groups", "console_group_permissions"} {
+		t.Run(table+" gone", func(t *testing.T) {
+			w, _, _ := consoleWorld(t)
+			w.addStaff("ana@example.com", 0, permCustomersView)
+			if _, err := w.central.Exec(`ALTER TABLE ` + table + ` RENAME TO gone`); err != nil {
+				t.Fatal(err)
+			}
+			only(t, w, table+" gone")
+		})
+	}
 	for what, damage := range map[string][]string{
 		"an empty list": {`DELETE FROM console_staff_overrides`, `DELETE FROM console_staff`},
 		"no owner row":  {`DELETE FROM console_staff WHERE is_owner = 1`},
@@ -1010,12 +1052,102 @@ func TestStaff_customerActionsAreRecordedBeforeAndAfter(t *testing.T) {
 			t.Errorf("the log does not show %s: %s", s, body)
 		}
 	}
-	// There is no way to write to either record from the console.
-	for pattern := range routeNeeds {
-		method, path, _ := strings.Cut(pattern, " ")
-		if method != "GET" && strings.Contains(path, "log") {
-			t.Errorf("%q looks like it changes a log", pattern)
+}
+
+// recordLines is every line of the three records, except when a "Sign in as" ended (the
+// one thing written to a line later, by the server).
+func (w *world) recordLines() []string {
+	w.t.Helper()
+	var out []string
+	for _, q := range []string{
+		`SELECT 'action|' || id || '|' || operator || '|' || action || '|' || org_id || '|' || user_email || '|' || detail || '|' ||
+			before_state || '|' || after_state || '|' || at FROM console_actions ORDER BY id`,
+		`SELECT 'support|' || id || '|' || operator || '|' || org_id || '|' || user_email || '|' || reason || '|' || started_at FROM support_log ORDER BY id`,
+		`SELECT 'staff|' || id || '|' || actor || '|' || action || '|' || target || '|' || before_state || '|' || after_state || '|' || at
+			FROM console_staff_log ORDER BY id`,
+	} {
+		rows, err := w.central.Query(q)
+		if err != nil {
+			w.t.Fatal(err)
 		}
+		for rows.Next() {
+			var s string
+			if err := rows.Scan(&s); err != nil {
+				w.t.Fatal(err)
+			}
+			out = append(out, s)
+		}
+		_ = rows.Close()
+	}
+	return out
+}
+
+// The records only grow: whatever the owner does through any route of the console, every
+// line already written is still there, as it was.
+func TestStaff_noConsoleRouteEditsOrDeletesTheRecords(t *testing.T) {
+	w, _, two := consoleWorld(t)
+	group := w.addGroup("Support", permCustomersView)
+	person := w.addStaff("ana@example.com", group)
+	if rec := w.console("POST", "/v1/console/invitations", map[string]any{"name": "Frank", "email": "frank@invited.example"}); rec.Code != http.StatusOK {
+		t.Fatalf("invite = %d", rec.Code)
+	}
+	w.supportSession(2, two.userID)
+	if rec := w.console("PUT", personPath(2, two.userID, "flags"), map[string]any{"flag": "telegram", "state": "on"}); rec.Code != http.StatusOK {
+		t.Fatalf("switch = %d", rec.Code)
+	}
+	before := w.recordLines()
+
+	bodies := map[string]any{
+		"PUT /v1/console/customers/{id}/people/{user}/flags":    map[string]any{"flag": "telegram", "state": "off"},
+		"POST /v1/console/customers/{id}/people/{user}/reset":   nil,
+		"POST /v1/console/customers/{id}/people/{user}/support": why,
+		"PUT /v1/console/flags":                                 map[string]any{"flag": "telegram", "on": true},
+		"POST /v1/console/invitations":                          map[string]any{"name": "Gail", "email": "gail@invited.example"},
+		"POST /v1/console/invitations/withdraw":                 map[string]any{"id": 1},
+		"POST /v1/console/staff":                                map[string]any{"email": "new@example.com", "group_id": 0, "overrides": map[string]bool{}},
+		"PUT /v1/console/staff/{id}":                            map[string]any{"group_id": 0, "overrides": map[string]bool{}},
+		"DELETE /v1/console/staff/{id}":                         nil,
+		"POST /v1/console/groups":                               map[string]any{"name": "Other", "permissions": []string{}},
+		"PUT /v1/console/groups/{id}":                           map[string]any{"name": "Renamed", "permissions": []string{}},
+		"DELETE /v1/console/groups/{id}":                        nil,
+	}
+	// Changes first, removals last, so that each has something to act on.
+	patterns := w.m.tailnetRoutes().Patterns()
+	slices.SortStableFunc(patterns, func(a, b string) int {
+		return strings.Compare(fmt.Sprint(strings.HasPrefix(a, "DELETE ")), fmt.Sprint(strings.HasPrefix(b, "DELETE ")))
+	})
+	tried := 0
+	for _, pattern := range patterns {
+		method, path, _ := strings.Cut(pattern, " ")
+		if method == "GET" {
+			continue
+		}
+		body, listed := bodies[pattern]
+		if !listed {
+			t.Errorf("%q changes something and is not tried here", pattern)
+			continue
+		}
+		tried++
+		id := person
+		if strings.Contains(path, "/groups/") {
+			id = group
+		}
+		if strings.Contains(path, "/customers/") {
+			id = 2
+		}
+		path = strings.NewReplacer("{id}", fmt.Sprint(id), "{user}", two.userID).Replace(path)
+		if rec := w.console(method, path, body); rec.Code != http.StatusOK {
+			t.Errorf("%s = %d %s", pattern, rec.Code, rec.Body)
+		}
+	}
+	after := w.recordLines()
+	for _, line := range before {
+		if !slices.Contains(after, line) {
+			t.Errorf("a line of the record was changed or removed: %s", line)
+		}
+	}
+	if len(after) < len(before)+tried {
+		t.Errorf("%d changes added %d lines", tried, len(after)-len(before))
 	}
 }
 

@@ -150,8 +150,11 @@ and signed in to the customer app is nothing here.
   No console route edits or removes a line of any of the three.
 - **"Sign in as" requires a reason** (`support_log.reason`, up to 300 characters).
 - A column added to an existing central table goes in `centralColumns` (`central.go`).
-- Not built: limiting a person to certain customers (F2 §7). It would be a second check in
+- Not built: limiting a person to certain customers (F2 §7). It would be a new table of
+  `(staff_id, org_id)` (`console_staff.id` is never reused) and a second check in
   `Manager.customer` and the lists, beside the permission.
+- **Not recorded: what is changed inside a "Sign in as" session.** The log has who, whom,
+  why, when it started and ended, not each change made in the customer's account.
 - `BOOKMEET_OPERATOR_EMAIL` still marks organisation 1 as the operator's own
   (`SetOperator`, on organisation 1 alone), which is what `OperatorsSettings` guards.
 
