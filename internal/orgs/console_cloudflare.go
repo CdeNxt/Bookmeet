@@ -38,6 +38,54 @@ import (
 
 const cfAccessHeader = "Cf-Access-Jwt-Assertion"
 
+// cfCertsURL is where the team's signing keys are published. A test points it elsewhere.
+var cfCertsURL = func(issuer string) string { return issuer + "/cdn-cgi/access/certs" }
+
+// withConsoleHost puts the console on the public listener for one host name only, when
+// Cloudflare reaches production there (console.bookmeet.date, Jonah's step 2): with
+// BOOKMEET_CONSOLE=cloudflare and BOOKMEET_CONSOLE_HOST set, a request for that host goes
+// to the console behind the Cloudflare door and never to the customer app; every other
+// host (bookmeet.date, bookmeet.fly.dev) gets the customer app, which has no console. A
+// request that names the console's host but skips Cloudflare has no good stamp: 404.
+// Anything missing in the configuration leaves the public listener as it was.
+func (m *Manager) withConsoleHost(app http.Handler) http.Handler {
+	host := consoleHostFromEnv()
+	if consoleGateFromEnv() != "cloudflare" || host == "" {
+		return app
+	}
+	if len(consoleLoginsFromEnv()) == 0 {
+		m.logger.Error("console: no login is allowed; the console host is off", "host", host)
+		return app
+	}
+	cf, err := cfAccessFromEnv()
+	if err != nil {
+		m.logger.Error("console: the console host is off", "host", host, "error", err)
+		return app
+	}
+	console := m.cloudflareDoor(m.tailnetRoutes(), cf)
+	m.logger.Info("console: served on its own host behind Cloudflare Access", "host", host)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if requestHost(r) == host {
+			console.ServeHTTP(w, r)
+			return
+		}
+		app.ServeHTTP(w, r)
+	})
+}
+
+// consoleHostFromEnv is the console's host name, lower case, without a port.
+func consoleHostFromEnv() string {
+	return strings.TrimSuffix(strings.ToLower(strings.TrimSpace(os.Getenv("BOOKMEET_CONSOLE_HOST"))), ".")
+}
+
+func requestHost(r *http.Request) string {
+	h := strings.ToLower(r.Host)
+	if i := strings.LastIndex(h, ":"); i >= 0 && !strings.Contains(h[i:], "]") {
+		h = h[:i]
+	}
+	return strings.TrimSuffix(h, ".")
+}
+
 // consoleGateFromEnv is which stamp the console's door checks.
 func consoleGateFromEnv() string {
 	return strings.ToLower(strings.TrimSpace(os.Getenv("BOOKMEET_CONSOLE")))
@@ -69,7 +117,7 @@ func cfAccessFromEnv() (*cfAccess, error) {
 		team += ".cloudflareaccess.com"
 	}
 	issuer := "https://" + team
-	return &cfAccess{issuer: issuer, aud: aud, certsURL: issuer + "/cdn-cgi/access/certs",
+	return &cfAccess{issuer: issuer, aud: aud, certsURL: cfCertsURL(issuer),
 		client: &http.Client{Timeout: 10 * time.Second}, now: time.Now}, nil
 }
 

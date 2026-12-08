@@ -236,3 +236,59 @@ func TestConsoleCloudflare_nothingWithoutConfiguration(t *testing.T) {
 		t.Error("the Cloudflare door opened with no team configured")
 	}
 }
+
+// On production Cloudflare reaches the public app for the console's own host name: that
+// host is the console behind the door and nothing else; every other host is the customer
+// app, which has no console, whatever stamp a request carries.
+func TestConsoleCloudflare_ownHostOnThePublicListener(t *testing.T) {
+	w, _, _, two := doorWorld(t)
+	team := newCFTeam(t)
+	old := cfCertsURL
+	cfCertsURL = func(string) string { return team.certs.URL }
+	t.Cleanup(func() { cfCertsURL = old })
+	t.Setenv("BOOKMEET_CONSOLE", "cloudflare")
+	t.Setenv("BOOKMEET_CONSOLE_HOST", "Console.BookMeet.example")
+	t.Setenv("BOOKMEET_CF_ACCESS_TEAM_DOMAIN", "bookmeet-test")
+	t.Setenv("BOOKMEET_CF_ACCESS_AUD", team.aud)
+	h := w.m.Handler()
+	send := func(host, method, path string, headers map[string]string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, "https://"+host+path, nil)
+		r.RemoteAddr = "203.0.113.9:4000"
+		for k, v := range headers {
+			r.Header.Set(k, v)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		return rec
+	}
+	stamp := withToken(team.good("alpha@example.com").String())
+
+	if rec := send("console.bookmeet.example", "GET", "/v1/console/whoami", stamp); rec.Code != http.StatusOK {
+		t.Fatalf("console host with a good stamp = %d: %s", rec.Code, rec.Body)
+	}
+	if rec := send("console.bookmeet.example:443", "GET", "/v1/console/customers", stamp); rec.Code != http.StatusOK {
+		t.Errorf("console host with a port = %d", rec.Code)
+	}
+	// The console's host without Cloudflare's stamp (someone sending that Host to Fly's
+	// address directly) is the 404 on everything, the customer app included.
+	for _, p := range doorProbes() {
+		if rec := send("console.bookmeet.example", p.method, p.path, asSession(two.session)); rec.Code != http.StatusNotFound {
+			t.Errorf("console host, no stamp: %s %s = %d, want 404", p.method, p.path, rec.Code)
+		}
+	}
+	// Every other host is the customer app: no console there, stamp or not.
+	for _, host := range []string{"bookmeet.example", "bookmeet.fly.dev"} {
+		if rec := send(host, "GET", "/v1/console/whoami", stamp); rec.Code != http.StatusNotFound {
+			t.Errorf("%s whoami with a good stamp = %d, want 404", host, rec.Code)
+		}
+		if rec := send(host, "GET", "/healthz", nil); rec.Code != http.StatusOK {
+			t.Errorf("%s /healthz = %d: the customer app should answer", host, rec.Code)
+		}
+	}
+	// Without the host setting the public listener is as it was.
+	t.Setenv("BOOKMEET_CONSOLE_HOST", "")
+	h = w.m.Handler()
+	if rec := send("console.bookmeet.example", "GET", "/v1/console/whoami", stamp); rec.Code != http.StatusNotFound {
+		t.Errorf("no host configured: whoami = %d, want 404", rec.Code)
+	}
+}

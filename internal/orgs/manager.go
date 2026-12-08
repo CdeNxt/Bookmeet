@@ -93,7 +93,9 @@ func Start(ctx context.Context, cfg *config.Config, secrets Secrets, central, de
 }
 
 // Handler serves every organisation.
-func (m *Manager) Handler() http.Handler { return server.Wrap(&m.cfg, m.logger, m.router) }
+func (m *Manager) Handler() http.Handler {
+	return m.withConsoleHost(server.Wrap(&m.cfg, m.logger, m.router))
+}
 
 // Drain blocks until every organisation's background worker has finished its cycle.
 func (m *Manager) Drain() {

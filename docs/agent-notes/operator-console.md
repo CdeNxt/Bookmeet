@@ -81,6 +81,24 @@ Code: `internal/orgs/console_tailnet.go`, tests `console_tailnet_test.go`, start
   the node at all; the login list is the second lock, not the only one.
 - Not checked on a real tailnet by the session that built it: see the pull request.
 
+## The console's door behind Cloudflare Access (production; J, 2026-12-07)
+Production does not join the tailnet. `console.bookmeet.date` is public at Cloudflare, and
+Cloudflare Access lets only the listed emails through (Jonah's #devops step 2). Code:
+`internal/orgs/console_cloudflare.go`.
+- `BOOKMEET_CONSOLE=cloudflare` swaps the door's check: exactly one `Cf-Access-Jwt-Assertion`,
+  RS256-signed by a current key of the team (`BOOKMEET_CF_ACCESS_TEAM_DOMAIN`, keys from
+  `/cdn-cgi/access/certs`, re-read hourly or on an unknown key id, at most every 30 s),
+  `aud` holding `BOOKMEET_CF_ACCESS_AUD`, `iss` the team, not expired, not before `nbf`,
+  and an `email` on the console's list. Anything else is the same 404. The token is never
+  logged and never reaches a handler. Missing team or audience: no console.
+- `BOOKMEET_CONSOLE_HOST` (for example `console.bookmeet.date`) serves the console on the
+  public listener for that host alone (`withConsoleHost`), because Cloudflare reaches the
+  public app. Every other host (bookmeet.date, bookmeet.fly.dev) is the customer app, which
+  has no console; that host without a good stamp is 404 on everything.
+- Staging keeps `tailnet`. The page says "Over Cloudflare as …" from `whoami`'s `door`.
+- Tests: `console_cloudflare_test.go` (forged key, wrong audience or issuer, expired, no
+  header, wrong email, `alg none`, HS256, swapped claims, two tokens, the public listener).
+
 ## Who the operator is
 - Whoever `tailscale serve` names in `Tailscale-User-Login`, when that login is
   `BOOKMEET_OPERATOR_EMAIL` or in `BOOKMEET_CONSOLE_LOGINS` (above). Nothing else: being the

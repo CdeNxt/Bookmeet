@@ -14,6 +14,7 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 ## [Bookmeet 1.56.0] - 2026-12-07
 
 ### Changed
+- **Production's console sits behind Cloudflare Access** (J, 2026-12-07): `BOOKMEET_CONSOLE=cloudflare` checks Cloudflare's signed token on every request and serves the console on `BOOKMEET_CONSOLE_HOST` alone. Staging keeps Tailscale.
 - **The operator console is its own product, on its own door** (J, 2026-12-05, Part F,
   F-customers). On the console's listener (127.0.0.1 behind `tailscale serve`): every account
   with search by account name, person's name or email; one page per customer with owner,
