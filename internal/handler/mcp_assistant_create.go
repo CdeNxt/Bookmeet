@@ -54,6 +54,7 @@ type mcpWindowCheck struct {
 
 type mcpOfferCheck struct {
 	OwnerTimezone   string           `json:"owner_timezone"`
+	OwnerZoneName   string           `json:"owner_zone_name,omitempty" jsonschema:"the zone as the owner says it, for BookMeet's card"`
 	Today           string           `json:"today" jsonschema:"today's date in the owner's zone, YYYY-MM-DD"`
 	Meeting         string           `json:"meeting"`
 	Minutes         int              `json:"duration_minutes"`
@@ -348,7 +349,7 @@ func (h *Handler) checkOffer(ctx context.Context, o *mcpOwner, in mcpOfferIn) (*
 	// whole windows. With it off, the owner's hours decide and only the inside part is
 	// offered. Nothing the agent passes changes either.
 	exceptions := h.assistantExceptions(ctx)
-	out := &mcpOfferCheck{OwnerTimezone: o.zone(), Today: today, Meeting: et.Name, Minutes: et.Minutes, SkippedDays: skipped, CanHavePlace: et.AllowInPerson, LeftOut: leftOut, Limited: in.OnlyInsideHours,
+	out := &mcpOfferCheck{OwnerTimezone: o.zone(), OwnerZoneName: o.zoneName(), Today: today, Meeting: et.Name, Minutes: et.Minutes, SkippedDays: skipped, CanHavePlace: et.AllowInPerson, LeftOut: leftOut, Limited: in.OnlyInsideHours,
 		PlaceQuery: strings.TrimSpace(in.PlaceQuery), ReplacesLinkID: strings.TrimSpace(in.ReplacesLinkID)}
 	if !et.AllTypes {
 		out.EventType = et.Slug
@@ -457,7 +458,7 @@ type checkPersonalLinkOfferIn struct {
 	mcpOfferIn
 }
 
-func (h *Handler) mcpCheckPersonalLinkOffer(ctx context.Context, _ *mcp.CallToolRequest, in checkPersonalLinkOfferIn) (*mcp.CallToolResult, mcpOfferCheck, error) {
+func (h *Handler) mcpCheckPersonalLinkOffer(ctx context.Context, req *mcp.CallToolRequest, in checkPersonalLinkOfferIn) (*mcp.CallToolResult, mcpOfferCheck, error) {
 	o, err := h.mcpAssistantOwner(ctx)
 	if err != nil {
 		return nil, mcpOfferCheck{}, err
@@ -469,7 +470,30 @@ func (h *Handler) mcpCheckPersonalLinkOffer(ctx context.Context, _ *mcp.CallTool
 	// The card starts its draft from these, not from the call's arguments, which an app may
 	// not pass to it.
 	out.GuestName, out.GuestEmail, out.Topic = strings.TrimSpace(in.GuestName), strings.TrimSpace(in.GuestEmail), strings.TrimSpace(in.Topic)
+	if mcpDrawsCards(req) {
+		if next := cardNextStep(out, strings.TrimSpace(in.ReplacesLinkID) != ""); next != "" {
+			out.Advice = next
+		}
+	}
 	return nil, *out, nil
+}
+
+// cardNextStep is what the assistant says under BookMeet's offer card: the owner's next tap,
+// as one line that stays true after the owner taps (1.55.4). The card is drawn when the reply
+// is written, and the owner may pick a place before reading it, so a line that only asks
+// about the place would be out of date by then. Empty when the card has no single next tap.
+func cardNextStep(out *mcpOfferCheck, changing bool) string {
+	tap := "Create link"
+	if changing {
+		tap = "Save changes"
+	}
+	switch {
+	case out.Place == "" && len(out.PlaceOptions) > 0:
+		return `BookMeet's card shows the owner the places found, as buttons. Tell the owner in one line: "Pick a place on the card, then tap ` + tap + `." Do not list the places or ask in words.`
+	case out.CanCreate:
+		return `BookMeet's card shows this offer with a ` + tap + ` button. Tell the owner in one line: "Check the card and tap ` + tap + `." Do not ask about anything the card already shows.`
+	}
+	return ""
 }
 
 // ── create_personal_link ─────────────────────────────────────────────────────
@@ -558,7 +582,7 @@ func (h *Handler) mcpCreatePersonalLink(ctx context.Context, req *mcp.CallToolRe
 	if !check.CanCreate && len(check.PlaceOptions) > 0 && check.Place == "" && draws {
 		// The place question is the owner's, with the card's buttons (G4): no link yet, and
 		// the owner's Create link tap makes it once they have picked.
-		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: "No link was made yet. BookMeet's card shows the owner the places found, as buttons, and the owner's tap on Create link makes the link. Tell the owner in one line to pick the place on the card; do not list the places or ask in words."}}},
+		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: "No link was made yet. " + cardNextStep(check, strings.TrimSpace(in.ReplacesLinkID) != "")}}},
 			createPersonalLinkOut{Offer: check}, nil
 	}
 	if !check.CanCreate && check.NeedsOwner && check.TimesOffered > 0 && mcpDrawsCards(req) {

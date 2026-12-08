@@ -131,6 +131,44 @@ func (o *mcpOwner) span(start, end time.Time) string {
 
 func (o *mcpOwner) zone() string { return o.Loc.String() }
 
+// zoneName is the owner's zone as people say it, for BookMeet's card: "Pacific time", not
+// "America/Los_Angeles". Zones without an everyday name are called after their city
+// ("Auckland time"); a zone with no city is left as it is ("UTC").
+func (o *mcpOwner) zoneName() string { return zoneDisplayName(o.Loc.String()) }
+
+// everydayZoneNames covers the zones people call by a region rather than a city.
+var everydayZoneNames = map[string]string{
+	"America/Los_Angeles": "Pacific time", "America/Vancouver": "Pacific time", "America/Tijuana": "Pacific time",
+	"America/Denver": "Mountain time", "America/Edmonton": "Mountain time", "America/Boise": "Mountain time",
+	"America/Phoenix": "Arizona time",
+	"America/Chicago": "Central time", "America/Winnipeg": "Central time", "America/Mexico_City": "Mexico City time",
+	"America/New_York": "Eastern time", "America/Toronto": "Eastern time", "America/Detroit": "Eastern time",
+	"America/Halifax": "Atlantic time", "America/St_Johns": "Newfoundland time",
+	"America/Anchorage": "Alaska time", "Pacific/Honolulu": "Hawaii time",
+	"Europe/London": "UK time", "Europe/Dublin": "Irish time", "Europe/Lisbon": "Portugal time",
+	"Europe/Paris": "Central European time", "Europe/Berlin": "Central European time", "Europe/Madrid": "Central European time",
+	"Europe/Rome": "Central European time", "Europe/Amsterdam": "Central European time", "Europe/Brussels": "Central European time",
+	"Europe/Vienna": "Central European time", "Europe/Zurich": "Central European time", "Europe/Stockholm": "Central European time",
+	"Europe/Oslo": "Central European time", "Europe/Copenhagen": "Central European time", "Europe/Prague": "Central European time",
+	"Europe/Warsaw": "Central European time", "Europe/Budapest": "Central European time",
+	"Europe/Athens": "Eastern European time", "Europe/Helsinki": "Eastern European time", "Europe/Bucharest": "Eastern European time",
+	"Europe/Kyiv": "Eastern European time", "Europe/Kiev": "Eastern European time",
+	"Asia/Kolkata": "India time", "Asia/Calcutta": "India time", "Asia/Tokyo": "Japan time", "Asia/Shanghai": "China time",
+	"Australia/Sydney": "Sydney time", "Australia/Melbourne": "Melbourne time",
+	"UTC": "UTC", "Etc/UTC": "UTC", "Local": "UTC",
+}
+
+func zoneDisplayName(tz string) string {
+	if n, ok := everydayZoneNames[tz]; ok {
+		return n
+	}
+	i := strings.LastIndex(tz, "/")
+	if i < 0 || strings.HasPrefix(tz, "Etc/") {
+		return tz
+	}
+	return strings.ReplaceAll(tz[i+1:], "_", " ") + " time"
+}
+
 // timeSpan is a stretch of time as replies carry it: RFC 3339 and the owner's own words.
 func (o *mcpOwner) timeSpan(start, end time.Time) mcpTimeSpan {
 	t := mcpTimeSpan{Start: rfc3339OrEmpty(start), End: rfc3339OrEmpty(end), Text: o.span(start, end)}

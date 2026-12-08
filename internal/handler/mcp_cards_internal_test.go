@@ -588,3 +588,77 @@ func TestMCPCards_showCalendarNamesNoGuest(t *testing.T) {
 		t.Fatalf("the booking is not a busy time: %+v", out.Days)
 	}
 }
+
+// The line the assistant writes under the offer card names the owner's next tap, and stays
+// true after the owner taps (1.55.4). Jason's card showed the place already picked under
+// "Pick the Equator Coffee location on the card"; the line has to cover the pick and the tap
+// after it, and a card with nothing left to pick says to check it and tap Create link.
+func TestMCPCards_theLineUnderTheCardNamesTheNextTap(t *testing.T) {
+	f := newOwnerFixture(t)
+	if _, err := f.h.db.Exec(`UPDATE event_types SET allow_in_person = 1 WHERE id = ?`, f.etID); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("BOOKMEET_GOOGLE_PLACES_KEY", "test-key")
+	old := searchPlaces
+	searchPlaces = func(context.Context, string, string) ([]string, error) {
+		return []string{"Equator Coffee, 100 Example Street, Mill Valley", "Equator Coffee, 220 Sample Avenue, Sausalito"}, nil
+	}
+	t.Cleanup(func() { searchPlaces = old })
+	cs := connectCardApp(t, f.h)
+	window := []map[string]any{{"date": date(2), "start": "10:00", "end": "12:00"}}
+	args := map[string]any{"event_type": "intro", "guest_name": "Alex", "windows": window, "place_query": "Equator Coffee"}
+
+	res := callRaw(t, cs, "create_personal_link", args)
+	said := ""
+	for _, c := range res.Content {
+		if tc, ok := c.(*mcp.TextContent); ok {
+			said += tc.Text
+		}
+	}
+	if !strings.Contains(said, `"Pick a place on the card, then tap Create link."`) {
+		t.Errorf("place still to pick, the assistant is told: %q", said)
+	}
+
+	var check mcpOfferCheck
+	structured(t, callRaw(t, cs, "check_personal_link_offer", args), &check)
+	if !strings.Contains(check.Advice, "then tap Create link") {
+		t.Errorf("check with a place to pick, advice: %q", check.Advice)
+	}
+	args["place"] = check.PlaceOptions[0]
+	structured(t, callRaw(t, cs, "check_personal_link_offer", args), &check)
+	if !check.CanCreate || !strings.Contains(check.Advice, `"Check the card and tap Create link."`) || strings.Contains(check.Advice, "place_options") {
+		t.Errorf("check with the place picked, advice: %q", check.Advice)
+	}
+	args["replaces_link_id"] = "pl-anything"
+	structured(t, callRaw(t, cs, "check_personal_link_offer", args), &check)
+	if !strings.Contains(check.Advice, "tap Save changes") {
+		t.Errorf("a change, advice: %q", check.Advice)
+	}
+}
+
+// The card names the owner's zone the way people say it (1.55.4), not by its code.
+func TestMCPCards_theZoneIsNamedAsPeopleSayIt(t *testing.T) {
+	for tz, want := range map[string]string{
+		"America/Los_Angeles":            "Pacific time",
+		"America/New_York":               "Eastern time",
+		"Europe/London":                  "UK time",
+		"Pacific/Auckland":               "Auckland time",
+		"America/Argentina/Buenos_Aires": "Buenos Aires time",
+		"UTC":                            "UTC",
+		"Etc/GMT+5":                      "Etc/GMT+5",
+	} {
+		if got := zoneDisplayName(tz); got != want {
+			t.Errorf("zoneDisplayName(%q) = %q; want %q", tz, got, want)
+		}
+	}
+	f := newOwnerFixture(t)
+	if _, err := f.h.db.Exec(`UPDATE users SET iana_timezone = 'America/Los_Angeles'`); err != nil {
+		t.Fatal(err)
+	}
+	cs := connectCardApp(t, f.h)
+	var check mcpOfferCheck
+	structured(t, callRaw(t, cs, "check_personal_link_offer", map[string]any{"event_type": "intro", "windows": []map[string]any{{"date": date(2)}}}), &check)
+	if check.OwnerTimezone != "America/Los_Angeles" || check.OwnerZoneName != "Pacific time" {
+		t.Errorf("offer zone = %q, named %q", check.OwnerTimezone, check.OwnerZoneName)
+	}
+}

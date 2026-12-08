@@ -11,6 +11,20 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ## [Unreleased]
 
+## [Bookmeet 1.55.4] - 2026-12-07
+
+### Changed
+- **What can be tapped on the card looks it** (Jason's Alex test). Buttons are outlined in
+  BookMeet's colour; the rows that only show days and times stay flat grey. A place or a
+  meeting type to choose has a round marker, filled when it is the one picked.
+- **The card's buttons fit a phone**: Meeting type, Days and times and Place on one row,
+  Create link on its own, and "Show my calendar", "Limit to available hours" and a grey
+  Discard as plain links underneath.
+- **"Times are Pacific time"**, not "America/Los_Angeles": the zone as people say it, or its
+  city where it has no everyday name.
+- **The line under the card names the next tap and stays true after it**: "Pick a place on
+  the card, then tap Create link", or "Check the card and tap Create link".
+
 ## [Bookmeet 1.55.3] - 2026-12-07
 
 ### Changed
