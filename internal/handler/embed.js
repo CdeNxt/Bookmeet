@@ -1,3 +1,4 @@
+// Modified by BookMeet, a fork of Calnode (Apache-2.0). See MODIFICATIONS.md.
 /* Calnode embeddable booking widget.
  *
  * A dependency-free Web Component that renders the booking flow into a Shadow DOM —

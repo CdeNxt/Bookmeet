@@ -1,3 +1,4 @@
+# Modified by BookMeet, a fork of Calnode (Apache-2.0). See MODIFICATIONS.md.
 name: Audit
 
 # Publishes the objective, third-party signals that back AUDIT.md/audit/claims.yaml

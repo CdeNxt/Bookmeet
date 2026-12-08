@@ -1,3 +1,7 @@
+> **BookMeet is a modified fork of Calnode (Apache-2.0). It is not the official Calnode project.**
+> What BookMeet changed is listed in [MODIFICATIONS.md](MODIFICATIONS.md); Calnode's own
+> copyright and credit notices below are kept as they were.
+
 # Calnode
 
 **A lean, self-hostable scheduling engine that lives in your AI stack.**

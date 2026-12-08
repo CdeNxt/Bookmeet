@@ -1,3 +1,4 @@
+// Modified by BookMeet, a fork of Calnode (Apache-2.0). See MODIFICATIONS.md.
 import { describe, test, expect, afterEach } from 'vitest';
 import { render, cleanup } from 'vitest-browser-svelte';
 import { today, getLocalTimeZone } from '@internationalized/date';

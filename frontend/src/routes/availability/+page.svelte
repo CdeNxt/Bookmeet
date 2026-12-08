@@ -1,3 +1,4 @@
+<!-- Modified by BookMeet, a fork of Calnode (Apache-2.0). See MODIFICATIONS.md. -->
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { api, type AvailabilityRule, type AvailabilityOverride } from '$lib/api';
