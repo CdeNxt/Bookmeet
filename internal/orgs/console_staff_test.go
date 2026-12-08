@@ -622,20 +622,21 @@ func TestStaff_nobodyGivesWhatTheyLack(t *testing.T) {
 	}
 
 	// What they may do: give what they hold, and take away anything from anyone but the
-	// owner.
-	for what, c := range map[string]struct {
-		method, path string
-		body         any
+	// owner. In this order: the stronger group can be joined only once the box the manager
+	// lacks has been taken out of it.
+	for _, c := range []struct {
+		what, method, path string
+		body               any
 	}{
-		"adding with a box they hold":       {"POST", "/v1/console/staff", person("new@example.com", 0, ticks(true, permCustomersView))},
-		"adding to a group within theirs":   {"POST", "/v1/console/staff", person("newer@example.com", plain, map[consolePerm]bool{})},
-		"making a group within theirs":      {"POST", "/v1/console/groups", group("Mine", permCustomersView)},
-		"taking a box they lack out":        {"PUT", fmt.Sprintf("/v1/console/groups/%d", strong), group("Strong", permCustomersView)},
-		"renaming a group that has more":    {"PUT", fmt.Sprintf("/v1/console/groups/%d", admins), group("Leads", permStaffView)},
-		"joining a group, their ticks kept": {"PUT", workerPath, person("", strong, map[consolePerm]bool{})},
+		{"adding with a box they hold", "POST", "/v1/console/staff", person("new@example.com", 0, ticks(true, permCustomersView))},
+		{"adding to a group within theirs", "POST", "/v1/console/staff", person("newer@example.com", plain, map[consolePerm]bool{})},
+		{"making a group within theirs", "POST", "/v1/console/groups", group("Mine", permCustomersView)},
+		{"renaming a group that has more", "PUT", fmt.Sprintf("/v1/console/groups/%d", admins), group("Leads", permStaffView)},
+		{"taking a box they lack out", "PUT", fmt.Sprintf("/v1/console/groups/%d", strong), group("Strong", permCustomersView)},
+		{"moving someone into that group now", "PUT", workerPath, person("", strong, map[consolePerm]bool{})},
 	} {
 		if rec := w.as("manager@example.com", c.method, c.path, c.body); rec.Code != http.StatusOK {
-			t.Errorf("%s = %d %s, want 200", what, rec.Code, rec.Body)
+			t.Errorf("%s = %d %s, want 200", c.what, rec.Code, rec.Body)
 		}
 	}
 	you := w.as("manager@example.com", "GET", "/v1/console/staff", nil)
@@ -928,7 +929,7 @@ func TestStaff_contactDetailsAreHidden(t *testing.T) {
 	}
 
 	// With the box, they are there.
-	w.editStaff(id, 0, ticks(true, allConsolePerms()[:10]...))
+	w.editStaff(id, 0, ticks(true, allBut(permStaffView, permStaffAdd, permStaffEdit, permStaffRemove)...))
 	if p, _ := w.person("ana@example.com"); !slices.Contains(p.Permissions, permContactsView) {
 		t.Fatalf("ana = %+v", p)
 	}
