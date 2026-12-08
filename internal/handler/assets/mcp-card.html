@@ -82,15 +82,15 @@ button.choice { display: flex; align-items: center; gap: 10px; width: 100%; text
 button.choice::before { content: ""; flex: none; width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--accent); box-sizing: border-box; }
 button.choice.picked { border: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--bg)); font-weight: 600; }
 button.choice.picked::before { background: var(--accent); box-shadow: inset 0 0 0 3px var(--bg); }
-/* The offer's buttons at phone width: the three edits on one row, the main tap with Discard
-   beside it, and the lesser ones as plain links underneath. */
+/* The offer's buttons at phone width: the three edits on one row, the main tap on its own,
+   and the lesser ones (Show my calendar, Limit, a grey Discard) as plain links underneath. */
 .actions.edit { display: flex; flex-wrap: nowrap; gap: 6px; }
 .actions.edit button { flex: 1 1 auto; padding: 8px 6px; font-size: 13px; white-space: nowrap; }
-.actions.main { flex-wrap: nowrap; }
 .actions.main button.primary { flex: 1 1 auto; }
 .links { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 10px; }
 button.link { border: 0; background: none; padding: 4px 0; color: var(--accent); font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }
 button.link:hover:not(:disabled) { background: none; }
+button.link.quiet { color: var(--muted); }
 .manual { width: 100%; font: inherit; font-size: 13px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--accent); background: var(--soft); color: var(--fg); resize: none; margin-top: 6px; }
 /* Show my calendar: the days side by side, the hours down the left. */
 .cal { margin-top: 12px; }
@@ -567,13 +567,12 @@ button.link:hover:not(:disabled) { background: none; }
       (s.can_have_place ? '<button id="ed-place">Place</button>' : "") + '</div>';
     var spans = ws.filter(function (w) { return w.start && w.end; });
     var goLabel = changing ? "Save changes" : "Create link";
-    h += '<div class="actions main">';
-    if (canGo && needsAllow) h += '<button class="primary" id="allow-outside">Allow outside my hours</button>';
-    else if (canGo) h += '<button class="primary" id="go">' + goLabel + '</button>';
+    if (canGo && needsAllow) h += '<div class="actions main"><button class="primary" id="allow-outside">Allow outside my hours</button></div>';
+    else if (canGo) h += '<div class="actions main"><button class="primary" id="go">' + goLabel + '</button></div>';
     var notOpen = ws.some(function (w) { return w.verdict !== "open"; });
-    h += '<button id="discard">Discard</button></div>';
-    var lesser = calendarButton(spans, "link") + (draft.full ? '<button class="link" id="unlimit">Show all the times I asked for</button>' : (notOpen ? '<button class="link" id="limit">Limit to available hours</button>' : ""));
-    if (lesser) h += '<div class="links">' + lesser + '</div>';
+    // The lesser taps, quiet, on one line: Discard is grey so it never competes with Create link.
+    h += '<div class="links">' + calendarButton(spans, "link") + (draft.full ? '<button class="link" id="unlimit">Show all the times I asked for</button>' : (notOpen ? '<button class="link" id="limit">Limit to available hours</button>' : "")) +
+      '<button class="link quiet" id="discard">Discard</button></div>';
     var title = changing ? "Change " + (guest ? guest + "'s link" : "link") : (guest ? "Personal link for " + guest : "Personal link");
     card("", title, zoneLine(s.owner_zone_name || s.owner_timezone), h);
     wireCalendar(draft.event_type, spans);

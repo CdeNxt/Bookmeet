@@ -67,7 +67,7 @@ create or change a link), `mcp_assistant_book.go` (`book_for_guest`).
 - **The card's look (1.55.4).** A tap is outlined in the accent colour; information (days,
   times, rows) is flat grey with no edge, so the two never look alike. A choice is
   `button.choice` (round marker, filled when `picked`). The offer has three rows: the edits,
-  the main tap with Discard, then lesser actions as `button.link`. The zone line reads the
+  the main tap, then lesser actions as `button.link` (Discard `quiet`, grey). The zone line reads the
   Go-named `owner_zone_name` / `zone_name` (`zoneDisplayName`), never the IANA code.
 - **The assistant's line under an offer card is the owner's next tap** (`cardNextStep`):
   written to stay true after the owner taps, because the owner may pick before reading it.
