@@ -58,6 +58,7 @@ link). `upstream` is Calnode/calnode. `bookmeet` is the integration and release 
   test, parity entry).
 - **Translated sentences are composed in Go**, not in JavaScript.
 - **Admin UI is shadcn-svelte.** No hand-rolled buttons or modals, never `window.confirm`.
+- For any website or UI work (marketing pages, /privacy, /terms, /support, /help, app screens), use the frontend-design skill.
 
 ## Commercial and AI-first constraints
 
