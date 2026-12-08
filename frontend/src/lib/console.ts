@@ -78,6 +78,7 @@ export type LogEntry = {
 	organisation_name: string;
 	user_name: string;
 	user_email: string;
+	reason: string;
 	started_at: string;
 	ended_at: string;
 	how: 'active' | 'returned' | 'expired';
@@ -89,7 +90,24 @@ export type Person = ConsoleUser & {
 	password_sign_in: boolean;
 };
 
-export type ConsoleAction = { operator: string; action: string; user_name: string; user_email: string; detail: string; at: string };
+export type ConsoleAction = {
+	operator: string;
+	action: string;
+	user_name: string;
+	user_email: string;
+	detail: string;
+	before: string;
+	after: string;
+	at: string;
+};
+
+export const actionLabel: Record<string, string> = {
+	feature: 'Feature for a person',
+	account_feature: 'Feature for an account',
+	password_reset: 'Password reset',
+	invitation: 'Invitation made',
+	invitation_withdrawn: 'Invitation withdrawn'
+};
 
 /** A person as "Name (address)", or the name alone for someone without contact details. */
 export const nameAndAddress = (u: { name: string; email: string }) => (u.email ? `${u.name} (${u.email})` : u.name);

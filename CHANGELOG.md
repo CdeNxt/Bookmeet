@@ -26,6 +26,10 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 - Without "Customer contact details: view", no console page or answer carries a customer's
   email address, and search does not match on addresses.
 - Taking "Sign in as" away from someone, or removing them, ends the sessions they have open.
+- **Break-glass:** if the staff list is ever broken or empty, the owner named in
+  `BOOKMEET_OPERATOR_EMAIL` still gets in.
+- **"Sign in as" asks for a reason**, which is kept in the log. Customer actions are recorded
+  with how things stood before and after; invitations made and withdrawn are now recorded.
 
 ### Changed
 - **`BOOKMEET_CONSOLE_LOGINS` is no longer read.** Add people on the console's Staff screen.

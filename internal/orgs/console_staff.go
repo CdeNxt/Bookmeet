@@ -25,6 +25,9 @@ import (
 //     member except where the screen marks them as different.
 //   - The owner is made once, from BOOKMEET_OPERATOR_EMAIL, holds every permission, and
 //     nothing in the console can change or remove them.
+//   - Break-glass: if the list cannot be read, or holds no owner, the address in
+//     BOOKMEET_OPERATOR_EMAIL (as the door's signed identity names it) still gets in as
+//     the owner.
 //   - Nobody gives a box they do not hold, and only the owner gives "Staff and groups".
 //   - Every change is written to console_staff_log in the same transaction: a change that
 //     cannot be recorded does not happen.
@@ -243,19 +246,26 @@ func viewerOf(s staffRow) consoleViewer {
 }
 
 // viewer reads one login's place on the staff list, now. ok is false for anyone not on it.
+// The one exception is break-glass: with a list that cannot be read, or that has lost its
+// owner, the address in BOOKMEET_OPERATOR_EMAIL is the owner.
 func (m *Manager) viewer(ctx context.Context, login string) (v consoleViewer, ok bool, err error) {
 	login = consoleLogin(login)
 	if login == "" {
 		return v, false, nil
 	}
-	tx, err := m.central.BeginTx(ctx, nil)
+	breakGlass := login == operatorFromEnv()
+	staff, err := m.staffNow(ctx)
 	if err != nil {
+		if breakGlass {
+			m.logger.WarnContext(ctx, "console: the staff list cannot be read; the owner in BOOKMEET_OPERATOR_EMAIL is let in", "error", err)
+			return consoleViewer{login: login, owner: true}, true, nil
+		}
 		return v, false, err
 	}
-	defer func() { _ = tx.Rollback() }()
-	staff, _, err := readStaff(ctx, tx)
-	if err != nil {
-		return v, false, err
+	if breakGlass && !slices.ContainsFunc(staff, func(s staffRow) bool { return s.Owner }) {
+		m.logger.WarnContext(ctx, "console: the staff list has no owner; the owner in BOOKMEET_OPERATOR_EMAIL is let in and recorded again")
+		m.ensureOwner(ctx)
+		return consoleViewer{login: login, owner: true}, true, nil
 	}
 	for _, s := range staff {
 		if s.Email == login {
@@ -263,6 +273,17 @@ func (m *Manager) viewer(ctx context.Context, login string) (v consoleViewer, ok
 		}
 	}
 	return v, false, nil
+}
+
+// staffNow is the staff list as it stands, read in one go.
+func (m *Manager) staffNow(ctx context.Context) ([]staffRow, error) {
+	tx, err := m.central.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	staff, _, err := readStaff(ctx, tx)
+	return staff, err
 }
 
 // ── the owner ───────────────────────────────────────────────────────────────
@@ -311,9 +332,13 @@ func (m *Manager) ensureOwner(ctx context.Context) {
 	}
 }
 
-func (m *Manager) hasOwner(ctx context.Context) bool {
+// someoneMayEnter reports whether the console has anyone to open for: an owner on record,
+// or one named in the setting (who gets in even if the list is broken).
+func (m *Manager) someoneMayEnter(ctx context.Context) bool {
+	m.ensureOwner(ctx)
 	var one int
-	return m.central.QueryRowContext(ctx, `SELECT 1 FROM console_staff WHERE is_owner = 1`).Scan(&one) == nil
+	return operatorFromEnv() != "" ||
+		m.central.QueryRowContext(ctx, `SELECT 1 FROM console_staff WHERE is_owner = 1`).Scan(&one) == nil
 }
 
 // ── the record of changes ───────────────────────────────────────────────────

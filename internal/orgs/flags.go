@@ -4,12 +4,15 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"maps"
 	"net/http"
+	"slices"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/calnode/calnode/internal/featureflag"
-	"github.com/calnode/calnode/internal/handler"
 )
 
 // Account flags: which major features each organisation has. They live in the central
@@ -154,6 +157,35 @@ func (m *Manager) flagAccount(ctx context.Context, rows map[int64]map[featurefla
 	return a
 }
 
+// flagWas is a flag as it stands before a change, for the record: on or off, and for all
+// accounts also which accounts have a setting of their own, since the change replaces them.
+func (m *Manager) flagWas(ctx context.Context, org int64, k featureflag.Key) (string, bool) {
+	rows, ok := m.flagRows(ctx)
+	if !ok {
+		return "", false
+	}
+	word := func(on bool) string {
+		if on {
+			return "on"
+		}
+		return "off"
+	}
+	was := word(m.flagOn(ctx, org, k))
+	if org != allAccounts {
+		return was, true
+	}
+	var own []string
+	for _, id := range slices.Sorted(maps.Keys(rows)) {
+		if on, set := rows[id][k]; set && id != allAccounts {
+			own = append(own, "account "+strconv.FormatInt(id, 10)+" "+word(on))
+		}
+	}
+	if len(own) > 0 {
+		was += "; their own: " + strings.Join(own, ", ")
+	}
+	return was, true
+}
+
 // consoleFlags handles GET /v1/console/flags. The accounts are named only to someone who
 // may see customers; the switches for all accounts need no more than seeing features.
 func (m *Manager) consoleFlags(w http.ResponseWriter, r *http.Request, who consoleViewer) {
@@ -234,7 +266,13 @@ func (m *Manager) consoleSetFlag(w http.ResponseWriter, r *http.Request, who con
 	if *req.On {
 		state = "on"
 	}
-	rec, err := m.note(ctx, operator, "account_feature", req.Organisation, name, handler.SupportUser{}, string(k)+": "+state)
+	was, ok := m.flagWas(ctx, req.Organisation, k)
+	if !ok {
+		consoleError(w, http.StatusInternalServerError, "could not change the flag")
+		return
+	}
+	rec, err := m.note(ctx, operator, consoleRecord{action: "account_feature", org: req.Organisation, orgName: name,
+		detail: string(k) + ": " + state, before: was, after: state})
 	if err != nil {
 		consoleError(w, http.StatusInternalServerError, "could not change the flag")
 		return

@@ -57,7 +57,7 @@ CREATE TABLE IF NOT EXISTS support_handoffs (
 CREATE TABLE IF NOT EXISTS console_actions (
     id         INTEGER PRIMARY KEY,
     operator   TEXT NOT NULL,             -- their Tailscale login
-    action     TEXT NOT NULL,             -- feature | account_feature | password_reset
+    action     TEXT NOT NULL,             -- feature | account_feature | password_reset | invitation | invitation_withdrawn
     org_id     INTEGER NOT NULL,          -- 0: all accounts
     org_name   TEXT NOT NULL DEFAULT '',
     user_id    TEXT NOT NULL DEFAULT '',
@@ -271,6 +271,7 @@ func (m *Manager) consoleCustomerPage(w http.ResponseWriter, r *http.Request, wh
 		}
 	}
 	if who.can(permSupportLogView) {
+		names := m.personNames(ctx)
 		if out.Log, err = m.supportLog(ctx, `WHERE org_id = ?`, o.id); err != nil {
 			consoleError(w, http.StatusInternalServerError, "could not read the log")
 			return
@@ -279,14 +280,11 @@ func (m *Manager) consoleCustomerPage(w http.ResponseWriter, r *http.Request, wh
 			consoleError(w, http.StatusInternalServerError, "could not read the log")
 			return
 		}
-		names := m.personNames(ctx)
 		for i := range out.Log {
 			out.Log[i].redact(who, names)
 		}
 		for i := range out.Actions {
-			act := &out.Actions[i]
-			act.UserName = who.text(names(o.id, act.userID))
-			act.User = who.address(act.User)
+			out.Actions[i].redact(who, o.id, names)
 		}
 	}
 	consoleJSON(w, http.StatusOK, out)
@@ -323,36 +321,57 @@ type consoleAction struct {
 	User     string `json:"user_email"` // empty without contact details
 	UserName string `json:"user_name"`
 	Detail   string `json:"detail"`
+	Before   string `json:"before"`
+	After    string `json:"after"`
 	At       string `json:"at"`
 	userID   string
 }
 
+// redact names the person and narrows the entry to what the viewer may read.
+func (a *consoleAction) redact(who consoleViewer, org int64, names func(int64, string) string) {
+	a.UserName = who.text(names(org, a.userID))
+	a.User, a.Detail = who.address(a.User), who.text(a.Detail)
+}
+
+// consoleRecord is one console action as it is about to be done: who it is for, what, and
+// how things stand before and after.
+type consoleRecord struct {
+	action        string
+	org           int64
+	orgName       string
+	user          handler.SupportUser
+	detail        string
+	before, after string
+}
+
 // note writes one console action to the central record before it is done: an action that
-// cannot be recorded does not happen. It returns the row, for amend.
-func (m *Manager) note(ctx context.Context, operator, action string, org int64, orgName string, user handler.SupportUser, detail string) (int64, error) {
+// cannot be recorded does not happen. It returns the row, for amend. Nothing in the console
+// edits or removes a line of the record.
+func (m *Manager) note(ctx context.Context, operator string, rec consoleRecord) (int64, error) {
 	res, err := m.central.ExecContext(ctx, `
-		INSERT INTO console_actions (operator, action, org_id, org_name, user_id, user_email, detail, at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		operator, action, org, orgName, user.ID, user.Email, detail, now())
+		INSERT INTO console_actions (operator, action, org_id, org_name, user_id, user_email, detail, before_state, after_state, at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		operator, rec.action, rec.org, rec.orgName, rec.user.ID, rec.user.Email, rec.detail, rec.before, rec.after, now())
 	if err != nil {
 		m.logger.ErrorContext(ctx, "console: write the record", "error", err)
 		return 0, err
 	}
-	m.logger.InfoContext(ctx, "console: "+action, "operator", operator, "organisation", org, "user", user.ID, "detail", detail)
+	// The detail of an invitation names a person: the server's log gets ids only.
+	m.logger.InfoContext(ctx, "console: "+rec.action, "operator", operator, "organisation", rec.org, "user", rec.user.ID)
 	return res.LastInsertId()
 }
 
-// amend adds how a recorded action ended when it did not go through.
+// amend adds how a recorded action ended when it did not go through: nothing changed.
 func (m *Manager) amend(ctx context.Context, id int64, outcome string) {
 	if _, err := m.central.ExecContext(ctx,
-		`UPDATE console_actions SET detail = detail || ? WHERE id = ?`, " ("+outcome+")", id); err != nil {
+		`UPDATE console_actions SET detail = detail || ?, after_state = before_state WHERE id = ?`, " ("+outcome+")", id); err != nil {
 		m.logger.ErrorContext(ctx, "console: write the record", "error", err)
 	}
 }
 
 func (m *Manager) actions(ctx context.Context, org int64) ([]consoleAction, error) {
 	rows, err := m.central.QueryContext(ctx, `
-		SELECT operator, action, user_id, user_email, detail, at FROM console_actions
+		SELECT operator, action, user_id, user_email, detail, before_state, after_state, at FROM console_actions
 		WHERE org_id = ? ORDER BY id DESC LIMIT 100`, org)
 	if err != nil {
 		return nil, err
@@ -361,7 +380,7 @@ func (m *Manager) actions(ctx context.Context, org int64) ([]consoleAction, erro
 	out := []consoleAction{}
 	for rows.Next() {
 		var a consoleAction
-		if err := rows.Scan(&a.Operator, &a.Action, &a.userID, &a.User, &a.Detail, &a.At); err != nil {
+		if err := rows.Scan(&a.Operator, &a.Action, &a.userID, &a.User, &a.Detail, &a.Before, &a.After, &a.At); err != nil {
 			return nil, err
 		}
 		out = append(out, a)
@@ -424,7 +443,23 @@ func (m *Manager) consoleSetPersonFlag(w http.ResponseWriter, r *http.Request, v
 		consoleError(w, http.StatusNotFound, "that person is not in the account")
 		return
 	}
-	rec, err := m.note(ctx, operator, "feature", o.id, a.Name, who, string(k)+": "+req.State)
+	// What they had, for the record: their own switch, or none ("default").
+	members, err := o.handler.SupportMembers(ctx)
+	if err != nil {
+		m.logger.ErrorContext(ctx, "console: people", "organisation", o.id, "error", err)
+		consoleError(w, http.StatusInternalServerError, "could not change that")
+		return
+	}
+	was := "default"
+	for _, p := range members {
+		for _, f := range p.Features {
+			if p.ID == who.ID && f.Key == k && f.Own != "" {
+				was = string(f.Own)
+			}
+		}
+	}
+	rec, err := m.note(ctx, operator, consoleRecord{action: "feature", org: o.id, orgName: a.Name, user: who,
+		detail: string(k) + ": " + req.State, before: was, after: req.State})
 	if err != nil {
 		consoleError(w, http.StatusInternalServerError, "could not change that")
 		return
@@ -466,7 +501,8 @@ func (m *Manager) consoleSendReset(w http.ResponseWriter, r *http.Request, viewe
 		consoleError(w, http.StatusNotFound, "that person is not in the account")
 		return
 	}
-	rec, err := m.note(ctx, operator, "password_reset", o.id, a.Name, who, "password-reset email")
+	rec, err := m.note(ctx, operator, consoleRecord{action: "password_reset", org: o.id, orgName: a.Name, user: who,
+		detail: "password-reset email", before: "not sent", after: "sent"})
 	if err != nil {
 		consoleError(w, http.StatusInternalServerError, "could not send the email")
 		return
@@ -510,10 +546,11 @@ func (m *Manager) setCookie(w http.ResponseWriter, name, value string, maxAge in
 	})
 }
 
-// consoleSignInAs handles POST /v1/console/customers/{id}/people/{user}/support. It starts
-// a "Sign in as" session in that organisation, writes the start to the central log with
-// the operator's Tailscale login, and answers with a one-time address in the customer app
-// that opens it (console_handoff.go). The console is another origin and sets no cookie.
+// consoleSignInAs handles POST /v1/console/customers/{id}/people/{user}/support. Body:
+// {"reason": why}, which is required and goes in the log. It starts a "Sign in as" session
+// in that organisation, writes the start to the central log with the operator's login, and
+// answers with a one-time address in the customer app that opens it (console_handoff.go).
+// The console is another origin and sets no cookie.
 func (m *Manager) consoleSignInAs(w http.ResponseWriter, r *http.Request, viewer consoleViewer) {
 	operator := viewer.login
 	o, a, ok := m.customer(w, r)
@@ -521,6 +558,16 @@ func (m *Manager) consoleSignInAs(w http.ResponseWriter, r *http.Request, viewer
 		return
 	}
 	ctx := r.Context()
+	var req struct {
+		Reason string `json:"reason"`
+	}
+	body, readErr := io.ReadAll(http.MaxBytesReader(w, r.Body, 4<<10))
+	readOK := readErr == nil && json.Unmarshal(body, &req) == nil
+	reason := strings.Join(strings.Fields(req.Reason), " ")
+	if !readOK || reason == "" || len(reason) > maxReason {
+		consoleError(w, http.StatusBadRequest, "Say why you are signing in as this person (up to 300 characters). It goes in the log.")
+		return
+	}
 	m.sweepHandoffs(ctx)
 	id, user, expires, err := o.handler.StartSupportSession(ctx, person(r), operator, a.Name)
 	if errors.Is(err, handler.ErrNoSuchUser) {
@@ -534,9 +581,9 @@ func (m *Manager) consoleSignInAs(w http.ResponseWriter, r *http.Request, viewer
 	}
 	// No log line, no session: the record is part of the feature, not a nicety.
 	if _, err := m.central.ExecContext(ctx, `
-		INSERT INTO support_log (operator, org_id, org_name, user_id, user_email, session_hash, started_at, expires_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		operator, o.id, a.Name, user.ID, user.Email, sessionHash(id), now(), expires.Format(time.RFC3339)); err != nil {
+		INSERT INTO support_log (operator, org_id, org_name, user_id, user_email, session_hash, started_at, expires_at, reason)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		operator, o.id, a.Name, user.ID, user.Email, sessionHash(id), now(), expires.Format(time.RFC3339), reason); err != nil {
 		o.handler.EndSupportSession(ctx, id)
 		m.logger.ErrorContext(ctx, "console: write support log", "error", err)
 		consoleError(w, http.StatusInternalServerError, "could not sign in as that person")
@@ -570,6 +617,9 @@ func (m *Manager) consoleSignInAs(w http.ResponseWriter, r *http.Request, viewer
 	})
 }
 
+// maxReason is how long the reason for a "Sign in as" may be.
+const maxReason = 300
+
 // supportEnded writes the end of a "Sign in as" session: the operator ended it or signed
 // out, or the person or an admin revoked the person's sessions.
 func (m *Manager) supportEnded(ctx context.Context, sessionID string) {
@@ -589,6 +639,7 @@ type supportLogEntry struct {
 	Name         string `json:"organisation_name"`
 	User         string `json:"user_email"` // empty without contact details
 	UserName     string `json:"user_name"`
+	Reason       string `json:"reason"` // empty for entries from before a reason was asked
 	StartedAt    string `json:"started_at"`
 	EndedAt      string `json:"ended_at"`
 	How          string `json:"how"` // active | returned (ended early) | expired
@@ -597,7 +648,7 @@ type supportLogEntry struct {
 
 // redact names the person and narrows the entry to what the viewer may read.
 func (e *supportLogEntry) redact(who consoleViewer, names func(int64, string) string) {
-	e.Name = who.text(e.Name)
+	e.Name, e.Reason = who.text(e.Name), who.text(e.Reason)
 	e.UserName = who.text(names(e.Organisation, e.userID))
 	e.User = who.address(e.User)
 }
@@ -606,7 +657,7 @@ func (e *supportLogEntry) redact(who consoleViewer, names func(int64, string) st
 // constant clauses, never anything from a request.
 func (m *Manager) supportLog(ctx context.Context, where string, args ...any) ([]supportLogEntry, error) {
 	rows, err := m.central.QueryContext(ctx, `
-		SELECT operator, org_id, org_name, user_id, user_email, started_at, expires_at, ended_at
+		SELECT operator, org_id, org_name, user_id, user_email, started_at, expires_at, ended_at, reason
 		FROM support_log `+where+` ORDER BY id DESC LIMIT 200`, args...) // #nosec G202 -- where is a constant from this file
 	if err != nil {
 		return nil, err
@@ -617,7 +668,7 @@ func (m *Manager) supportLog(ctx context.Context, where string, args ...any) ([]
 	for rows.Next() {
 		var e supportLogEntry
 		var expires string
-		if err := rows.Scan(&e.Operator, &e.Organisation, &e.Name, &e.userID, &e.User, &e.StartedAt, &expires, &e.EndedAt); err != nil {
+		if err := rows.Scan(&e.Operator, &e.Organisation, &e.Name, &e.userID, &e.User, &e.StartedAt, &expires, &e.EndedAt, &e.Reason); err != nil {
 			return nil, err
 		}
 		switch {
@@ -643,5 +694,14 @@ func (m *Manager) consoleSupportLog(w http.ResponseWriter, r *http.Request, who 
 	for i := range log {
 		log[i].redact(who, names)
 	}
-	consoleJSON(w, http.StatusOK, map[string]any{"log": log})
+	// What was done for no one account: switches for all accounts, and invitations.
+	actions, err := m.actions(r.Context(), allAccounts)
+	if err != nil {
+		consoleError(w, http.StatusInternalServerError, "could not read the log")
+		return
+	}
+	for i := range actions {
+		actions[i].redact(who, allAccounts, names)
+	}
+	consoleJSON(w, http.StatusOK, map[string]any{"log": log, "actions": actions})
 }

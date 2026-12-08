@@ -5,10 +5,13 @@
 	import { api } from '$lib/api';
 	import { Button, buttonVariants } from '$lib/components/ui/button';
 	import { ConfirmDialog } from '$lib/components/ui/confirm-dialog';
+	import * as Dialog from '$lib/components/ui/dialog';
+	import { Input } from '$lib/components/ui/input';
+	import { Label } from '$lib/components/ui/label';
 	import { Switch } from '$lib/components/ui/switch';
 	import { toast } from 'svelte-sonner';
 	import { consoleDoor } from '$lib/console-door';
-	import { type Customer, type Flags, type Person, consoleMe, can, nameAndAddress, when, mailLabel, logEnding } from '$lib/console';
+	import { type Customer, type Flags, type Person, consoleMe, can, nameAndAddress, actionLabel, when, mailLabel, logEnding } from '$lib/console';
 
 	// One customer: the account, its people, what each has connected (by kind only), their
 	// feature switches, and what was done from the console. Only on the console's own
@@ -71,6 +74,8 @@
 	let chosen = $state<Person | null>(null);
 	let resetOpen = $state(false);
 	let signInOpen = $state(false);
+	// Why: asked for every "Sign in as", and kept in the log.
+	let reason = $state('');
 	// What the last action answered, shown in the page until the next one.
 	let notice = $state<{ kind: 'done' | 'refused'; title: string; text: string; open?: string; until?: string } | null>(null);
 
@@ -93,15 +98,19 @@
 		}
 	}
 
-	async function signInAs() {
+	async function signInAs(e: SubmitEvent) {
+		e.preventDefault();
 		const p = chosen;
-		if (!p || !customer) return;
+		if (!p || !customer || !reason.trim()) return;
+		signInOpen = false;
 		// The tab is opened now, while this is still the click: a browser lets a page open
 		// a tab only then. It is pointed at the customer app once the server has answered.
 		const tab = window.open('about:blank', '_blank');
 		saving = `${p.id}:support`;
 		try {
-			const out = await api.post<{ open: string; open_until: string }>(`${url}/people/${encodeURIComponent(p.id)}/support`);
+			const out = await api.post<{ open: string; open_until: string }>(`${url}/people/${encodeURIComponent(p.id)}/support`, {
+				reason
+			});
 			if (tab) {
 				tab.opener = null;
 				tab.location.replace(out.open);
@@ -127,12 +136,6 @@
 			await reload().catch(() => {});
 		}
 	}
-
-	const actionLabel: Record<string, string> = {
-		feature: 'Feature for a person',
-		account_feature: 'Feature for the account',
-		password_reset: 'Password reset'
-	};
 
 	function actionText(detail: string): string {
 		// "telegram: on" reads better with the feature's own name.
@@ -242,6 +245,7 @@
 								disabled={saving !== ''}
 								onclick={() => {
 									chosen = p;
+									reason = '';
 									signInOpen = true;
 								}}>Sign in as</Button
 							>
@@ -327,6 +331,9 @@
 						<span class="font-medium">{entry.user_email || entry.user_name || 'Someone'}</span>
 						<span class="text-muted-foreground">· by {entry.operator}</span>
 					</p>
+					{#if entry.reason}
+						<p class="mt-0.5 break-words text-xs">Reason: {entry.reason}</p>
+					{/if}
 					<p class="mt-0.5 text-xs text-muted-foreground">Started: {when(entry.started_at)} · {logEnding(entry)}</p>
 				</div>
 			{/each}
@@ -346,6 +353,9 @@
 						<span class="font-medium">{actionLabel[a.action] ?? a.action}</span>
 						<span class="text-muted-foreground">· {actionText(a.detail)}{a.user_email || a.user_name ? ` · for ${a.user_email || a.user_name}` : ''}</span>
 					</p>
+					{#if a.before}
+						<p class="mt-0.5 break-words text-xs">Before: {a.before} · After: {a.after}</p>
+					{/if}
 					<p class="mt-0.5 break-words text-xs text-muted-foreground">Done: {when(a.at)} · by {a.operator}</p>
 				</div>
 			{/each}
@@ -354,14 +364,28 @@
 	{/if}
 {/if}
 
-<ConfirmDialog
-	bind:open={signInOpen}
-	title={`Sign in as ${chosen?.name ?? 'this person'}?`}
-	description={`Their BookMeet opens in a new tab, as ${chosen?.email || chosen?.name || 'them'} in ${customer?.name ?? 'their account'}. You will see and can change what they can. It is written to the log, ends after 60 minutes, and never reaches their password, AI apps or Telegram.`}
-	confirmText="Sign in as"
-	cancelText="Back"
-	onConfirm={signInAs}
-/>
+<Dialog.Root bind:open={signInOpen}>
+	<Dialog.Content class="max-w-md">
+		<Dialog.Header>
+			<Dialog.Title>Sign in as {chosen?.name ?? 'this person'}?</Dialog.Title>
+			<Dialog.Description>
+				Their BookMeet opens in a new tab, as {chosen?.email || chosen?.name || 'them'} in {customer?.name ?? 'their account'}. You
+				will see and can change what they can. It is written to the log, ends after 60 minutes, and never reaches their password,
+				AI apps or Telegram.
+			</Dialog.Description>
+		</Dialog.Header>
+		<form class="space-y-3" onsubmit={signInAs}>
+			<div class="space-y-1.5">
+				<Label for="support-reason">Why? This goes in the log.</Label>
+				<Input id="support-reason" bind:value={reason} required maxlength={300} autocomplete="off" />
+			</div>
+			<div class="flex justify-end gap-2">
+				<Button type="button" variant="outline" onclick={() => (signInOpen = false)}>Back</Button>
+				<Button type="submit" disabled={!reason.trim()}>Sign in as</Button>
+			</div>
+		</form>
+	</Dialog.Content>
+</Dialog.Root>
 
 <ConfirmDialog
 	bind:open={resetOpen}

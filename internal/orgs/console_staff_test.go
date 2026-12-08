@@ -6,11 +6,13 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/calnode/calnode/internal/db"
 	"github.com/calnode/calnode/internal/handler"
 )
 
@@ -264,7 +266,7 @@ func TestStaff_everyRowAllowedAndRefused(t *testing.T) {
 		"GET /v1/console/staff":                                 {"/v1/console/staff", nil, 200},
 		"PUT /v1/console/customers/{id}/people/{user}/flags":    {flags, map[string]any{"flag": "telegram", "state": "on"}, 200},
 		"POST /v1/console/customers/{id}/people/{user}/reset":   {personPath(2, member.userID, "reset"), nil, 200},
-		"POST /v1/console/customers/{id}/people/{user}/support": {personPath(2, member.userID, "support"), nil, 200},
+		"POST /v1/console/customers/{id}/people/{user}/support": {personPath(2, member.userID, "support"), why, 200},
 		"PUT /v1/console/flags":                                 {"/v1/console/flags", map[string]any{"flag": "telegram", "on": true}, 200},
 		"POST /v1/console/invitations":                          {"/v1/console/invitations", map[string]any{"name": "Second", "email": "second@example.com"}, 200},
 		"POST /v1/console/invitations/withdraw":                 {"/v1/console/invitations/withdraw", map[string]any{"id": 1}, 200},
@@ -501,7 +503,7 @@ func TestStaff_removedPersonIsRefusedOnTheNextRequest(t *testing.T) {
 // signInAsBy starts "Sign in as" as a member of staff and returns the one-time path.
 func (w *world) signInAsBy(login string, org int64, userID string) string {
 	w.t.Helper()
-	rec := w.as(login, "POST", personPath(org, userID, "support"), nil)
+	rec := w.as(login, "POST", personPath(org, userID, "support"), why)
 	var out struct {
 		Open string `json:"open"`
 	}
@@ -857,14 +859,191 @@ func TestStaff_theCloudflareDoorUsesTheSameList(t *testing.T) {
 	}
 }
 
-// A staff list that cannot be read lets nobody in.
-func TestStaff_anUnreadableListLetsNobodyIn(t *testing.T) {
-	w, _, _ := consoleWorld(t)
-	if _, err := w.central.Exec(`ALTER TABLE console_staff RENAME TO console_staff_gone`); err != nil {
+// ── break-glass ─────────────────────────────────────────────────────────────
+
+// If the staff list is broken or empty, the owner named in the setting still gets in, and
+// nobody else does.
+func TestStaff_breakGlass(t *testing.T) {
+	only := func(t *testing.T, w *world, what string) {
+		t.Helper()
+		for _, path := range []string{"/v1/console/whoami", "/v1/console/customers", "/admin/console"} {
+			if got := w.status(strings.ToUpper(operatorLogin), "GET", path); got != http.StatusOK {
+				t.Errorf("%s: the owner in the setting, %s = %d, want 200", what, path, got)
+			}
+			for _, other := range []string{"ana@example.com", "someone-else@example.com"} {
+				if got := w.status(other, "GET", path); got != http.StatusNotFound {
+					t.Errorf("%s: %s, %s = %d, want 404", what, other, path, got)
+				}
+			}
+		}
+	}
+	t.Run("a list that cannot be read", func(t *testing.T) {
+		w, _, _ := consoleWorld(t)
+		w.addStaff("ana@example.com", 0, permCustomersView)
+		if _, err := w.central.Exec(`ALTER TABLE console_staff RENAME TO console_staff_gone`); err != nil {
+			t.Fatal(err)
+		}
+		only(t, w, "unreadable")
+		// A restart with the list still broken opens the console for them.
+		if _, _, err := w.m.Console(); err != nil {
+			t.Errorf("no console to break into: %v", err)
+		}
+		w.door = w.m.ConsoleHandler()
+		only(t, w, "unreadable after a restart")
+		// With no owner named in the setting there is no glass to break.
+		t.Setenv("BOOKMEET_OPERATOR_EMAIL", "")
+		if got := w.status(operatorLogin, "GET", "/v1/console/whoami"); got != http.StatusNotFound {
+			t.Errorf("unreadable list and no setting = %d, want 404", got)
+		}
+	})
+	for what, damage := range map[string][]string{
+		"an empty list": {`DELETE FROM console_staff_overrides`, `DELETE FROM console_staff`},
+		"no owner row":  {`DELETE FROM console_staff WHERE is_owner = 1`},
+	} {
+		t.Run(what, func(t *testing.T) {
+			w, _, _ := consoleWorld(t)
+			for _, q := range damage {
+				if _, err := w.central.Exec(q); err != nil {
+					t.Fatal(err)
+				}
+			}
+			only(t, w, what)
+			// They are recorded as the owner again, and can put the list back.
+			if p, ok := w.person(operatorLogin); !ok || !p.Owner {
+				t.Errorf("the owner was not restored: %+v", p)
+			}
+			w.addStaff("ana@example.com", 0, permCustomersView)
+			if got := w.status("ana@example.com", "GET", "/v1/console/customers"); got != http.StatusOK {
+				t.Errorf("after the repair = %d", got)
+			}
+		})
+	}
+}
+
+// ── the record of customer actions ──────────────────────────────────────────
+
+// "Sign in as" asks for a reason, and nothing starts without one.
+func TestStaff_signInAsNeedsAReason(t *testing.T) {
+	w, _, two := consoleWorld(t)
+	path := personPath(2, two.userID, "support")
+	for what, body := range map[string]any{
+		"no body":      nil,
+		"no reason":    map[string]any{},
+		"spaces":       map[string]any{"reason": "  \n  "},
+		"far too long": map[string]any{"reason": strings.Repeat("x", maxReason+1)},
+		"not a reason": map[string]any{"reason": 7},
+	} {
+		if rec := w.console("POST", path, body); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "why") && !strings.Contains(rec.Body.String(), "reason") {
+			t.Errorf("%s = %d %s, want 400", what, rec.Code, rec.Body)
+		}
+	}
+	var sessions int
+	if err := w.org(2).db.QueryRow(`SELECT COUNT(*) FROM sessions WHERE support_by != ''`).Scan(&sessions); err != nil || sessions != 0 {
+		t.Fatalf("%d sessions started without a reason (%v)", sessions, err)
+	}
+	if n := w.count(`SELECT COUNT(*) FROM support_log`); n != 0 {
+		t.Fatalf("%d log lines without a reason", n)
+	}
+	if rec := w.console("POST", path, map[string]any{"reason": "  Their link\n  shows the wrong times  "}); rec.Code != http.StatusOK {
+		t.Fatalf("with a reason = %d %s", rec.Code, rec.Body)
+	}
+	for _, p := range []string{"/v1/console/support/log", "/v1/console/customers/2"} {
+		if body := w.console("GET", p, nil).Body.String(); !strings.Contains(body, `"reason":"Their link shows the wrong times"`) {
+			t.Errorf("%s does not show the reason: %s", p, body)
+		}
+	}
+}
+
+// Every customer action says who, what, to whom, before, after and when; no console route
+// changes or removes a line.
+func TestStaff_customerActionsAreRecordedBeforeAndAfter(t *testing.T) {
+	w, _, two := consoleWorld(t)
+	do := func(method, path string, body any) {
+		t.Helper()
+		if rec := w.console(method, path, body); rec.Code != http.StatusOK {
+			t.Fatalf("%s %s = %d %s", method, path, rec.Code, rec.Body)
+		}
+	}
+	do("PUT", personPath(2, two.userID, "flags"), map[string]any{"flag": "telegram", "state": "on"})
+	do("PUT", personPath(2, two.userID, "flags"), map[string]any{"flag": "telegram", "state": "default"})
+	do("PUT", "/v1/console/flags", map[string]any{"flag": "telegram", "on": true, "organisation": 2})
+	do("PUT", "/v1/console/flags", map[string]any{"flag": "telegram", "on": false})
+	do("POST", "/v1/console/invitations", map[string]any{"name": "Frank", "email": "frank@invited.example"})
+	do("POST", "/v1/console/invitations/withdraw", map[string]any{"id": 1})
+
+	rows, err := w.central.Query(`SELECT operator || '|' || action || '|' || org_id || '|' || user_email || '|' || detail || '|' ||
+		before_state || '|' || after_state || '|' || (at != '') FROM console_actions ORDER BY id`)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if got := w.status(operatorLogin, "GET", "/v1/console/whoami"); got != http.StatusNotFound {
-		t.Errorf("with no readable list = %d, want 404", got)
+	var got []string
+	for rows.Next() {
+		var s string
+		if err := rows.Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, s)
+	}
+	_ = rows.Close()
+	want := []string{
+		operatorLogin + "|feature|2|" + two.email + "|telegram: on|default|on|1",
+		operatorLogin + "|feature|2|" + two.email + "|telegram: default|on|default|1",
+		operatorLogin + "|account_feature|2||telegram: on|off|on|1",
+		operatorLogin + "|account_feature|0||telegram: off|off; their own: account 2 on|off|1",
+		operatorLogin + "|invitation|0|frank@invited.example|invitation for Frank|none|waiting|1",
+		operatorLogin + "|invitation_withdrawn|0|frank@invited.example|invitation for Frank|waiting|withdrawn|1",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("record =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	// Withdrawing again does nothing and records nothing.
+	if rec := w.console("POST", "/v1/console/invitations/withdraw", map[string]any{"id": 1}); rec.Code != http.StatusConflict {
+		t.Errorf("withdraw twice = %d", rec.Code)
+	}
+	if n := w.count(`SELECT COUNT(*) FROM console_actions`); n != len(want) {
+		t.Errorf("%d lines, want %d", n, len(want))
+	}
+	// What concerns no one account is shown with the log.
+	body := w.console("GET", "/v1/console/support/log", nil).Body.String()
+	for _, s := range []string{`"action":"invitation_withdrawn"`, `"before":"waiting"`, `"action":"account_feature"`} {
+		if !strings.Contains(body, s) {
+			t.Errorf("the log does not show %s: %s", s, body)
+		}
+	}
+	// There is no way to write to either record from the console.
+	for pattern := range routeNeeds {
+		method, path, _ := strings.Cut(pattern, " ")
+		if method != "GET" && strings.Contains(path, "log") {
+			t.Errorf("%q looks like it changes a log", pattern)
+		}
+	}
+}
+
+// A support log made before reasons were asked for keeps its lines when the column is added.
+func TestStaff_oldLogsKeepTheirLines(t *testing.T) {
+	l := Layout{DatabaseURL: filepath.Join(t.TempDir(), "calnode.db")}
+	old, err := db.Open(l.CentralPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := old.Exec(consoleSchema); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := old.Exec(`INSERT INTO support_log (operator, org_id, org_name, user_id, user_email, session_hash, started_at, expires_at)
+		VALUES ('o@example.com', 1, 'A', 'u', 'u@example.com', 'h', 's', 'e')`); err != nil {
+		t.Fatal(err)
+	}
+	_ = old.Close()
+	for range 2 { // and opening it again changes nothing
+		central, err := OpenCentral(t.Context(), l)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var operator, reason string
+		if err := central.QueryRow(`SELECT operator, reason FROM support_log`).Scan(&operator, &reason); err != nil || operator != "o@example.com" || reason != "" {
+			t.Errorf("old line = %q %q (%v)", operator, reason, err)
+		}
+		_ = central.Close()
 	}
 }
 
@@ -917,7 +1096,7 @@ func TestStaff_contactDetailsAreHidden(t *testing.T) {
 	clean("a feature switch", ask("PUT", personPath(2, member.userID, "flags"), map[string]any{"flag": "telegram", "state": "off"}))
 	clean("an account's switch", ask("PUT", "/v1/console/flags", map[string]any{"flag": "telegram", "on": true, "organisation": 2}))
 	clean("a password reset", ask("POST", personPath(2, member.userID, "reset"), nil))
-	clean("sign in as", ask("POST", personPath(2, member.userID, "support"), nil))
+	clean("sign in as", ask("POST", personPath(2, member.userID, "support"), map[string]any{"reason": "asked by dana@bravo.example"}))
 	clean("an invitation", ask("POST", "/v1/console/invitations", map[string]any{"name": "Gail", "email": "gail@bravo.example"}))
 	clean("a withdrawal", ask("POST", "/v1/console/invitations/withdraw", map[string]any{"id": 1}))
 	// Searching by an address finds nothing: it would say whose it is.

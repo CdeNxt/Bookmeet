@@ -135,13 +135,21 @@ and signed in to the customer app is nothing here.
 - **The owner** is recorded once from `BOOKMEET_OPERATOR_EMAIL` (at start), holds every
   permission including ones added later, and no route can change or remove them. Changing
   the setting later does not move the owner (the server log says they differ); moving it is
-  a hand edit of `console_staff` in the central database. No owner: no console.
+  a hand edit of `console_staff` in the central database.
+- **Break-glass:** if the staff list cannot be read, or holds no owner (empty included), the
+  address in `BOOKMEET_OPERATOR_EMAIL`, as the door's signed identity names it, is let in as
+  the owner, and is recorded again where the table allows. Nobody else is. Neither an owner
+  on record nor the setting: no console.
 - **Giving:** nobody gives a box they do not hold; only the owner gives `staff.*`. Taking
   away needs only the staff permission for the action.
 - **Losing `signinas.use`** (removal, untick, group change or delete) ends that person's
   open "Sign in as" sessions and unused codes (`endSupportNoLongerAllowed`).
 - Every change is a row in `console_staff_log` (who, what, before, after, when), written in
   the same transaction as the change, and shown on the Staff screen.
+- **Every customer action is recorded too** (`console_actions`, below, and `support_log`).
+  No console route edits or removes a line of any of the three.
+- **"Sign in as" requires a reason** (`support_log.reason`, up to 300 characters).
+- A column added to an existing central table goes in `centralColumns` (`central.go`).
 - Not built: limiting a person to certain customers (F2 §7). It would be a second check in
   `Manager.customer` and the lists, beside the permission.
 - `BOOKMEET_OPERATOR_EMAIL` still marks organisation 1 as the operator's own
@@ -160,8 +168,8 @@ permissions: `routeNeeds` in `console_staff_test.go`):
 | `GET /v1/console/customers/{id}` | One customer: the same facts, each person (name, email, role, what they have connected, their feature switches, whether they sign in with a password), the account's features, its "Sign in as" log and the console's record for it |
 | `PUT /v1/console/customers/{id}/people/{user}/flags` | One person's own switch for a feature: `{"flag", "state": "on" \| "off" \| "default"}` |
 | `POST /v1/console/customers/{id}/people/{user}/reset` | Sends that person the ordinary password-reset email |
-| `POST /v1/console/customers/{id}/people/{user}/support` | "Sign in as": starts the session and answers with a one-time address |
-| `GET /v1/console/support/log` | The newest "Sign in as" entries, all accounts |
+| `POST /v1/console/customers/{id}/people/{user}/support` | "Sign in as": takes `{"reason"}`, starts the session and answers with a one-time address |
+| `GET /v1/console/support/log` | The newest "Sign in as" entries, all accounts, and the record of what concerns no one account |
 | `GET`, `PUT /v1/console/flags` | Features per account and for all accounts (`feature-flags.md`) |
 | `GET`, `POST /v1/console/invitations`, `POST /v1/console/invitations/withdraw` | Invitations (below) |
 
@@ -186,13 +194,14 @@ organisation's handler and from central rows with its `org_id`, and nothing else
   and the console's record for the account (`console_actions`).
 
 ## The console's record (`console_actions`, central)
-Who (Tailscale login), what, for which account and person, when. Written **before** the
-action (`note`); an action that cannot be recorded does not happen, and one that then fails
-has its line amended ("not sent: …"). It holds a feature switch for a person
-(`feature`), for an account (`account_feature`) and a password-reset email
-(`password_reset`). It never holds a token, a link or a password. "Sign in as" keeps its
-own log, `support_log`. Making and withdrawing an invitation is in the server log and the
-`account_invitations` row (`created_by`), as before.
+Who (the door's login), what, for which account and person, how it stood before and after,
+when. Written **before** the action (`note`); an action that cannot be recorded does not
+happen, and one that then fails has its line amended ("not sent: …", after = before). It
+holds a feature switch for a person (`feature`), for an account or all of them
+(`account_feature`), a password-reset email (`password_reset`), and an invitation made or
+withdrawn (`invitation`, `invitation_withdrawn`). It never holds a token, a link or a
+password. "Sign in as" keeps its own log, `support_log`, with the reason given. What is for
+no one account (org 0) is listed with the support log.
 
 ## A feature for one person
 `SetPersonFlag` writes the person's own switch in **their organisation's**

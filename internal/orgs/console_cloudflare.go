@@ -52,7 +52,7 @@ func (m *Manager) withConsoleHost(app http.Handler) http.Handler {
 	if consoleGateFromEnv() != "cloudflare" || host == "" {
 		return app
 	}
-	if m.ensureOwner(m.ctx); !m.hasOwner(m.ctx) {
+	if !m.someoneMayEnter(m.ctx) {
 		m.logger.Error("console: nobody is on the staff list (set BOOKMEET_OPERATOR_EMAIL); the console host is off", "host", host)
 		return app
 	}

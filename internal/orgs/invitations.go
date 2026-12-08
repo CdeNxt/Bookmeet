@@ -167,10 +167,18 @@ func (m *Manager) consoleInvite(w http.ResponseWriter, r *http.Request, who cons
 	}
 	token := base64.RawURLEncoding.EncodeToString(raw)
 	at := time.Now().UTC()
+	// In the record before it is made; never the link or its token.
+	rec, err := m.note(r.Context(), operator, consoleRecord{action: "invitation", user: handler.SupportUser{Email: email},
+		detail: "invitation for " + name, before: "none", after: "waiting"})
+	if err != nil {
+		consoleError(w, http.StatusInternalServerError, "could not make the invitation")
+		return
+	}
 	if _, err := m.central.ExecContext(r.Context(), `
 		INSERT INTO account_invitations (token_hash, name, email, created_by, created_at, expires_at)
 		VALUES (?, ?, ?, ?, ?, ?)`,
 		tokenHash(token), name, email, operator, at.Format(time.RFC3339), at.Add(InvitationLife).Format(time.RFC3339)); err != nil {
+		m.amend(r.Context(), rec, "not made")
 		m.logger.ErrorContext(r.Context(), "console: invitation", "error", err)
 		consoleError(w, http.StatusInternalServerError, "could not make the invitation")
 		return
@@ -194,14 +202,30 @@ func (m *Manager) consoleWithdrawInvitation(w http.ResponseWriter, r *http.Reque
 		consoleError(w, http.StatusBadRequest, "id is required")
 		return
 	}
-	res, err := m.central.ExecContext(r.Context(), `
-		UPDATE account_invitations SET revoked_at = ? WHERE id = ? AND used_at = '' AND revoked_at = ''`,
-		now(), req.ID)
+	// Only an invitation still waiting is recorded and withdrawn.
+	var name, email string
+	if err := m.central.QueryRowContext(r.Context(), `
+		SELECT name, email FROM account_invitations WHERE id = ? AND used_at = '' AND revoked_at = ''`, req.ID).
+		Scan(&name, &email); err != nil {
+		consoleError(w, http.StatusConflict, "that invitation was already used or withdrawn")
+		return
+	}
+	rec, err := m.note(r.Context(), operator, consoleRecord{action: "invitation_withdrawn", user: handler.SupportUser{Email: email},
+		detail: "invitation for " + name, before: "waiting", after: "withdrawn"})
 	if err != nil {
 		consoleError(w, http.StatusInternalServerError, "could not withdraw the invitation")
 		return
 	}
+	res, err := m.central.ExecContext(r.Context(), `
+		UPDATE account_invitations SET revoked_at = ? WHERE id = ? AND used_at = '' AND revoked_at = ''`,
+		now(), req.ID)
+	if err != nil {
+		m.amend(r.Context(), rec, "not withdrawn")
+		consoleError(w, http.StatusInternalServerError, "could not withdraw the invitation")
+		return
+	}
 	if n, _ := res.RowsAffected(); n == 0 {
+		m.amend(r.Context(), rec, "not withdrawn")
 		consoleError(w, http.StatusConflict, "that invitation was already used or withdrawn")
 		return
 	}

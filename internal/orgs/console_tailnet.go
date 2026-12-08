@@ -82,7 +82,7 @@ func (m *Manager) Console() (addr string, h http.Handler, err error) {
 	if addr, err = ConsoleAddr(); err != nil {
 		return "", nil, err
 	}
-	if m.ensureOwner(m.ctx); !m.hasOwner(m.ctx) {
+	if !m.someoneMayEnter(m.ctx) {
 		return "", nil, errors.New("nobody is on the staff list: set BOOKMEET_OPERATOR_EMAIL")
 	}
 	if consoleGateFromEnv() == "cloudflare" {
@@ -202,7 +202,8 @@ func (m *Manager) consoleDoor(next http.Handler, door string, identity func(*htt
 		var who consoleViewer
 		if ok {
 			// The staff list is read for every request: someone removed a moment ago is
-			// not let in. A list that cannot be read lets nobody in.
+			// not let in. A list that cannot be read lets nobody in but the owner named in
+			// the setting (break-glass, console_staff.go).
 			var err error
 			if who, ok, err = m.viewer(r.Context(), login); err != nil {
 				m.logger.ErrorContext(r.Context(), "console: read the staff list", "error", err)

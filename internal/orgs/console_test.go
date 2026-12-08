@@ -26,6 +26,9 @@ import (
 
 const operatorLogin = "alpha@example.com"
 
+// why is the reason every "Sign in as" must give.
+var why = map[string]any{"reason": "They asked for help with their booking page"}
+
 func cookieOf(rec *httptest.ResponseRecorder, name string) string {
 	for _, c := range rec.Result().Cookies() {
 		if c.Name == name {
@@ -97,7 +100,7 @@ func personPath(org int64, userID, what string) string {
 // path on the customer app.
 func (w *world) signInAs(org int64, userID string) string {
 	w.t.Helper()
-	rec := w.console("POST", personPath(org, userID, "support"), nil)
+	rec := w.console("POST", personPath(org, userID, "support"), why)
 	if rec.Code != http.StatusOK {
 		w.t.Fatalf("sign in as = %d %s", rec.Code, rec.Body)
 	}
@@ -972,7 +975,7 @@ func TestHandoff_onlyTheConsoleMakesOne(t *testing.T) {
 		"nobody":                       personPath(2, "no-such-person", "support"),
 		"an account that is not there": personPath(99, two.userID, "support"),
 	} {
-		if rec := w.console("POST", path, nil); rec.Code != http.StatusNotFound || strings.Contains(rec.Body.String(), "code=") {
+		if rec := w.console("POST", path, why); rec.Code != http.StatusNotFound || strings.Contains(rec.Body.String(), "code=") {
 			t.Errorf("%s = %d %s, want 404", what, rec.Code, rec.Body)
 		}
 	}
@@ -1043,7 +1046,7 @@ func TestHandoff_noLogNoSession(t *testing.T) {
 	if _, err := w.central.Exec(`ALTER TABLE support_log RENAME TO support_log_away`); err != nil {
 		t.Fatal(err)
 	}
-	rec := w.console("POST", personPath(2, two.userID, "support"), nil)
+	rec := w.console("POST", personPath(2, two.userID, "support"), why)
 	if rec.Code != http.StatusInternalServerError || strings.Contains(rec.Body.String(), "code=") {
 		t.Fatalf("sign in as with no log = %d %s", rec.Code, rec.Body)
 	}

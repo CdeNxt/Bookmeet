@@ -9,7 +9,18 @@
 	import { Label } from '$lib/components/ui/label';
 	import { toast } from 'svelte-sonner';
 	import { consoleDoor } from '$lib/console-door';
-	import { type Account, type Flags, type LogEntry, consoleMe, can, nameAndAddress, when, logEnding } from '$lib/console';
+	import {
+		type Account,
+		type Flags,
+		type LogEntry,
+		type ConsoleAction,
+		consoleMe,
+		can,
+		nameAndAddress,
+		actionLabel,
+		when,
+		logEnding
+	} from '$lib/console';
 
 	// The console lives on its own listener, over Tailscale. In the customer app this
 	// address is a page that is not there: nothing is asked of the server.
@@ -35,6 +46,8 @@
 	let total = $state(0);
 	let sender = $state<Sender | null>(null);
 	let log = $state<LogEntry[]>([]);
+	// What was done for no one account: switches for all accounts, and invitations.
+	let actions = $state<ConsoleAction[]>([]);
 	let flags = $state<Flags | null>(null);
 	let invitations = $state<Invitation[]>([]);
 
@@ -76,7 +89,11 @@
 		}
 		try {
 			if (has('customers.view')) await load('');
-			if (has('supportlog.view')) log = (await api.get<{ log: LogEntry[] }>('/v1/console/support/log')).log ?? [];
+			if (has('supportlog.view')) {
+				const out = await api.get<{ log: LogEntry[]; actions: ConsoleAction[] }>('/v1/console/support/log');
+				log = out.log ?? [];
+				actions = out.actions ?? [];
+			}
 			if (has('features.view')) flags = await api.get<Flags>('/v1/console/flags');
 			if (has('invitations.view')) {
 				invitations = (await api.get<{ invitations: Invitation[] }>('/v1/console/invitations')).invitations ?? [];
@@ -346,9 +363,27 @@
 						<span class="font-medium">{entry.user_email || entry.user_name || 'Someone'}</span>
 						<span class="text-muted-foreground">· {entry.organisation_name} · by {entry.operator}</span>
 					</p>
+					{#if entry.reason}
+						<p class="mt-0.5 break-words text-xs">Reason: {entry.reason}</p>
+					{/if}
 					<p class="mt-0.5 text-xs text-muted-foreground">
 						Started: {when(entry.started_at)} · {logEnding(entry)}
 					</p>
+				</div>
+			{/each}
+		</div>
+	{/if}
+	{#if actions.length > 0}
+		<h2 class="mb-3 mt-10 text-sm font-semibold uppercase tracking-wide text-muted-foreground">All accounts and invitations: log</h2>
+		<div class="divide-y rounded-lg border bg-card">
+			{#each actions as a}
+				<div class="p-4">
+					<p class="break-words text-sm">
+						<span class="font-medium">{actionLabel[a.action] ?? a.action}</span>
+						<span class="text-muted-foreground">· {a.detail}{a.user_email ? ` · ${a.user_email}` : ''}</span>
+					</p>
+					<p class="mt-0.5 break-words text-xs">Before: {a.before} · After: {a.after}</p>
+					<p class="mt-0.5 break-words text-xs text-muted-foreground">Done: {when(a.at)} · by {a.operator}</p>
 				</div>
 			{/each}
 		</div>

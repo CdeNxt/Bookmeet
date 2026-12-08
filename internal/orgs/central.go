@@ -47,6 +47,14 @@ CREATE TABLE IF NOT EXISTS memberships (
     PRIMARY KEY (email, org_id)
 );`
 
+// centralColumns are the columns added to a central table after it was first made. They are
+// added when the database is opened; one already there is left as it is, rows and all.
+var centralColumns = []struct{ table, column string }{
+	{"support_log", "reason TEXT NOT NULL DEFAULT ''"},           // why "Sign in as" was used
+	{"console_actions", "before_state TEXT NOT NULL DEFAULT ''"}, // what it was
+	{"console_actions", "after_state TEXT NOT NULL DEFAULT ''"},  // what it became
+}
+
 // Layout says where each database lives, all of it derived from the original database's
 // path so nothing has to be stored.
 type Layout struct {
@@ -97,6 +105,13 @@ func OpenCentral(ctx context.Context, l Layout) (*sql.DB, error) {
 	if _, err := central.ExecContext(ctx, centralSchema+consoleSchema+flagsSchema+invitationSchema+staffSchema); err != nil {
 		_ = central.Close()
 		return nil, fmt.Errorf("orgs: central schema: %w", err)
+	}
+	for _, c := range centralColumns {
+		_, err := central.ExecContext(ctx, `ALTER TABLE `+c.table+` ADD COLUMN `+c.column) // #nosec G202 -- both are constants below
+		if err != nil && !strings.Contains(err.Error(), "duplicate column name") {
+			_ = central.Close()
+			return nil, fmt.Errorf("orgs: central schema: %w", err)
+		}
 	}
 	if _, err := central.ExecContext(ctx,
 		`INSERT OR IGNORE INTO organisations (id, name, ready, created_at) VALUES (?, 'First organisation', 1, ?)`,
