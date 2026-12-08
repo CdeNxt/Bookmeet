@@ -426,15 +426,34 @@ func TestStaff_groupChangeReachesItsMembers(t *testing.T) {
 		t.Errorf("someone outside the group = %+v", p)
 	}
 
-	// Renaming keeps what it gives; deleting takes it away and leaves them on the list.
+	// Renaming keeps what it gives.
 	w.editGroup(group, "Front desk", permSupportLogView)
 	check("ana@example.com", 403, 200)
-	if rec := w.console("DELETE", fmt.Sprintf("/v1/console/groups/%d", group), nil); rec.Code != http.StatusOK {
-		t.Fatalf("delete = %d %s", rec.Code, rec.Body)
+	// A group that still has members cannot be deleted, and trying changes nothing.
+	remove := fmt.Sprintf("/v1/console/groups/%d", group)
+	refused := func(says string) {
+		t.Helper()
+		before := w.staffTables()
+		if rec := w.console("DELETE", remove, nil); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), says) {
+			t.Errorf("delete a group with members = %d %s, want 409 saying %q", rec.Code, rec.Body, says)
+		}
+		if after := w.staffTables(); after != before {
+			t.Errorf("a refused delete changed the list: %s", after)
+		}
 	}
-	check("ana@example.com", 403, 403)
+	refused("still has 2 people")
+	check("ana@example.com", 403, 200)
+	ana, _ := w.person("ana@example.com")
+	ben, _ := w.person("ben@example.com")
+	w.editStaff(ana.ID, 0, map[consolePerm]bool{})
+	refused("still has 1 person")
+	// Once they have been moved it goes, and they stay on the list.
+	w.editStaff(ben.ID, 0, map[consolePerm]bool{})
+	if rec := w.console("DELETE", remove, nil); rec.Code != http.StatusOK {
+		t.Fatalf("delete an empty group = %d %s", rec.Code, rec.Body)
+	}
 	if got := w.status("ana@example.com", "GET", "/v1/console/whoami"); got != http.StatusOK {
-		t.Errorf("a member of a deleted group = %d, want still on the list", got)
+		t.Errorf("someone moved out of a deleted group = %d, want still on the list", got)
 	}
 	if page := w.staffPage(); len(page.Groups) != 0 {
 		t.Errorf("groups = %+v", page.Groups)
@@ -521,11 +540,6 @@ func TestStaff_losingSignInAsEndsOpenSessions(t *testing.T) {
 		"unticked":     func(w *world, id, group int64) { w.editStaff(id, group, ticks(false, permSignInAsUse)) },
 		"out of group": func(w *world, id, _ int64) { w.editStaff(id, 0, ticks(true, permCustomersView)) },
 		"group edited": func(w *world, _, group int64) { w.editGroup(group, "Support", permCustomersView) },
-		"group deleted": func(w *world, _, group int64) {
-			if rec := w.console("DELETE", fmt.Sprintf("/v1/console/groups/%d", group), nil); rec.Code != http.StatusOK {
-				w.t.Fatalf("delete = %d", rec.Code)
-			}
-		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w, one, two := consoleWorld(t)
@@ -765,10 +779,10 @@ func TestStaff_everyChangeIsRecorded(t *testing.T) {
 	w.editStaff(id, group, ticks(true, permSupportLogView))
 	w.editStaff(id, group, ticks(true, permSupportLogView)) // saving it again changes nothing
 	w.editGroup(group, "Front desk", permCustomersView, permFeaturesView)
+	w.removeStaff(id)
 	if rec := w.console("DELETE", fmt.Sprintf("/v1/console/groups/%d", group), nil); rec.Code != http.StatusOK {
 		t.Fatalf("delete = %d", rec.Code)
 	}
-	w.removeStaff(id)
 
 	log := w.staffPage().Log // newest first
 	var got []string
@@ -779,8 +793,8 @@ func TestStaff_everyChangeIsRecorded(t *testing.T) {
 		}
 	}
 	want := []string{
-		operatorLogin + " staff_removed ana@example.com",
 		operatorLogin + " group_deleted Front desk",
+		operatorLogin + " staff_removed ana@example.com",
 		operatorLogin + " group_changed Front desk",
 		operatorLogin + " staff_changed ana@example.com",
 		operatorLogin + " staff_added ana@example.com",
@@ -815,7 +829,7 @@ func TestStaff_everyChangeIsRecorded(t *testing.T) {
 	if added := log[4]; state(added.Before) != nil || state(added.After) == nil {
 		t.Errorf("added: before %s after %s", added.Before, added.After)
 	}
-	if removed := log[0]; state(removed.Before) == nil || state(removed.After) != nil {
+	if removed := log[1]; state(removed.Before) == nil || state(removed.After) != nil {
 		t.Errorf("removed: before %s after %s", removed.Before, removed.After)
 	}
 }

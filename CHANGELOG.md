@@ -21,6 +21,7 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
   person can differ box by box, and the screen marks where. The owner is recorded from
   `BOOKMEET_OPERATOR_EMAIL` at the first start, holds everything and cannot be changed in the
   console. Nobody can give a box they lack, and only the owner gives "Staff and groups".
+  A group that still has members cannot be deleted.
   Checked on the server on every request: not on the list is 404, without the permission
   "Not allowed". Every change is logged with before and after, on the new Staff screen.
 - Without "Customer contact details: view", no console page or answer carries a customer's

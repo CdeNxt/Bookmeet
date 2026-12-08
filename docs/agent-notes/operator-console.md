@@ -131,7 +131,8 @@ and signed in to the customer app is nothing here.
   opens the person's own account, addresses included: that is its own box.
 - **Groups** are named sets of boxes. A person's own ticks and unticks are stored only where
   they differ from the group (what the screen marks); when a group comes to say the same,
-  the difference is dropped. Deleting a group takes what it gave from its members.
+  the difference is dropped. **A group that still has members cannot be deleted** (409; J,
+  2026-12-08): move them first.
 - **The owner** is recorded once from `BOOKMEET_OPERATOR_EMAIL` (at start), holds every
   permission including ones added later, and no route can change or remove them. Changing
   the setting later does not move the owner (the server log says they differ); moving it is
@@ -142,7 +143,7 @@ and signed in to the customer app is nothing here.
   on record nor the setting: no console.
 - **Giving:** nobody gives a box they do not hold; only the owner gives `staff.*`. Taking
   away needs only the staff permission for the action.
-- **Losing `signinas.use`** (removal, untick, group change or delete) ends that person's
+- **Losing `signinas.use`** (removal, untick, leaving or changing a group) ends that person's
   open "Sign in as" sessions and unused codes (`endSupportNoLongerAllowed`).
 - Every change is a row in `console_staff_log` (who, what, before, after, when), written in
   the same transaction as the change, and shown on the Staff screen.

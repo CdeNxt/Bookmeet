@@ -183,7 +183,7 @@
 
 	// ── removing ──
 	let removeOpen = $state(false);
-	let removing = $state<{ kind: 'person' | 'group'; id: number; label: string; members: number } | null>(null);
+	let removing = $state<{ kind: 'person' | 'group'; id: number; label: string } | null>(null);
 
 	async function remove() {
 		if (!removing) return;
@@ -367,7 +367,7 @@
 										variant="outline"
 										size="sm"
 										onclick={() => {
-											removing = { kind: 'person', id: p.id, label: p.email, members: 0 };
+											removing = { kind: 'person', id: p.id, label: p.email };
 											removeOpen = true;
 										}}>Remove</Button
 									>
@@ -387,7 +387,8 @@
 		{/if}
 	</div>
 	<p class="mb-3 text-sm text-muted-foreground">
-		A group is a saved set of boxes. Changing it changes every member, except where a person is set differently.
+		A group is a saved set of boxes. Changing it changes every member, except where a person is set differently. A group can be
+		deleted once nobody is in it.
 	</p>
 	{#if editor?.kind === 'group' && !editor.id}
 		<div class="mb-4">{@render form()}</div>
@@ -416,12 +417,19 @@
 									<Button
 										variant="outline"
 										size="sm"
+										disabled={g.members > 0}
+										aria-describedby={g.members > 0 ? `group-${g.id}-held` : undefined}
 										onclick={() => {
-											removing = { kind: 'group', id: g.id, label: g.name, members: g.members };
+											removing = { kind: 'group', id: g.id, label: g.name };
 											removeOpen = true;
 										}}>Delete</Button
 									>
 								</div>
+								{#if g.members > 0}
+									<p id={`group-${g.id}-held`} class="w-full text-xs text-muted-foreground">
+										To delete it, first move its {g.members === 1 ? 'member' : 'members'} to another group or to no group.
+									</p>
+								{/if}
 							{/if}
 						</div>
 					{/if}
@@ -453,7 +461,7 @@
 	bind:open={removeOpen}
 	title={removing?.kind === 'group' ? `Delete the group ${removing.label}?` : `Remove ${removing?.label ?? 'this person'}?`}
 	description={removing?.kind === 'group'
-		? `${removing.members} ${removing.members === 1 ? 'member loses' : 'members lose'} what the group gave them. Boxes ticked for one person alone stay.`
+		? 'Nobody is in it, so nobody’s access changes.'
 		: 'The console stops answering them from their next click, and any "Sign in as" they have open ends. To bring them back, add them again.'}
 	confirmText={removing?.kind === 'group' ? 'Delete group' : 'Remove'}
 	cancelText={removing?.kind === 'group' ? 'Keep it' : 'Keep them'}

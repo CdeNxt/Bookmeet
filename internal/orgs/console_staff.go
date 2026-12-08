@@ -911,8 +911,9 @@ func (m *Manager) consoleEditGroup(w http.ResponseWriter, r *http.Request, who c
 	})
 }
 
-// consoleDeleteGroup handles DELETE /v1/console/groups/{id}. Its members lose what the
-// group gave them and keep what was ticked for them alone.
+// consoleDeleteGroup handles DELETE /v1/console/groups/{id}. A group that still has
+// members cannot be deleted (J, 2026-12-08): they are moved first, so nobody's access
+// changes as a side effect of tidying up.
 func (m *Manager) consoleDeleteGroup(w http.ResponseWriter, r *http.Request, who consoleViewer) {
 	m.changeStaff(w, r, who, permStaffEdit, func(s *staffTx) error {
 		g, err := s.group(pathID(r))
@@ -922,14 +923,14 @@ func (m *Manager) consoleDeleteGroup(w http.ResponseWriter, r *http.Request, who
 		if g.ID == 0 {
 			return refuse(http.StatusNotFound, "That group does not exist.")
 		}
-		members := s.members(g.ID)
-		for _, p := range s.staff {
-			if p.GroupID == g.ID && !p.Owner {
-				if err := s.savePerson(p.ID, 0, differences(permSet{}, p.Overrides)); err != nil {
-					return err
-				}
+		if n := len(s.members(g.ID)); n > 0 {
+			who := "1 person"
+			if n > 1 {
+				who = strconv.Itoa(n) + " people"
 			}
+			return refuse(http.StatusConflict, "This group still has "+who+". Move them to another group, or to no group, first.")
 		}
+		// The owner is never in a group; a row that says so anyway is cleared, not counted.
 		if _, err := s.tx.ExecContext(s.ctx, `UPDATE console_staff SET group_id = NULL WHERE group_id = ?`, g.ID); err != nil {
 			return err
 		}
@@ -940,6 +941,6 @@ func (m *Manager) consoleDeleteGroup(w http.ResponseWriter, r *http.Request, who
 			return err
 		}
 		return logStaff(s.ctx, s.tx, s.actor.login, "group_deleted", g.Name,
-			&staffState{Name: g.Name, Permissions: g.set().list(), Members: members}, nil)
+			&staffState{Name: g.Name, Permissions: g.set().list()}, nil)
 	})
 }
