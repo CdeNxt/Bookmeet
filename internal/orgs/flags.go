@@ -154,7 +154,9 @@ func (m *Manager) flagAccount(ctx context.Context, rows map[int64]map[featurefla
 	return a
 }
 
-func (m *Manager) consoleFlags(w http.ResponseWriter, r *http.Request, _ string) {
+// consoleFlags handles GET /v1/console/flags. The accounts are named only to someone who
+// may see customers; the switches for all accounts need no more than seeing features.
+func (m *Manager) consoleFlags(w http.ResponseWriter, r *http.Request, who consoleViewer) {
 	ctx := r.Context()
 	rows, ok := m.flagRows(ctx)
 	if !ok {
@@ -176,7 +178,9 @@ func (m *Manager) consoleFlags(w http.ResponseWriter, r *http.Request, _ string)
 			consoleError(w, http.StatusInternalServerError, "could not list organisations")
 			return
 		}
-		accounts = append(accounts, m.flagAccount(ctx, rows, id, name))
+		if who.can(permCustomersView) {
+			accounts = append(accounts, m.flagAccount(ctx, rows, id, who.text(name)))
+		}
 	}
 	everyone := map[featureflag.Key]bool{}
 	for _, d := range defs {
@@ -188,7 +192,8 @@ func (m *Manager) consoleFlags(w http.ResponseWriter, r *http.Request, _ string)
 // consoleSetFlag handles PUT /v1/console/flags. Body: {"flag": key, "on": bool,
 // "organisation": id}; organisation 0 (or left out) means all accounts. Organisation 1 is
 // not set here: its flags are per person, on its own Feature flags page.
-func (m *Manager) consoleSetFlag(w http.ResponseWriter, r *http.Request, operator string) {
+func (m *Manager) consoleSetFlag(w http.ResponseWriter, r *http.Request, who consoleViewer) {
+	operator := who.login
 	var req struct {
 		Flag         string `json:"flag"`
 		On           *bool  `json:"on"`
@@ -205,6 +210,11 @@ func (m *Manager) consoleSetFlag(w http.ResponseWriter, r *http.Request, operato
 		return
 	}
 	ctx := r.Context()
+	// Switching one account is acting on a customer.
+	if req.Organisation != allAccounts && !who.can(permCustomersView) {
+		notAllowed(w, r)
+		return
+	}
 	switch {
 	case req.Organisation == DefaultOrg || req.Organisation < 0:
 		consoleError(w, http.StatusBadRequest, "the first organisation's flags are set on its own Feature flags page")
@@ -235,5 +245,5 @@ func (m *Manager) consoleSetFlag(w http.ResponseWriter, r *http.Request, operato
 		consoleError(w, http.StatusInternalServerError, "could not change the flag")
 		return
 	}
-	m.consoleFlags(w, r, operator)
+	m.consoleFlags(w, r, who)
 }

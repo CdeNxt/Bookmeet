@@ -81,7 +81,9 @@ func invitationStatus(used, revoked, expires string, at time.Time) string {
 	return "waiting"
 }
 
-func (m *Manager) invitationList(r *http.Request) ([]consoleInvitation, error) {
+// invitationList is the newest invitations as this viewer may read them: an invited
+// person's address is a contact detail.
+func (m *Manager) invitationList(r *http.Request, who consoleViewer) ([]consoleInvitation, error) {
 	rows, err := m.central.QueryContext(r.Context(), `
 		SELECT id, name, email, created_at, expires_at, used_at, revoked_at, org_id
 		FROM account_invitations ORDER BY id DESC LIMIT 200`)
@@ -98,13 +100,14 @@ func (m *Manager) invitationList(r *http.Request) ([]consoleInvitation, error) {
 			return nil, err
 		}
 		i.Status = invitationStatus(used, revoked, i.ExpiresAt, at)
+		i.Name, i.Email = who.text(i.Name), who.address(i.Email)
 		out = append(out, i)
 	}
 	return out, rows.Err()
 }
 
-func (m *Manager) consoleInvitations(w http.ResponseWriter, r *http.Request, _ string) {
-	list, err := m.invitationList(r)
+func (m *Manager) consoleInvitations(w http.ResponseWriter, r *http.Request, who consoleViewer) {
+	list, err := m.invitationList(r, who)
 	if err != nil {
 		consoleError(w, http.StatusInternalServerError, "could not list invitations")
 		return
@@ -127,7 +130,8 @@ func (m *Manager) emailTaken(ctx context.Context, email string) (bool, error) {
 }
 
 // consoleInvite makes an invitation and answers with its link, the only time it is shown.
-func (m *Manager) consoleInvite(w http.ResponseWriter, r *http.Request, operator string) {
+func (m *Manager) consoleInvite(w http.ResponseWriter, r *http.Request, who consoleViewer) {
+	operator := who.login
 	var req struct {
 		Name  string `json:"name"`
 		Email string `json:"email"`
@@ -172,7 +176,7 @@ func (m *Manager) consoleInvite(w http.ResponseWriter, r *http.Request, operator
 		return
 	}
 	m.logger.InfoContext(r.Context(), "console: invitation made", "operator", operator)
-	list, _ := m.invitationList(r)
+	list, _ := m.invitationList(r, who)
 	consoleJSON(w, http.StatusOK, map[string]any{
 		"link":        strings.TrimRight(m.cfg.BaseURL, "/") + "/join/" + token,
 		"invitations": list,
@@ -180,7 +184,8 @@ func (m *Manager) consoleInvite(w http.ResponseWriter, r *http.Request, operator
 }
 
 // consoleWithdrawInvitation stops an unused invitation from working. The row is kept.
-func (m *Manager) consoleWithdrawInvitation(w http.ResponseWriter, r *http.Request, operator string) {
+func (m *Manager) consoleWithdrawInvitation(w http.ResponseWriter, r *http.Request, who consoleViewer) {
+	operator := who.login
 	var req struct {
 		ID int64 `json:"id"`
 	}
@@ -201,7 +206,7 @@ func (m *Manager) consoleWithdrawInvitation(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	m.logger.InfoContext(r.Context(), "console: invitation withdrawn", "operator", operator, "invitation", req.ID)
-	list, _ := m.invitationList(r)
+	list, _ := m.invitationList(r, who)
 	consoleJSON(w, http.StatusOK, map[string]any{"invitations": list})
 }
 

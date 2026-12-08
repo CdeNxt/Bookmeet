@@ -77,6 +77,15 @@ var tailnetInventory = map[string]string{
 	"PUT /v1/console/flags":                                 "/v1/console/flags",
 	"POST /v1/console/invitations":                          "/v1/console/invitations",
 	"POST /v1/console/invitations/withdraw":                 "/v1/console/invitations/withdraw",
+	// Staff and groups. Staff 1 is the owner; group 1 is made by the test that needs it.
+	"GET /admin/console/staff":       "/admin/console/staff",
+	"GET /v1/console/staff":          "/v1/console/staff",
+	"POST /v1/console/staff":         "/v1/console/staff",
+	"PUT /v1/console/staff/{id}":     "/v1/console/staff/1",
+	"DELETE /v1/console/staff/{id}":  "/v1/console/staff/1",
+	"POST /v1/console/groups":        "/v1/console/groups",
+	"PUT /v1/console/groups/{id}":    "/v1/console/groups/1",
+	"DELETE /v1/console/groups/{id}": "/v1/console/groups/1",
 }
 
 // reach is an inventory address with a real person of organisation 2 in it.
@@ -242,10 +251,10 @@ func TestConsoleDoor_readsNoCustomerCredential(t *testing.T) {
 	routes := w.m.tailnetRoutes()
 	var seen http.Header
 	var operator string
-	routes.HandleFunc("GET /probe", tailnetRoute(func(rw http.ResponseWriter, r *http.Request, login string) {
-		seen, operator = r.Header.Clone(), login
+	routes.route("GET /probe", func(rw http.ResponseWriter, r *http.Request, who consoleViewer) {
+		seen, operator = r.Header.Clone(), who.login
 		rw.WriteHeader(http.StatusNoContent)
-	}))
+	}, onStaff)
 	door := w.m.tailnetDoor(routes)
 	rec := knock(door, "GET", "/probe", asLogin("Alpha@Example.com", asSession(one.session),
 		map[string]string{"X-API-Key": one.apiKey, "Authorization": "Bearer " + one.apiKey}))
@@ -321,16 +330,20 @@ func TestConsoleDoor_publicListenerIgnoresTheHeader(t *testing.T) {
 	}
 }
 
-// (d) A second person is added, and taken away again, by configuration alone.
-func TestConsoleDoor_secondLoginByConfiguration(t *testing.T) {
-	w, door, _, _ := doorWorld(t)
+// (d) A second person is added, and taken away again, on the staff list alone: the old
+// BOOKMEET_CONSOLE_LOGINS setting lets nobody in.
+func TestConsoleDoor_secondPersonByTheStaffList(t *testing.T) {
+	t.Setenv("BOOKMEET_OPERATOR_EMAIL", "alpha@example.com")
+	t.Setenv("BOOKMEET_CONSOLE_LOGINS", "helper@example.com")
+	w := newWorld(t)
+	w.door = w.m.ConsoleHandler()
+	door := w.door
 	second := asLogin("helper@example.com")
 	if rec := knock(door, "GET", "/v1/console/customers", second); rec.Code != http.StatusNotFound {
-		t.Fatalf("before being added = %d, want 404", rec.Code)
+		t.Fatalf("named only in BOOKMEET_CONSOLE_LOGINS = %d, want 404", rec.Code)
 	}
 
-	t.Setenv("BOOKMEET_CONSOLE_LOGINS", "third@example.com, Helper@Example.com ,")
-	door = w.m.ConsoleHandler() // what a restart with the new configuration serves
+	id := w.addStaff(" Helper@Example.com ", 0, permCustomersView)
 	if rec := knock(door, "GET", "/v1/console/customers", second); rec.Code != http.StatusOK {
 		t.Fatalf("after being added = %d, want 200: %s", rec.Code, rec.Body)
 	}
@@ -348,8 +361,7 @@ func TestConsoleDoor_secondLoginByConfiguration(t *testing.T) {
 		t.Fatalf("the second person on the public listener = %d, want 404", rec.Code)
 	}
 
-	t.Setenv("BOOKMEET_CONSOLE_LOGINS", "third@example.com")
-	door = w.m.ConsoleHandler()
+	w.removeStaff(id)
 	for _, p := range doorProbes() {
 		if rec := knock(door, p.method, p.path, asLogin("helper@example.com", ownPage)); rec.Code != http.StatusNotFound {
 			t.Errorf("after being removed: %s %s = %d, want 404", p.method, p.path, rec.Code)
@@ -365,10 +377,10 @@ func TestConsoleDoor_changesOnlyFromItsOwnPage(t *testing.T) {
 	routes := w.m.tailnetRoutes()
 	reached := 0
 	for _, method := range []string{"POST", "PUT", "PATCH", "DELETE"} {
-		routes.HandleFunc(method+" /v1/console/probe", tailnetRoute(func(rw http.ResponseWriter, _ *http.Request, _ string) {
+		routes.route(method+" /v1/console/probe", func(rw http.ResponseWriter, _ *http.Request, _ consoleViewer) {
 			reached++
 			rw.WriteHeader(http.StatusNoContent)
-		}))
+		}, onStaff)
 	}
 	door := w.m.tailnetDoor(routes)
 	me := "alpha@example.com"
@@ -434,10 +446,14 @@ func TestConsoleDoor_changesOnlyFromItsOwnPage(t *testing.T) {
 			}
 		}
 	}
-	for _, table := range []string{"support_handoffs", "console_actions", "account_invitations"} {
+	for _, table := range []string{"support_handoffs", "console_actions", "account_invitations", "console_groups"} {
 		if n := w.count(`SELECT COUNT(*) FROM ` + table); n != 0 {
 			t.Errorf("%s has %d rows after refused and read-only requests", table, n)
 		}
+	}
+	// The staff list holds the owner, and its record only their creation.
+	if staff, log := w.count(`SELECT COUNT(*) FROM console_staff`), w.count(`SELECT COUNT(*) FROM console_staff_log`); staff != 1 || log != 1 {
+		t.Errorf("the staff list has %d rows and its record %d after refused and read-only requests", staff, log)
 	}
 	w.settle()
 	for id, was := range before {
@@ -455,6 +471,7 @@ func TestConsoleDoor_changesOnlyFromItsOwnPage(t *testing.T) {
 // is refused when reached any other way; nothing of the customer app is served there.
 func TestConsoleDoor_everyRouteIsBehindTheDoor(t *testing.T) {
 	w, door, one, two := doorWorld(t)
+	w.addGroup("For the inventory")
 	routes := w.m.tailnetRoutes()
 	patterns := routes.Patterns()
 	if len(patterns) == 0 {

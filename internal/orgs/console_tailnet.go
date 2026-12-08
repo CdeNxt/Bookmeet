@@ -29,7 +29,9 @@ import (
 // The header on each request is the whole identity. There is no console session and no
 // cookie; a customer session, an API key, an AI-app token and a "Sign in as" session are
 // never read here (they are taken off the request before a handler sees it). Everyone
-// whose login is not on the list gets the 404 a missing page gives, for every path.
+// whose login is not on the console's staff list (console_staff.go) gets the 404 a missing
+// page gives, for every path; someone on it without a route's permission gets "Not
+// allowed" (console_permissions.go).
 //
 // The public listener never reads the header: nothing in the public router or in an
 // organisation's handler looks at it (TestConsoleDoor_publicListenerIgnoresTheHeader).
@@ -74,27 +76,14 @@ func ConsoleAddr() (string, error) {
 // consoleLogin is how a login is compared: lower case, no surrounding space.
 func consoleLogin(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
 
-// consoleLoginsFromEnv is who may use the console: the operator, and anyone added in
-// BOOKMEET_CONSOLE_LOGINS (comma-separated). Adding a second person is configuration.
-func consoleLoginsFromEnv() map[string]bool {
-	allowed := map[string]bool{}
-	for _, v := range append([]string{os.Getenv("BOOKMEET_OPERATOR_EMAIL")},
-		strings.Split(os.Getenv("BOOKMEET_CONSOLE_LOGINS"), ",")...) {
-		if v = consoleLogin(v); v != "" {
-			allowed[v] = true
-		}
-	}
-	return allowed
-}
-
 // Console returns the console's own handler and the loopback address it must be served
 // on. It reads the configuration when called. An error means there is nothing to serve.
 func (m *Manager) Console() (addr string, h http.Handler, err error) {
 	if addr, err = ConsoleAddr(); err != nil {
 		return "", nil, err
 	}
-	if len(consoleLoginsFromEnv()) == 0 {
-		return "", nil, errors.New("no login is allowed: set BOOKMEET_OPERATOR_EMAIL")
+	if m.ensureOwner(m.ctx); !m.hasOwner(m.ctx) {
+		return "", nil, errors.New("nobody is on the staff list: set BOOKMEET_OPERATOR_EMAIL")
 	}
 	if consoleGateFromEnv() == "cloudflare" {
 		cf, err := cfAccessFromEnv()
@@ -111,37 +100,22 @@ func (m *Manager) ConsoleHandler() http.Handler {
 	return m.tailnetDoor(m.tailnetRoutes())
 }
 
-type tailnetLoginKey struct{}
-
-// tailnetRoute is the one way a route is added to the console's listener. The handler is
-// given the Tailscale login the door accepted, which is what the operator log records. A
-// request that did not come through the door has none and is not found.
-func tailnetRoute(next func(w http.ResponseWriter, r *http.Request, login string)) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		login, _ := r.Context().Value(tailnetLoginKey{}).(string)
-		if login == "" {
-			http.NotFound(w, r)
-			return
-		}
-		next(w, r, login)
-	}
-}
-
 // tailnetRoutes is everything the console's listener answers. Nothing of the customer app
 // is here: no sign-in, no /v1 but the console's own, no MCP, no booking pages. A new route
-// goes through tailnetRoute and into the inventory in console_tailnet_test.go.
-func (m *Manager) tailnetRoutes() *server.RouteMux {
-	mux := &server.RouteMux{ServeMux: http.NewServeMux()}
+// is added with mux.route and the permissions it needs (console_permissions.go), and into
+// the inventory in console_tailnet_test.go.
+func (m *Manager) tailnetRoutes() *consoleMux {
+	mux := newConsoleMux()
 	shell, policy, shellErr := consoleShell()
 	if shellErr != nil {
 		m.logger.Error("console: the page cannot be built; its data routes still answer", "error", shellErr)
 	}
 	static := http.StripPrefix("/admin", frontend.Static())
 
-	mux.HandleFunc("GET /{$}", tailnetRoute(func(w http.ResponseWriter, r *http.Request, _ string) {
+	mux.route("GET /{$}", func(w http.ResponseWriter, r *http.Request, _ consoleViewer) {
 		http.Redirect(w, r, consoleHome, http.StatusFound)
-	}))
-	page := tailnetRoute(func(w http.ResponseWriter, _ *http.Request, _ string) {
+	}, onStaff)
+	page := func(w http.ResponseWriter, _ *http.Request, _ consoleViewer) {
 		if shellErr != nil {
 			http.Error(w, "the console page could not be built", http.StatusInternalServerError)
 			return
@@ -149,33 +123,51 @@ func (m *Manager) tailnetRoutes() *server.RouteMux {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Content-Security-Policy", policy)
 		_, _ = w.Write(shell)
-	})
-	mux.HandleFunc("GET "+consoleHome, page)
-	// One customer's page: the same built page, which reads the account from the address.
-	mux.HandleFunc("GET "+consoleHome+"/customers/{id}", page)
+	}
+	mux.route("GET "+consoleHome, page, onStaff)
+	// One customer's page and the Staff page: the same built page, which reads which one
+	// from the address.
+	mux.route("GET "+consoleHome+"/customers/{id}", page, permCustomersView)
+	mux.route("GET "+consoleHome+"/staff", page, permStaffView)
 	// The built admin app's own files (scripts, styles, the icon): real files only.
-	files := tailnetRoute(func(w http.ResponseWriter, r *http.Request, _ string) { static.ServeHTTP(w, r) })
-	mux.HandleFunc("GET /admin/_app/", files)
-	mux.HandleFunc("GET /admin/favicon.svg", files)
+	files := func(w http.ResponseWriter, r *http.Request, _ consoleViewer) { static.ServeHTTP(w, r) }
+	mux.route("GET /admin/_app/", files, onStaff)
+	mux.route("GET /admin/favicon.svg", files, onStaff)
 
-	mux.HandleFunc("GET /v1/console/whoami", tailnetRoute(func(w http.ResponseWriter, r *http.Request, login string) {
+	mux.route("GET /v1/console/whoami", func(w http.ResponseWriter, r *http.Request, who consoleViewer) {
 		door, _ := r.Context().Value(consoleDoorKey{}).(string)
-		consoleJSON(w, http.StatusOK, map[string]any{"login": login, "door": door})
-	}))
-	// Reading.
-	mux.HandleFunc("GET /v1/console/customers", tailnetRoute(m.consoleCustomers))
-	mux.HandleFunc("GET /v1/console/customers/{id}", tailnetRoute(m.consoleCustomerPage))
-	mux.HandleFunc("GET /v1/console/support/log", tailnetRoute(m.consoleSupportLog))
-	mux.HandleFunc("GET /v1/console/flags", tailnetRoute(m.consoleFlags))
-	mux.HandleFunc("GET /v1/console/invitations", tailnetRoute(m.consoleInvitations))
+		consoleJSON(w, http.StatusOK, map[string]any{"login": who.login, "door": door,
+			"owner": who.owner, "permissions": who.permissions()})
+	}, onStaff)
+
+	// Reading. What an answer holds is also narrowed by what the viewer may see.
+	mux.route("GET /v1/console/customers", m.consoleCustomers, permCustomersView)
+	mux.route("GET /v1/console/customers/{id}", m.consoleCustomerPage, permCustomersView)
+	mux.route("GET /v1/console/support/log", m.consoleSupportLog, permSupportLogView)
+	mux.route("GET /v1/console/flags", m.consoleFlags, permFeaturesView)
+	mux.route("GET /v1/console/invitations", m.consoleInvitations, permInvitationsView)
+	mux.route("GET /v1/console/staff", m.consoleStaffList, permStaffView)
+
 	// Changing something. The door refuses each of these unless the console's own page
-	// sent it (consoleOwnRequest), and each records who did it.
-	mux.HandleFunc("PUT /v1/console/customers/{id}/people/{user}/flags", tailnetRoute(m.consoleSetPersonFlag))
-	mux.HandleFunc("POST /v1/console/customers/{id}/people/{user}/reset", tailnetRoute(m.consoleSendReset))
-	mux.HandleFunc("POST /v1/console/customers/{id}/people/{user}/support", tailnetRoute(m.consoleSignInAs))
-	mux.HandleFunc("PUT /v1/console/flags", tailnetRoute(m.consoleSetFlag))
-	mux.HandleFunc("POST /v1/console/invitations", tailnetRoute(m.consoleInvite))
-	mux.HandleFunc("POST /v1/console/invitations/withdraw", tailnetRoute(m.consoleWithdrawInvitation))
+	// sent it (consoleOwnRequest), and each records who did it. Acting on a customer needs
+	// seeing customers, and a screen that answers with itself needs seeing that screen.
+	mux.route("PUT /v1/console/customers/{id}/people/{user}/flags", m.consoleSetPersonFlag,
+		permCustomersView, permFeaturesView, permFeaturesEdit)
+	mux.route("POST /v1/console/customers/{id}/people/{user}/reset", m.consoleSendReset,
+		permCustomersView, permResetsSend)
+	mux.route("POST /v1/console/customers/{id}/people/{user}/support", m.consoleSignInAs,
+		permCustomersView, permSignInAsUse)
+	// For one account this also needs Customers: view (checked in the handler).
+	mux.route("PUT /v1/console/flags", m.consoleSetFlag, permFeaturesView, permFeaturesEdit)
+	mux.route("POST /v1/console/invitations", m.consoleInvite, permInvitationsView, permInvitationsCreate)
+	mux.route("POST /v1/console/invitations/withdraw", m.consoleWithdrawInvitation,
+		permInvitationsView, permInvitationsDelete)
+	mux.route("POST /v1/console/staff", m.consoleAddStaff, permStaffView, permStaffAdd)
+	mux.route("PUT /v1/console/staff/{id}", m.consoleEditStaff, permStaffView, permStaffEdit)
+	mux.route("DELETE /v1/console/staff/{id}", m.consoleRemoveStaff, permStaffView, permStaffRemove)
+	mux.route("POST /v1/console/groups", m.consoleAddGroup, permStaffView, permStaffEdit)
+	mux.route("PUT /v1/console/groups/{id}", m.consoleEditGroup, permStaffView, permStaffEdit)
+	mux.route("DELETE /v1/console/groups/{id}", m.consoleDeleteGroup, permStaffView, permStaffEdit)
 	return mux
 }
 
@@ -198,12 +190,25 @@ func (m *Manager) cloudflareDoor(next http.Handler, cf *cfAccess) http.Handler {
 }
 
 // consoleDoor is the one door: who is asking comes from identity, and nobody else gets in.
-func (m *Manager) consoleDoor(next http.Handler, door string, identity func(*http.Request, map[string]bool) (string, bool), refused func(*http.Request) string) http.Handler {
-	allowed := consoleLoginsFromEnv()
-	m.logger.Info("console: its own door", "door", door, "logins_allowed", len(allowed))
+func (m *Manager) consoleDoor(next http.Handler, door string, identity func(*http.Request) (string, bool), refused func(*http.Request) string) http.Handler {
+	m.ensureOwner(m.ctx)
+	if os.Getenv("BOOKMEET_CONSOLE_LOGINS") != "" {
+		m.logger.Warn("console: BOOKMEET_CONSOLE_LOGINS is no longer read; add people on the console's Staff screen")
+	}
+	m.logger.Info("console: its own door", "door", door)
 
 	return server.Recover(m.logger, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		login, ok := identity(r, allowed)
+		login, ok := identity(r)
+		var who consoleViewer
+		if ok {
+			// The staff list is read for every request: someone removed a moment ago is
+			// not let in. A list that cannot be read lets nobody in.
+			var err error
+			if who, ok, err = m.viewer(r.Context(), login); err != nil {
+				m.logger.ErrorContext(r.Context(), "console: read the staff list", "error", err)
+				ok = false
+			}
+		}
 		if !ok {
 			m.logger.WarnContext(r.Context(), "console: refused", "door", door, "method", r.Method, "path", r.URL.Path,
 				"presented", refused(r))
@@ -223,7 +228,7 @@ func (m *Manager) consoleDoor(next http.Handler, door string, identity func(*htt
 			m.logger.InfoContext(r.Context(), "console: request", "login", login, "method", r.Method, "path", r.URL.Path)
 		}
 		// Nothing a customer could hold is ever read here: it does not reach a handler.
-		r = r.Clone(context.WithValue(context.WithValue(r.Context(), tailnetLoginKey{}, login), consoleDoorKey{}, door))
+		r = r.Clone(context.WithValue(context.WithValue(r.Context(), consoleViewerKey{}, who), consoleDoorKey{}, door))
 		r.Header.Del("Cookie")
 		r.Header.Del(cfAccessHeader)
 		r.Header.Del("Authorization")
@@ -232,18 +237,15 @@ func (m *Manager) consoleDoor(next http.Handler, door string, identity func(*htt
 	}))
 }
 
-// tailnetIdentity is the whole authorisation of the console's listener: exactly one
-// Tailscale-User-Login, and it is on the list.
-func tailnetIdentity(r *http.Request, allowed map[string]bool) (string, bool) {
+// tailnetIdentity is who Tailscale says is asking: exactly one Tailscale-User-Login.
+// Whether they are let in is the staff list's to say.
+func tailnetIdentity(r *http.Request) (string, bool) {
 	values := r.Header.Values(tailnetLoginHeader)
 	if len(values) != 1 {
 		return "", false
 	}
 	login := consoleLogin(values[0])
-	if login == "" || !allowed[login] {
-		return "", false
-	}
-	return login, true
+	return login, login != ""
 }
 
 // consoleOwnRequest reports whether a request was made by the console's own page: it names

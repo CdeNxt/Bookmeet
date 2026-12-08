@@ -30,8 +30,7 @@ import (
 //     https://<team>.cloudflareaccess.com/cdn-cgi/access/certs;
 //   - name this application's audience tag (BOOKMEET_CF_ACCESS_AUD) and the team as issuer;
 //   - not have expired, nor start in the future;
-//   - carry an email that is on the console's list (BOOKMEET_OPERATOR_EMAIL,
-//     BOOKMEET_CONSOLE_LOGINS).
+//   - carry an email, which must then be on the console's staff list (console_staff.go).
 //
 // Anything else is the 404 a missing page gives, exactly like the Tailscale door. The
 // token is never logged. docs/agent-notes/operator-console.md.
@@ -53,8 +52,8 @@ func (m *Manager) withConsoleHost(app http.Handler) http.Handler {
 	if consoleGateFromEnv() != "cloudflare" || host == "" {
 		return app
 	}
-	if len(consoleLoginsFromEnv()) == 0 {
-		m.logger.Error("console: no login is allowed; the console host is off", "host", host)
+	if m.ensureOwner(m.ctx); !m.hasOwner(m.ctx) {
+		m.logger.Error("console: nobody is on the staff list (set BOOKMEET_OPERATOR_EMAIL); the console host is off", "host", host)
 		return app
 	}
 	cf, err := cfAccessFromEnv()
@@ -129,8 +128,9 @@ type cfClaims struct {
 	Email string          `json:"email"`
 }
 
-// identity is the whole authorisation of the console's door under Cloudflare.
-func (c *cfAccess) identity(r *http.Request, allowed map[string]bool) (string, bool) {
+// identity is who Cloudflare says is asking. Whether they are let in is the staff list's
+// to say.
+func (c *cfAccess) identity(r *http.Request) (string, bool) {
 	values := r.Header.Values(cfAccessHeader)
 	if len(values) != 1 {
 		return "", false
@@ -140,10 +140,7 @@ func (c *cfAccess) identity(r *http.Request, allowed map[string]bool) (string, b
 		return "", false
 	}
 	login := consoleLogin(claims.Email)
-	if login == "" || !allowed[login] {
-		return "", false
-	}
-	return login, true
+	return login, login != ""
 }
 
 func (c *cfAccess) verify(ctx context.Context, token string) (*cfClaims, error) {

@@ -1173,7 +1173,15 @@ func TestConsole_changesNeedTheOperatorAndTheConsolePage(t *testing.T) {
 		"PUT /v1/console/flags":                                 map[string]any{"organisation": 2, "flag": "telegram", "on": true},
 		"POST /v1/console/invitations":                          map[string]any{"name": "Gil", "email": "gil@example.com"},
 		"POST /v1/console/invitations/withdraw":                 map[string]any{"id": 1},
+		// Staff and groups: what they change is in console_staff_test.go.
+		"POST /v1/console/staff":         map[string]any{"email": "gil@example.com", "group_id": 0, "overrides": map[string]bool{}},
+		"PUT /v1/console/staff/{id}":     map[string]any{"group_id": 0, "overrides": map[string]bool{}},
+		"DELETE /v1/console/staff/{id}":  nil,
+		"POST /v1/console/groups":        map[string]any{"name": "X", "permissions": []string{}},
+		"PUT /v1/console/groups/{id}":    map[string]any{"name": "X", "permissions": []string{}},
+		"DELETE /v1/console/groups/{id}": nil,
 	}
+	staffBefore := w.staffTables()
 	changing := 0
 	for pattern, path := range tailnetInventory {
 		method, _, _ := strings.Cut(pattern, " ")
@@ -1220,6 +1228,9 @@ func TestConsole_changesNeedTheOperatorAndTheConsolePage(t *testing.T) {
 	}
 	if n := len(two.mail.messages()); n != sent {
 		t.Errorf("refused requests sent %d emails", n-sent)
+	}
+	if after := w.staffTables(); after != staffBefore {
+		t.Errorf("refused requests changed the staff list: %s", after)
 	}
 }
 
