@@ -51,7 +51,11 @@ const (
 // ConsoleWanted reports whether the configuration asks for the console's own listener.
 // Unset, or any other value, means there is none and the program behaves as before.
 func ConsoleWanted() bool {
-	return strings.EqualFold(strings.TrimSpace(os.Getenv("BOOKMEET_CONSOLE")), "tailnet")
+	switch consoleGateFromEnv() {
+	case "tailnet", "cloudflare":
+		return true
+	}
+	return false
 }
 
 // ConsoleAddr is where the console listens: always the loopback address, never a public
@@ -92,10 +96,17 @@ func (m *Manager) Console() (addr string, h http.Handler, err error) {
 	if len(consoleLoginsFromEnv()) == 0 {
 		return "", nil, errors.New("no login is allowed: set BOOKMEET_OPERATOR_EMAIL")
 	}
+	if consoleGateFromEnv() == "cloudflare" {
+		cf, err := cfAccessFromEnv()
+		if err != nil {
+			return "", nil, err
+		}
+		return addr, m.cloudflareDoor(m.tailnetRoutes(), cf), nil
+	}
 	return addr, m.ConsoleHandler(), nil
 }
 
-// ConsoleHandler serves the console's listener: its routes behind the door.
+// ConsoleHandler serves the console's listener behind the Tailscale door.
 func (m *Manager) ConsoleHandler() http.Handler {
 	return m.tailnetDoor(m.tailnetRoutes())
 }
@@ -147,8 +158,9 @@ func (m *Manager) tailnetRoutes() *server.RouteMux {
 	mux.HandleFunc("GET /admin/_app/", files)
 	mux.HandleFunc("GET /admin/favicon.svg", files)
 
-	mux.HandleFunc("GET /v1/console/whoami", tailnetRoute(func(w http.ResponseWriter, _ *http.Request, login string) {
-		consoleJSON(w, http.StatusOK, map[string]any{"login": login, "door": "tailnet"})
+	mux.HandleFunc("GET /v1/console/whoami", tailnetRoute(func(w http.ResponseWriter, r *http.Request, login string) {
+		door, _ := r.Context().Value(consoleDoorKey{}).(string)
+		consoleJSON(w, http.StatusOK, map[string]any{"login": login, "door": door})
 	}))
 	// Reading.
 	mux.HandleFunc("GET /v1/console/customers", tailnetRoute(m.consoleCustomers))
@@ -167,17 +179,34 @@ func (m *Manager) tailnetRoutes() *server.RouteMux {
 	return mux
 }
 
+type consoleDoorKey struct{}
+
 // tailnetDoor is the check every request to the console's listener passes, before any
-// route is looked up.
+// route is looked up, when Tailscale Serve is in front of it.
 func (m *Manager) tailnetDoor(next http.Handler) http.Handler {
+	return m.consoleDoor(next, "tailnet", tailnetIdentity, func(r *http.Request) string {
+		return clip(strings.Join(r.Header.Values(tailnetLoginHeader), ","), 120)
+	})
+}
+
+// cloudflareDoor is the same check when Cloudflare Access is in front of it. A refusal
+// never logs the token.
+func (m *Manager) cloudflareDoor(next http.Handler, cf *cfAccess) http.Handler {
+	return m.consoleDoor(next, "cloudflare", cf.identity, func(r *http.Request) string {
+		return fmt.Sprintf("%d token(s)", len(r.Header.Values(cfAccessHeader)))
+	})
+}
+
+// consoleDoor is the one door: who is asking comes from identity, and nobody else gets in.
+func (m *Manager) consoleDoor(next http.Handler, door string, identity func(*http.Request, map[string]bool) (string, bool), refused func(*http.Request) string) http.Handler {
 	allowed := consoleLoginsFromEnv()
-	m.logger.Info("console: its own door", "logins_allowed", len(allowed))
+	m.logger.Info("console: its own door", "door", door, "logins_allowed", len(allowed))
 
 	return server.Recover(m.logger, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		login, ok := tailnetIdentity(r, allowed)
+		login, ok := identity(r, allowed)
 		if !ok {
-			m.logger.WarnContext(r.Context(), "console: refused", "method", r.Method, "path", r.URL.Path,
-				"login", clip(strings.Join(r.Header.Values(tailnetLoginHeader), ","), 120))
+			m.logger.WarnContext(r.Context(), "console: refused", "door", door, "method", r.Method, "path", r.URL.Path,
+				"presented", refused(r))
 			http.NotFound(w, r)
 			return
 		}
@@ -194,8 +223,9 @@ func (m *Manager) tailnetDoor(next http.Handler) http.Handler {
 			m.logger.InfoContext(r.Context(), "console: request", "login", login, "method", r.Method, "path", r.URL.Path)
 		}
 		// Nothing a customer could hold is ever read here: it does not reach a handler.
-		r = r.Clone(context.WithValue(r.Context(), tailnetLoginKey{}, login))
+		r = r.Clone(context.WithValue(context.WithValue(r.Context(), tailnetLoginKey{}, login), consoleDoorKey{}, door))
 		r.Header.Del("Cookie")
+		r.Header.Del(cfAccessHeader)
 		r.Header.Del("Authorization")
 		r.Header.Del("X-API-Key")
 		next.ServeHTTP(w, r)

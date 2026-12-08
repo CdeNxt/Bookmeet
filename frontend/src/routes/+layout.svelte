@@ -32,6 +32,7 @@
 	// On the operator console's own listener (over Tailscale) there is no customer app:
 	// no sign-in, no navigation, only the console page. Who is asking comes from Tailscale.
 	let consoleLogin = $state('');
+	let consoleVia = $state('Tailscale');
 	// Set to the person's name once a "Sign in as" session is ended from its banner.
 	let supportClosed = $state('');
 
@@ -167,7 +168,9 @@
 	onMount(async () => {
 		if (consoleDoor) {
 			try {
-				consoleLogin = (await api.get<{ login: string }>('/v1/console/whoami')).login;
+				const who = await api.get<{ login: string; door: string }>('/v1/console/whoami');
+				consoleLogin = who.login;
+				consoleVia = who.door === 'cloudflare' ? 'Cloudflare' : 'Tailscale';
 			} catch {
 				// The page says "not found" on its own when the server refuses.
 			}
@@ -321,7 +324,7 @@
 			<div class="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-3 md:px-8">
 				<a href={`${base}/console`} class="text-sm font-semibold">BookMeet console</a>
 				{#if consoleLogin}
-					<p class="min-w-0 truncate text-xs text-muted-foreground">Over Tailscale as {consoleLogin}</p>
+					<p class="min-w-0 truncate text-xs text-muted-foreground">Over {consoleVia} as {consoleLogin}</p>
 				{/if}
 			</div>
 		</header>
