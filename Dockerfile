@@ -1,4 +1,5 @@
 # syntax=docker/dockerfile:1
+# Modified by BookMeet, a fork of Calnode (Apache-2.0). See MODIFICATIONS.md.
 
 # ── Frontend build stage ───────────────────────────────────────────────────────
 # Built for the BUILD platform, not the target: the output is static JS/CSS that is

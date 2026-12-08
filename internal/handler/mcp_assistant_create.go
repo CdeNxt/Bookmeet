@@ -32,10 +32,13 @@ type mcpWindowIn struct {
 
 type mcpOfferIn struct {
 	EventType       string        `json:"event_type,omitempty" jsonschema:"slug of one of the owner's meeting types (list_event_types). Omit it when the owner named no type: the guest then picks from all the owner's meeting types, each where it fits the times"`
+	DurationMinutes int           `json:"duration_minutes,omitempty" jsonschema:"when the owner said how long the meeting is (\"one hour\" is 60) but named no meeting type: BookMeet uses their meeting type of that length. Ignored when event_type is given"`
 	Windows         []mcpWindowIn `json:"windows" jsonschema:"the times to offer, one entry per day and stretch. Different days can have different times. For one exact time, give a window exactly the meeting's length"`
 	ReplacesLinkID  string        `json:"replaces_link_id,omitempty" jsonschema:"to change the offer on an existing link: its link_id. The link keeps its address, so the guest needs nothing new; if they already booked, they can move the meeting within the new times"`
 	PlaceQuery      string        `json:"place_query,omitempty" jsonschema:"for an in-person meeting: the place as the owner named it (\"Equator Coffee on Mission\"). The check looks it up and returns place_options"`
 	Place           string        `json:"place,omitempty" jsonschema:"for an in-person meeting: the option the owner picked, copied exactly from place_options. Never write an address yourself"`
+	AcceptEmpty     bool          `json:"accept_empty_windows,omitempty" jsonschema:"create only: set to true only after the owner agreed to go ahead although some windows offer no time (busy, for example). Without it such a link is not made or changed, so no day is dropped without the owner knowing"`
+	RemovePlace     bool          `json:"remove_place,omitempty" jsonschema:"when changing a link: true to take its place off. Otherwise a change keeps the link's place unless a new place is given"`
 	OnlyInsideHours bool          `json:"only_inside_my_hours,omitempty" jsonschema:"set to true when the owner wants the link kept to their usual hours: BookMeet trims each window to the times inside them, leaves out a stretch with nothing inside, and no approval is needed. Never trim times yourself"`
 	AskOwner        bool          `json:"ask_owner,omitempty" jsonschema:"only for apps that show no BookMeet cards, ignored otherwise. Create only: when some times are outside the owner's usual hours, send the owner the details (Telegram, or email without it) to confirm with their own tap. Only after the owner says yes to asking"`
 }
@@ -44,13 +47,14 @@ type mcpWindowCheck struct {
 	mcpTimeSpan
 	// Verdict is what the engine says about this window, as things stand.
 	Verdict       string `json:"verdict" jsonschema:"open, partly_outside_hours (only the part inside the owner's hours is offered), outside_hours, beyond_booking_horizon or busy_throughout"`
-	VerdictText   string `json:"verdict_text"`
+	VerdictText   string `json:"verdict_text" jsonschema:"for you, the assistant, not shown to the owner: the verdict in a clause about the owner"`
 	TimesOffered  int    `json:"times_offered" jsonschema:"how many start times the guest would be offered in this window"`
 	NeedsApproval bool   `json:"needs_owner_approval" jsonschema:"this window offers nothing unless the owner allows an exception to their own availability"`
 }
 
 type mcpOfferCheck struct {
 	OwnerTimezone   string           `json:"owner_timezone"`
+	OwnerZoneName   string           `json:"owner_zone_name,omitempty" jsonschema:"the zone as the owner says it, for BookMeet's card"`
 	Today           string           `json:"today" jsonschema:"today's date in the owner's zone, YYYY-MM-DD"`
 	Meeting         string           `json:"meeting"`
 	Minutes         int              `json:"duration_minutes"`
@@ -65,7 +69,14 @@ type mcpOfferCheck struct {
 	Limited         bool             `json:"limited_to_hours,omitempty" jsonschema:"the windows here were trimmed to the owner's hours (only_inside_my_hours)"`
 	CanHavePlace    bool             `json:"can_have_place,omitempty" jsonschema:"this meeting can be held in person, so place_query is accepted"`
 	PlaceUnverified bool             `json:"place_unverified,omitempty" jsonschema:"this server has no place search, so the place is taken as typed and unchecked"`
-	Advice          string           `json:"advice" jsonschema:"what to tell or ask the owner next"`
+	EventType       string           `json:"event_type,omitempty" jsonschema:"the meeting type's slug; absent when the guest picks from all the owner's types"`
+	GuestName       string           `json:"guest_name,omitempty" jsonschema:"the guest, as given"`
+	GuestEmail      string           `json:"guest_email,omitempty"`
+	Topic           string           `json:"topic,omitempty"`
+	PlaceQuery      string           `json:"place_query,omitempty" jsonschema:"the place as the owner named it"`
+	ReplacesLinkID  string           `json:"replaces_link_id,omitempty" jsonschema:"the link this offer changes"`
+	Advice          string           `json:"advice" jsonschema:"for you, the assistant, not shown to the owner: what to tell or ask the owner next"`
+	OwnerNote       string           `json:"owner_note,omitempty" jsonschema:"the same in the owner's words, for BookMeet's card; empty when the card's buttons say it"`
 }
 
 // offerType is one of the owner's meeting types, as the Telegram assistant knows them: every
@@ -114,12 +125,57 @@ func (h *Handler) shortestOfferType(ctx context.Context, userID string) (*ownerE
 	return &et, nil
 }
 
+// offerTypeOfLength is the owner's meeting type of the given length, for "a one-hour link"
+// with no type named: one shown on their booking page first, then by name. None of that
+// length is a refusal naming the lengths they have; BookMeet never guesses a nearer one.
+func (h *Handler) offerTypeOfLength(ctx context.Context, userID string, minutes int) (*ownerEventType, error) {
+	var slug string
+	err := h.db.QueryRowContext(ctx, `
+		SELECT slug FROM event_types WHERE user_id = ? AND is_active = 1 AND duration_minutes = ?
+		ORDER BY is_public DESC, name LIMIT 1`, userID, minutes).Scan(&slug)
+	if errors.Is(err, sql.ErrNoRows) {
+		have := h.ownerTypeLengths(ctx, userID)
+		return nil, ownerRefusal(ctx, fmt.Sprintf("You have no %d-minute meeting type. Tap Meeting type to pick one.", minutes),
+			fmt.Errorf("the owner has no %d-minute meeting type. Their types: %s. Ask the owner which to use and pass its slug as event_type", minutes, strings.Join(have, ", ")))
+	}
+	if err != nil {
+		return nil, fmt.Errorf("owner event types: %w", err)
+	}
+	et, _, err := h.offerType(ctx, userID, slug)
+	return et, err
+}
+
+// ownerTypeLengths is each of the owner's active meeting types as "Name (N min)", for a
+// refusal that names what they have. A read failure gives none; the refusal still stands.
+func (h *Handler) ownerTypeLengths(ctx context.Context, userID string) []string {
+	rows, err := h.db.QueryContext(ctx, `SELECT name, duration_minutes FROM event_types WHERE user_id = ? AND is_active = 1 ORDER BY duration_minutes, name`, userID)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var have []string
+	for rows.Next() {
+		var n string
+		var m int
+		if rows.Scan(&n, &m) == nil {
+			have = append(have, fmt.Sprintf("%s (%d min)", n, m))
+		}
+	}
+	return have
+}
+
 // checkOffer validates the agent's windows exactly as the Telegram panel does and asks the
 // engine what each would offer. Errors are worded for the agent to act on.
 func (h *Handler) checkOffer(ctx context.Context, o *mcpOwner, in mcpOfferIn) (*mcpOfferCheck, *ownerEventType, []personallink.Window, error) {
 	et, slugs, err := h.offerType(ctx, o.UserID, in.EventType)
 	if err != nil {
 		return nil, nil, nil, err
+	}
+	if et == nil && strings.TrimSpace(in.EventType) == "" && in.DurationMinutes > 0 {
+		// A length but no type: the owner's type of that length, as if it had been named.
+		if et, err = h.offerTypeOfLength(ctx, o.UserID, in.DurationMinutes); err != nil {
+			return nil, nil, nil, err
+		}
 	}
 	if et == nil && strings.TrimSpace(in.EventType) == "" {
 		// No type named: the guest picks. The offer is checked against the shortest type,
@@ -203,7 +259,25 @@ func (h *Handler) checkOffer(ctx context.Context, o *mcpOwner, in mcpOfferIn) (*
 	// the results, and the address always comes from the search, never from the model.
 	var placeOptions []string
 	place, placeUnverified := "", false
-	if q := strings.TrimSpace(in.PlaceQuery); q != "" {
+	// A change keeps the link's place unless the owner gives another or takes it off
+	// (Maya, 1.55.1): the place was found for the owner when the link was made, so it is
+	// not looked up again, and nobody is asked "which place?" twice.
+	kept := ""
+	if id := strings.TrimSpace(in.ReplacesLinkID); id != "" && !in.RemovePlace {
+		if l, err := h.personalLinks().Get(ctx, o.UserID, id); err == nil {
+			cur := strings.TrimSpace(l.PlaceAddress)
+			p, q := strings.TrimSpace(in.Place), strings.TrimSpace(in.PlaceQuery)
+			if cur != "" && (p == cur || (p == "" && (q == "" || q == cur))) {
+				kept = cur
+			}
+		}
+	}
+	if kept != "" {
+		if !et.AllowInPerson {
+			return nil, nil, nil, fmt.Errorf("the meeting type %q has no in-person option, and this link has a place. Tell the owner, and ask whether to take the place off (remove_place) or keep the meeting type", et.Name)
+		}
+		place = kept
+	} else if q := strings.TrimSpace(in.PlaceQuery); q != "" {
 		if !et.AllowInPerson {
 			return nil, nil, nil, fmt.Errorf("the meeting type %q has no in-person option. Tell the owner, and ask whether they want a different meeting type", et.Name)
 		}
@@ -225,7 +299,8 @@ func (h *Handler) checkOffer(ctx context.Context, o *mcpOwner, in mcpOfferIn) (*
 			}
 		}
 	} else if strings.TrimSpace(in.Place) != "" {
-		return nil, nil, nil, fmt.Errorf("place must come from place_options: pass place_query as well, with the place as the owner named it")
+		return nil, nil, nil, ownerRefusal(ctx, "Pick the place again: BookMeet can only use a place it found for you.",
+			fmt.Errorf("place must come from place_options: pass place_query as well, with the place as the owner named it"))
 	}
 
 	// "Limit to available hours": the engine trims the windows, and the rest of the check
@@ -274,8 +349,12 @@ func (h *Handler) checkOffer(ctx context.Context, o *mcpOwner, in mcpOfferIn) (*
 	// whole windows. With it off, the owner's hours decide and only the inside part is
 	// offered. Nothing the agent passes changes either.
 	exceptions := h.assistantExceptions(ctx)
-	out := &mcpOfferCheck{OwnerTimezone: o.zone(), Today: today, Meeting: et.Name, Minutes: et.Minutes, SkippedDays: skipped, CanHavePlace: et.AllowInPerson, LeftOut: leftOut, Limited: in.OnlyInsideHours}
-	var empty []string
+	out := &mcpOfferCheck{OwnerTimezone: o.zone(), OwnerZoneName: o.zoneName(), Today: today, Meeting: et.Name, Minutes: et.Minutes, SkippedDays: skipped, CanHavePlace: et.AllowInPerson, LeftOut: leftOut, Limited: in.OnlyInsideHours,
+		PlaceQuery: strings.TrimSpace(in.PlaceQuery), ReplacesLinkID: strings.TrimSpace(in.ReplacesLinkID)}
+	if !et.AllTypes {
+		out.EventType = et.Slug
+	}
+	var empty, ownerEmpty []string
 	rules, err := h.loadBookableEventType(ctx, et.Slug)
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("load meeting type: %w", err)
@@ -321,6 +400,7 @@ func (h *Handler) checkOffer(ctx context.Context, o *mcpOwner, in mcpOfferIn) (*
 		}
 		if offered == 0 {
 			empty = append(empty, c.Text+" ("+c.VerdictText+")")
+			ownerEmpty = append(ownerEmpty, c.Text+" ("+ownerVerdictWords(c.Verdict)+")")
 		}
 		out.TimesOffered += offered
 		out.Windows = append(out.Windows, c)
@@ -330,28 +410,36 @@ func (h *Handler) checkOffer(ctx context.Context, o *mcpOwner, in mcpOfferIn) (*
 	// in-person place has not been picked yet.
 	out.CanCreate = out.TimesOffered > 0 && !out.NeedsOwner
 	needsPlace := strings.TrimSpace(in.PlaceQuery) != "" && place == ""
-	hint := ""
+	hint, ownerHint := "", ""
 	if !exceptions {
 		for _, c := range out.Windows {
 			if c.Verdict == "outside_hours" || c.Verdict == "beyond_booking_horizon" {
 				hint = " The owner keeps links to their usual hours (\"Allow exceptions to my availability\" is off in BookMeet, Settings → AI), so times outside them are not offered; only the owner can change that."
+				ownerHint = " Times outside your usual hours aren't offered because \"Allow exceptions to my availability\" is off (Settings → AI)."
 				break
 			}
 		}
 	}
+	// Advice is the assistant's; OwnerNote says the same to the owner and is all the card
+	// shows. Nothing written for the assistant may reach the card (G4).
 	switch {
 	case needsPlace && len(placeOptions) == 0:
 		out.CanCreate = false
 		out.Advice = "No place was found for that place_query. Ask the owner to name it more fully (the business and the street or town)."
+		out.OwnerNote = "No place was found for that. Tap Place and give the business and the street or town."
 	case needsPlace:
 		out.CanCreate = false
 		out.Advice = "Show the owner the place_options and ask which one; then pass it, copied exactly, as place."
+		out.OwnerNote = "Pick the place for this meeting."
 	case out.NeedsOwner && out.TimesOffered > 0:
 		out.Advice = "Some of these times are outside the owner's usual hours (see verdict_text). Tell the owner which; if they want them anyway, call create_personal_link with ask_owner set to true and they confirm with their own tap, on Telegram or from an email. If they want only the times inside their hours, call again with only_inside_my_hours set to true: BookMeet trims the windows. Or change the times."
+		out.OwnerNote = "Some of these times are outside your usual hours."
 	case !out.CanCreate:
 		out.Advice = "Nothing in these windows can be offered: " + strings.Join(empty, "; ") + ". Ask the owner for other times." + hint
+		out.OwnerNote = "None of these times can be offered: " + strings.Join(ownerEmpty, "; ") + ". Change the times." + ownerHint
 	case len(empty) > 0:
 		out.Advice = "These windows would offer nothing: " + strings.Join(empty, "; ") + ". Tell the owner, and ask whether to go ahead with the rest or change them." + hint
+		out.OwnerNote = "These times would offer nothing: " + strings.Join(ownerEmpty, "; ") + "." + ownerHint
 	default:
 		out.Advice = "Show the owner the windows as their text fields say them, with the meeting and the guest, and create the link once they agree."
 	}
@@ -370,7 +458,7 @@ type checkPersonalLinkOfferIn struct {
 	mcpOfferIn
 }
 
-func (h *Handler) mcpCheckPersonalLinkOffer(ctx context.Context, _ *mcp.CallToolRequest, in checkPersonalLinkOfferIn) (*mcp.CallToolResult, mcpOfferCheck, error) {
+func (h *Handler) mcpCheckPersonalLinkOffer(ctx context.Context, req *mcp.CallToolRequest, in checkPersonalLinkOfferIn) (*mcp.CallToolResult, mcpOfferCheck, error) {
 	o, err := h.mcpAssistantOwner(ctx)
 	if err != nil {
 		return nil, mcpOfferCheck{}, err
@@ -379,13 +467,39 @@ func (h *Handler) mcpCheckPersonalLinkOffer(ctx context.Context, _ *mcp.CallTool
 	if err != nil {
 		return nil, mcpOfferCheck{}, err
 	}
+	// The card starts its draft from these, not from the call's arguments, which an app may
+	// not pass to it.
+	out.GuestName, out.GuestEmail, out.Topic = strings.TrimSpace(in.GuestName), strings.TrimSpace(in.GuestEmail), strings.TrimSpace(in.Topic)
+	if mcpDrawsCards(req) {
+		if next := cardNextStep(out, strings.TrimSpace(in.ReplacesLinkID) != ""); next != "" {
+			out.Advice = next
+		}
+	}
 	return nil, *out, nil
+}
+
+// cardNextStep is what the assistant says under BookMeet's offer card: the owner's next tap,
+// as one line that stays true after the owner taps (1.55.4). The card is drawn when the reply
+// is written, and the owner may pick a place before reading it, so a line that only asks
+// about the place would be out of date by then. Empty when the card has no single next tap.
+func cardNextStep(out *mcpOfferCheck, changing bool) string {
+	tap := "Create link"
+	if changing {
+		tap = "Save changes"
+	}
+	switch {
+	case out.Place == "" && len(out.PlaceOptions) > 0:
+		return `BookMeet's card shows the owner the places found, as buttons. Tell the owner in one line: "Pick a place on the card, then tap ` + tap + `." Do not list the places or ask in words.`
+	case out.CanCreate:
+		return `BookMeet's card shows this offer with a ` + tap + ` button. Tell the owner in one line: "Check the card and tap ` + tap + `." Do not ask about anything the card already shows.`
+	}
+	return ""
 }
 
 // ── create_personal_link ─────────────────────────────────────────────────────
 
 type createPersonalLinkIn struct {
-	GuestName  string `json:"guest_name" jsonschema:"the guest's full name, as the owner said it"`
+	GuestName  string `json:"guest_name,omitempty" jsonschema:"the guest's name as the owner said it; a first name is enough, never ask for a surname. When changing a link, it can be left out"`
 	GuestEmail string `json:"guest_email,omitempty" jsonschema:"only if the owner gave it; the guest is asked otherwise"`
 	Topic      string `json:"topic,omitempty" jsonschema:"what the meeting is about, a few words in the owner's words; the guest sees it"`
 	mcpOfferIn
@@ -412,8 +526,14 @@ func (h *Handler) mcpCreatePersonalLink(ctx context.Context, req *mcp.CallToolRe
 		return nil, createPersonalLinkOut{}, fmt.Errorf("personal links are switched off, so a new link would not open. The owner can switch the booking assistant on in BookMeet, Settings → AI")
 	}
 	name := strings.TrimSpace(in.GuestName)
-	if name == "" || len(name) > 200 {
-		return nil, createPersonalLinkOut{}, fmt.Errorf("guest_name is missing. Ask the owner who the meeting is with")
+	if len(name) > 200 {
+		name = name[:200]
+	}
+	if name == "" && strings.TrimSpace(in.ReplacesLinkID) != "" {
+		// A change keeps the guest: nobody needs to say the name again.
+		if l, gerr := h.personalLinks().Get(ctx, o.UserID, strings.TrimSpace(in.ReplacesLinkID)); gerr == nil {
+			name = l.GuestName
+		}
 	}
 	email := ""
 	if e := strings.TrimSpace(in.GuestEmail); e != "" {
@@ -428,6 +548,42 @@ func (h *Handler) mcpCreatePersonalLink(ctx context.Context, req *mcp.CallToolRe
 	check, et, windows, err := h.checkOffer(ctx, o, in.mcpOfferIn)
 	if err != nil {
 		return nil, createPersonalLinkOut{}, err
+	}
+	check.GuestName, check.GuestEmail, check.Topic = name, email, topic
+	draws := mcpDrawsCards(req)
+	if name == "" {
+		if draws {
+			// The card asks for the name in its own box; the owner's Create link makes it.
+			return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: "No link was made yet: BookMeet's card asks the owner who it is for. Say nothing more; the owner types the name and taps Create link."}}},
+				createPersonalLinkOut{Offer: check}, nil
+		}
+		return nil, createPersonalLinkOut{}, fmt.Errorf("guest_name is missing. Ask the owner who the meeting is with (a first name is enough)")
+	}
+	// A window that offers nothing is never dropped without the owner knowing (Maya, 1.55.1):
+	// the card shows it and the owner's tap goes ahead; an agent passes accept_empty_windows
+	// only after asking.
+	var emptyDays, ownerEmptyDays []string
+	for _, w := range check.Windows {
+		if w.TimesOffered == 0 && !w.NeedsApproval {
+			emptyDays = append(emptyDays, w.Text+" ("+w.VerdictText+")")
+			ownerEmptyDays = append(ownerEmptyDays, w.Text+" ("+ownerVerdictWords(w.Verdict)+")")
+		}
+	}
+	if check.CanCreate && len(emptyDays) > 0 && !in.AcceptEmpty {
+		check.CanCreate = draws // the card's tap sends accept_empty_windows
+		check.OwnerNote = "Nothing can be booked on " + strings.Join(ownerEmptyDays, "; ") + ". Tap " + map[bool]string{true: "Save changes", false: "Create link"}[strings.TrimSpace(in.ReplacesLinkID) != ""] + " to go ahead without it, or change the times."
+		if draws {
+			return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: "Nothing was saved yet: these windows offer no time: " + strings.Join(emptyDays, "; ") + ". BookMeet's card shows the owner, and their tap goes ahead or they change the times. Tell the owner in one line; do not save it yourself."}}},
+				createPersonalLinkOut{Offer: check}, nil
+		}
+		return nil, createPersonalLinkOut{}, ownerRefusal(ctx, "Nothing was saved. "+check.OwnerNote,
+			fmt.Errorf("nothing was saved: these windows offer no time: %s. Tell the owner which; only if they say go ahead without them, call again with accept_empty_windows set to true", strings.Join(emptyDays, "; ")))
+	}
+	if !check.CanCreate && len(check.PlaceOptions) > 0 && check.Place == "" && draws {
+		// The place question is the owner's, with the card's buttons (G4): no link yet, and
+		// the owner's Create link tap makes it once they have picked.
+		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: "No link was made yet. " + cardNextStep(check, strings.TrimSpace(in.ReplacesLinkID) != "")}}},
+			createPersonalLinkOut{Offer: check}, nil
 	}
 	if !check.CanCreate && check.NeedsOwner && check.TimesOffered > 0 && mcpDrawsCards(req) {
 		// The owner confirms the times outside their usual hours with a tap on the card.
@@ -461,7 +617,7 @@ func (h *Handler) mcpCreatePersonalLink(ctx context.Context, req *mcp.CallToolRe
 		return nil, createPersonalLinkOut{}, errors.New(h.askOwnerToConfirmLink(ctx, o, et, name, email, topic, check, windows, strings.TrimSpace(in.ReplacesLinkID)))
 	}
 	if !check.CanCreate {
-		return nil, createPersonalLinkOut{}, fmt.Errorf("no link was made. %s", check.Advice)
+		return nil, createPersonalLinkOut{}, ownerRefusal(ctx, strings.TrimSpace("No link was made. "+check.OwnerNote), fmt.Errorf("no link was made. %s", check.Advice))
 	}
 
 	placeName, placeAddr := splitPlace(check.Place)
@@ -507,8 +663,8 @@ func (h *Handler) mcpCreatePersonalLink(ctx context.Context, req *mcp.CallToolRe
 func (h *Handler) addAssistantCreateTools(s *mcp.Server) {
 	mcp.AddTool(s, withCard(&mcp.Tool{
 		Name:  "check_personal_link_offer",
-		Title: "Check a personal link offer",
-		Description: "Preview a personal link before making it: check the days and times the owner wants to offer against their availability. " +
+		Title: "Check times before making a booking link",
+		Description: "Check the days and times the owner wants to offer one guest against their availability, before making the link. " +
 			"Use it when the owner wants to see first or the days are unclear; when the guest and times are clear, call create_personal_link directly, which runs the same check. " +
 			"In apps that show BookMeet's card, the card has the owner's buttons: change the meeting type, days, times or place, allow times outside their hours, create the link, or discard it; you are told what they tapped. Pass guest_name when you know it, or the card asks the owner for the name. " +
 			"Pass dates and clock times in the owner's own time zone; each window comes back with its weekday and date written out, so you can confirm with the owner that the days are right. " +
@@ -518,12 +674,12 @@ func (h *Handler) addAssistantCreateTools(s *mcp.Server) {
 
 	mcp.AddTool(s, withCard(&mcp.Tool{
 		Name:  "create_personal_link",
-		Title: "Create a personal link",
-		Description: "Make a single-use booking link for one named guest, limited to the windows given, and return its address and a message for the owner to send. " +
+		Title: "Make a booking link for one guest",
+		Description: "Make a booking link for one guest: an invite to pick from the times the owner gives (\"send times to Alex for Monday to Wednesday\"), in person at a place or anywhere else. It is single use, limited to the windows given, and returns its address and a message for the owner to send. " +
 			"When the owner has named the guest and the days and times, call it directly: it checks the offer itself. If any day is unclear, check_personal_link_offer first and confirm with the owner. " +
 			"If some times are outside the owner's usual hours, an app that shows BookMeet's card gets an approval card with an \"Allow and create link\" button in the chat: that tap is the owner's approval, so do not ask them to approve in words first. " +
 			"Refuses an offer with nothing in it. " +
-			"For an in-person meeting, pass place_query, show the owner the place_options the check returns, and pass the one they pick as place. " +
+			"For a meeting in person or at a named place, pass place_query; the place is set on the link, never by a new meeting type. In apps that show BookMeet's card the owner picks from the places found with its buttons; otherwise ask in one line which of the place_options, and pass the one they pick as place. " +
 			"To change an existing link's offer, pass replaces_link_id: the link keeps its address. Never send the link to the guest yourself; the owner sends it.",
 		Annotations: toolWrites,
 	}), h.mcpCreatePersonalLink)

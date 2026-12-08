@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	_ "embed"
 	"errors"
 	"fmt"
 	"strings"
@@ -24,10 +25,22 @@ import (
 // finished words in the owner's own zone and clock for the agent to show. The agent never
 // converts a zone or works out a weekday.
 
-// mcpInstructions is what a connected agent is told about this server as a whole. Apps
-// that support it put it in the model's context; it is the agent's equivalent of the
-// Telegram assistant's code-owned prompt.
-const mcpInstructions = `BookMeet books meetings for its owner. You act for the owner, who is the person talking to you, and do what their BookMeet assistant on Telegram does.
+// mcpGuide is the short capability guide (G1): what BookMeet does in the owner's words and
+// the tool for each, from one source file. It goes first in the initialize result's
+// instructions, because apps cut instructions at about 2,000 characters, and bookmeet_help
+// returns it for apps that ignore instructions. TestMCPGuide_namesEveryToolAndNoOther keeps
+// it in step with the tools.
+//
+//go:embed assets/mcp-guide.md
+var mcpGuide string
+
+// mcpInstructions is what a connected agent is told about this server as a whole: the guide,
+// then the rules in detail. Apps that support it put it in the model's context; it is the
+// agent's equivalent of the Telegram assistant's code-owned prompt.
+var mcpInstructions = strings.TrimSpace(mcpGuide) + "\n\nIn detail:\n\n" + mcpRules
+
+// mcpRules is how BookMeet's tools behave, in full. It follows the guide.
+const mcpRules = `You do what the owner's BookMeet assistant on Telegram does.
 
 Three ways to get a meeting booked:
 1. The owner names one exact time and has the guest's email: book_for_guest. The guest gets the calendar invitation.
@@ -117,6 +130,44 @@ func (o *mcpOwner) span(start, end time.Time) string {
 }
 
 func (o *mcpOwner) zone() string { return o.Loc.String() }
+
+// zoneName is the owner's zone as people say it, for BookMeet's card: "Pacific time", not
+// "America/Los_Angeles". Zones without an everyday name are called after their city
+// ("Auckland time"); a zone with no city is left as it is ("UTC").
+func (o *mcpOwner) zoneName() string { return zoneDisplayName(o.Loc.String()) }
+
+// everydayZoneNames covers the zones people call by a region rather than a city.
+var everydayZoneNames = map[string]string{
+	"America/Los_Angeles": "Pacific time", "America/Vancouver": "Pacific time", "America/Tijuana": "Pacific time",
+	"America/Denver": "Mountain time", "America/Edmonton": "Mountain time", "America/Boise": "Mountain time",
+	"America/Phoenix": "Arizona time",
+	"America/Chicago": "Central time", "America/Winnipeg": "Central time", "America/Mexico_City": "Mexico City time",
+	"America/New_York": "Eastern time", "America/Toronto": "Eastern time", "America/Detroit": "Eastern time",
+	"America/Halifax": "Atlantic time", "America/St_Johns": "Newfoundland time",
+	"America/Anchorage": "Alaska time", "Pacific/Honolulu": "Hawaii time",
+	"Europe/London": "UK time", "Europe/Dublin": "Irish time", "Europe/Lisbon": "Portugal time",
+	"Europe/Paris": "Central European time", "Europe/Berlin": "Central European time", "Europe/Madrid": "Central European time",
+	"Europe/Rome": "Central European time", "Europe/Amsterdam": "Central European time", "Europe/Brussels": "Central European time",
+	"Europe/Vienna": "Central European time", "Europe/Zurich": "Central European time", "Europe/Stockholm": "Central European time",
+	"Europe/Oslo": "Central European time", "Europe/Copenhagen": "Central European time", "Europe/Prague": "Central European time",
+	"Europe/Warsaw": "Central European time", "Europe/Budapest": "Central European time",
+	"Europe/Athens": "Eastern European time", "Europe/Helsinki": "Eastern European time", "Europe/Bucharest": "Eastern European time",
+	"Europe/Kyiv": "Eastern European time", "Europe/Kiev": "Eastern European time",
+	"Asia/Kolkata": "India time", "Asia/Calcutta": "India time", "Asia/Tokyo": "Japan time", "Asia/Shanghai": "China time",
+	"Australia/Sydney": "Sydney time", "Australia/Melbourne": "Melbourne time",
+	"UTC": "UTC", "Etc/UTC": "UTC", "Local": "UTC",
+}
+
+func zoneDisplayName(tz string) string {
+	if n, ok := everydayZoneNames[tz]; ok {
+		return n
+	}
+	i := strings.LastIndex(tz, "/")
+	if i < 0 || strings.HasPrefix(tz, "Etc/") {
+		return tz
+	}
+	return strings.ReplaceAll(tz[i+1:], "_", " ") + " time"
+}
 
 // timeSpan is a stretch of time as replies carry it: RFC 3339 and the owner's own words.
 func (o *mcpOwner) timeSpan(start, end time.Time) mcpTimeSpan {
@@ -368,9 +419,9 @@ func (h *Handler) mcpCancelPersonalLink(ctx context.Context, req *mcp.CallToolRe
 	case errors.Is(err, personallink.ErrNotBookable):
 		l, _ := links.Get(ctx, o.UserID, id)
 		if l != nil {
-			return nil, cancelPersonalLinkOut{}, fmt.Errorf("that link is already %s, so there is nothing to cancel", o.statusText(l))
+			return nil, cancelPersonalLinkOut{}, ownerRefusal(ctx, "This link is already "+o.statusText(l)+", so there is nothing to cancel.", fmt.Errorf("that link is already %s, so there is nothing to cancel", o.statusText(l)))
 		}
-		return nil, cancelPersonalLinkOut{}, fmt.Errorf("that link was already used or closed")
+		return nil, cancelPersonalLinkOut{}, ownerRefusal(ctx, "This link was already used or closed.", fmt.Errorf("that link was already used or closed"))
 	case err != nil:
 		return nil, cancelPersonalLinkOut{}, fmt.Errorf("cancel personal link: %w", err)
 	}
@@ -390,7 +441,11 @@ func boolPtr(b bool) *bool { return &b }
 // readOnly and the others are the hints apps use to decide when to ask the person before
 // a tool runs. Every tool carries one.
 var (
-	toolReadOnly    = &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: boolPtr(false)}
+	// Annotations (G2). Apps read them to decide when to ask the person first: Claude's
+	// directory and ChatGPT's app review both require them on every tool. Only a read is
+	// readOnlyHint; destructiveHint is true only on cancel tools; every hint that has a
+	// value here is set, not left to the protocol's defaults (destructive, open world).
+	toolReadOnly    = &mcp.ToolAnnotations{ReadOnlyHint: true, DestructiveHint: boolPtr(false), IdempotentHint: true, OpenWorldHint: boolPtr(false)}
 	toolWrites      = &mcp.ToolAnnotations{DestructiveHint: boolPtr(false), OpenWorldHint: boolPtr(true)}
 	toolDestructive = &mcp.ToolAnnotations{DestructiveHint: boolPtr(true), IdempotentHint: true, OpenWorldHint: boolPtr(true)}
 )
@@ -399,15 +454,15 @@ var (
 func (h *Handler) addAssistantTools(s *mcp.Server) {
 	mcp.AddTool(s, withCard(&mcp.Tool{
 		Name:        "list_personal_links",
-		Title:       "List personal links",
-		Description: "List the owner's personal booking links, newest first: who each is for, the times it offers, and how it is going (not opened, opened, booked, expired, cancelled). No addresses; get_personal_link has one link's address.",
+		Title:       "See how my booking links are doing",
+		Description: "See the owner's personal booking links, newest first: who each is for, the times it offers, and how it is going (not opened, opened, booked, expired, cancelled). No addresses; get_personal_link has one link's address.",
 		Annotations: toolReadOnly,
 	}), h.mcpListPersonalLinks)
 
 	mcp.AddTool(s, withCard(&mcp.Tool{
 		Name:        "get_personal_link",
-		Title:       "Get a personal link",
-		Description: "One personal link in full: its address and a ready-to-paste message for the owner to send the guest again (only while the link can still be used), and the guest's email and phone if they gave them.",
+		Title:       "Get one booking link again",
+		Description: "Get one personal link in full: its address and a ready-to-paste message for the owner to send the guest again (only while the link can still be used), and the guest's email and phone if they gave them.",
 		Annotations: toolReadOnly,
 	}), h.mcpGetPersonalLink)
 
@@ -416,8 +471,8 @@ func (h *Handler) addAssistantTools(s *mcp.Server) {
 	// call only tools that carry the card (LinksChatTool).
 	mcp.AddTool(s, withCard(&mcp.Tool{
 		Name:        "cancel_personal_link",
-		Title:       "Cancel a personal link",
-		Description: "Close a personal link so the guest can no longer book from it. The guest is not told. A link that was already booked, cancelled or replaced cannot be cancelled; to cancel the meeting itself, use cancel_booking with its booking_id.",
+		Title:       "Cancel a booking link",
+		Description: "Cancel a personal link so the guest can no longer book from it. Ask the owner first, in one short question, and cancel only on their yes. The guest is not told. A link that was already booked, cancelled or replaced cannot be cancelled; to cancel the meeting itself, use cancel_booking with its booking_id.",
 		Annotations: toolDestructive,
 	}), h.mcpCancelPersonalLink)
 }

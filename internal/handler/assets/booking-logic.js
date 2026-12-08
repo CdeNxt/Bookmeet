@@ -1,3 +1,4 @@
+// Modified by BookMeet, a fork of Calnode (Apache-2.0). See MODIFICATIONS.md.
 // booking-logic.js — the PURE date/slot/format logic shared by book.html and manage.html, so a
 // change is made once instead of twice. No DOM.
 // Served inlined into the book/manage Go templates, and require()-able by the node tests

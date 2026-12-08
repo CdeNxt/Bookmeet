@@ -9,6 +9,8 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/calnode/calnode/internal/buildinfo"
+
 	"github.com/calnode/calnode/internal/calendar"
 	"github.com/calnode/calnode/internal/slots"
 )
@@ -71,7 +73,7 @@ func approve(t *testing.T, cs *mcp.ClientSession, ticket, key string) *mcp.CallT
 func TestMCPCards_theCardIsServedAndOwnerApproveIsAppOnly(t *testing.T) {
 	f := newOwnerFixture(t)
 	cs := connectCardApp(t, f.h)
-	res, err := cs.ReadResource(context.Background(), &mcp.ReadResourceParams{URI: mcpCardURI})
+	res, err := cs.ReadResource(context.Background(), &mcp.ReadResourceParams{URI: mcpCardURI()})
 	if err != nil || len(res.Contents) != 1 || res.Contents[0].MIMEType != mcpCardMIME || !strings.Contains(res.Contents[0].Text, "ui/initialize") {
 		t.Fatalf("card resource: %v %+v", err, res)
 	}
@@ -82,7 +84,7 @@ func TestMCPCards_theCardIsServedAndOwnerApproveIsAppOnly(t *testing.T) {
 	withCards := map[string]bool{}
 	for _, tool := range tools.Tools {
 		ui, _ := tool.Meta["ui"].(map[string]any)
-		if ui["resourceUri"] == mcpCardURI {
+		if ui["resourceUri"] == mcpCardURI() {
 			withCards[tool.Name] = true
 		}
 		if tool.Name == "owner_approve" {
@@ -96,6 +98,46 @@ func TestMCPCards_theCardIsServedAndOwnerApproveIsAppOnly(t *testing.T) {
 		if !withCards[name] {
 			t.Errorf("%s has no card", name)
 		}
+	}
+}
+
+// Each version has its own card address, so an app cannot keep showing the last release's
+// card, and an app still holding an older tool list is answered, not left blank.
+func TestMCPCards_theAddressCarriesTheVersionAndOldOnesStillAnswer(t *testing.T) {
+	was := buildinfo.Version
+	t.Cleanup(func() { buildinfo.Version = was })
+	buildinfo.Version = "9.8.7"
+	f := newOwnerFixture(t)
+	cs := connectCardApp(t, f.h)
+	if got := mcpCardURI(); got != "ui://bookmeet/card-9.8.7.html" {
+		t.Fatalf("address = %s", got)
+	}
+	tools, err := cs.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range tools.Tools {
+		if ui, ok := tool.Meta["ui"].(map[string]any); ok && ui["resourceUri"] != mcpCardURI() {
+			t.Errorf("%s points at %v", tool.Name, ui["resourceUri"])
+		}
+	}
+	listed, err := cs.ListResources(context.Background(), nil)
+	if err != nil || len(listed.Resources) != 1 || listed.Resources[0].URI != mcpCardURI() {
+		t.Fatalf("resources/list: %v %+v; want today's card alone", err, listed)
+	}
+	for _, uri := range []string{mcpCardURI(), "ui://bookmeet/card.html", "ui://bookmeet/card-1.55.3.html", "ui://bookmeet/card-dev.html"} {
+		res, err := cs.ReadResource(context.Background(), &mcp.ReadResourceParams{URI: uri})
+		if err != nil || len(res.Contents) != 1 {
+			t.Errorf("%s: %v", uri, err)
+			continue
+		}
+		c := res.Contents[0]
+		if c.URI != uri || c.MIMEType != mcpCardMIME || c.Text != mcpCardHTML || c.Meta["openai/widgetDescription"] != mcpCardSays {
+			t.Errorf("%s answered %s %s, description %v", uri, c.URI, c.MIMEType, c.Meta["openai/widgetDescription"])
+		}
+	}
+	if _, err := cs.ReadResource(context.Background(), &mcp.ReadResourceParams{URI: "ui://bookmeet/other.html"}); err == nil {
+		t.Error("an address that is not a card answered")
 	}
 }
 
@@ -544,5 +586,79 @@ func TestMCPCards_showCalendarNamesNoGuest(t *testing.T) {
 	structured(t, res, &out)
 	if len(out.Days) != 1 || len(out.Days[0].Busy) == 0 || !strings.Contains(out.Days[0].Busy[0], "10:00") {
 		t.Fatalf("the booking is not a busy time: %+v", out.Days)
+	}
+}
+
+// The line the assistant writes under the offer card names the owner's next tap, and stays
+// true after the owner taps (1.55.4). Jason's card showed the place already picked under
+// "Pick the Equator Coffee location on the card"; the line has to cover the pick and the tap
+// after it, and a card with nothing left to pick says to check it and tap Create link.
+func TestMCPCards_theLineUnderTheCardNamesTheNextTap(t *testing.T) {
+	f := newOwnerFixture(t)
+	if _, err := f.h.db.Exec(`UPDATE event_types SET allow_in_person = 1 WHERE id = ?`, f.etID); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("BOOKMEET_GOOGLE_PLACES_KEY", "test-key")
+	old := searchPlaces
+	searchPlaces = func(context.Context, string, string) ([]string, error) {
+		return []string{"Equator Coffee, 100 Example Street, Mill Valley", "Equator Coffee, 220 Sample Avenue, Sausalito"}, nil
+	}
+	t.Cleanup(func() { searchPlaces = old })
+	cs := connectCardApp(t, f.h)
+	window := []map[string]any{{"date": date(2), "start": "10:00", "end": "12:00"}}
+	args := map[string]any{"event_type": "intro", "guest_name": "Alex", "windows": window, "place_query": "Equator Coffee"}
+
+	res := callRaw(t, cs, "create_personal_link", args)
+	said := ""
+	for _, c := range res.Content {
+		if tc, ok := c.(*mcp.TextContent); ok {
+			said += tc.Text
+		}
+	}
+	if !strings.Contains(said, `"Pick a place on the card, then tap Create link."`) {
+		t.Errorf("place still to pick, the assistant is told: %q", said)
+	}
+
+	var check mcpOfferCheck
+	structured(t, callRaw(t, cs, "check_personal_link_offer", args), &check)
+	if !strings.Contains(check.Advice, "then tap Create link") {
+		t.Errorf("check with a place to pick, advice: %q", check.Advice)
+	}
+	args["place"] = check.PlaceOptions[0]
+	structured(t, callRaw(t, cs, "check_personal_link_offer", args), &check)
+	if !check.CanCreate || !strings.Contains(check.Advice, `"Check the card and tap Create link."`) || strings.Contains(check.Advice, "place_options") {
+		t.Errorf("check with the place picked, advice: %q", check.Advice)
+	}
+	args["replaces_link_id"] = "pl-anything"
+	structured(t, callRaw(t, cs, "check_personal_link_offer", args), &check)
+	if !strings.Contains(check.Advice, "tap Save changes") {
+		t.Errorf("a change, advice: %q", check.Advice)
+	}
+}
+
+// The card names the owner's zone the way people say it (1.55.4), not by its code.
+func TestMCPCards_theZoneIsNamedAsPeopleSayIt(t *testing.T) {
+	for tz, want := range map[string]string{
+		"America/Los_Angeles":            "Pacific time",
+		"America/New_York":               "Eastern time",
+		"Europe/London":                  "UK time",
+		"Pacific/Auckland":               "Auckland time",
+		"America/Argentina/Buenos_Aires": "Buenos Aires time",
+		"UTC":                            "UTC",
+		"Etc/GMT+5":                      "Etc/GMT+5",
+	} {
+		if got := zoneDisplayName(tz); got != want {
+			t.Errorf("zoneDisplayName(%q) = %q; want %q", tz, got, want)
+		}
+	}
+	f := newOwnerFixture(t)
+	if _, err := f.h.db.Exec(`UPDATE users SET iana_timezone = 'America/Los_Angeles'`); err != nil {
+		t.Fatal(err)
+	}
+	cs := connectCardApp(t, f.h)
+	var check mcpOfferCheck
+	structured(t, callRaw(t, cs, "check_personal_link_offer", map[string]any{"event_type": "intro", "windows": []map[string]any{{"date": date(2)}}}), &check)
+	if check.OwnerTimezone != "America/Los_Angeles" || check.OwnerZoneName != "Pacific time" {
+		t.Errorf("offer zone = %q, named %q", check.OwnerTimezone, check.OwnerZoneName)
 	}
 }

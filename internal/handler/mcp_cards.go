@@ -15,6 +15,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/calnode/calnode/internal/booking"
+	"github.com/calnode/calnode/internal/buildinfo"
 	"github.com/calnode/calnode/internal/personallink"
 )
 
@@ -39,16 +40,38 @@ import (
 var mcpCardHTML string
 
 const (
-	mcpCardURI       = "ui://bookmeet/card.html"
 	mcpCardMIME      = "text/html;profile=mcp-app"
 	mcpUIExtension   = "io.modelcontextprotocol/ui"
 	approvalLifetime = 15 * time.Minute
 	approvalKeyMeta  = "bookmeet/approvalKey"
 )
 
+// The card's address carries the version: ChatGPT keeps a card it has already fetched, so
+// a release needs a new address or friends go on seeing the old card until they press
+// Refresh. An app can also hold an old tool list, so every earlier address still answers,
+// with today's card.
+const (
+	mcpCardURIVersions = "ui://bookmeet/card-{version}.html"
+	mcpCardURIBefore   = "ui://bookmeet/card.html" // up to 1.55.2
+	// ChatGPT reads this to avoid narrating what the card already shows. It reduces the
+	// doubling; OpenAI documents nothing that stops it.
+	mcpCardSays = "BookMeet's card already shows the whole result (the offer, the link, the calendar, the booking or the approval) with its own buttons. Don't repeat it or draw your own version; one short line at most."
+)
+
+// mcpCardURI is this build's card address.
+func mcpCardURI() string {
+	v := strings.Map(func(r rune) rune {
+		if r == '.' || r == '-' || (r >= '0' && r <= '9') || (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') {
+			return r
+		}
+		return '-'
+	}, buildinfo.Version)
+	return strings.Replace(mcpCardURIVersions, "{version}", v, 1)
+}
+
 // withCard attaches the card to a tool.
 func withCard(t *mcp.Tool) *mcp.Tool {
-	t.Meta = mcp.Meta{"ui": map[string]any{"resourceUri": mcpCardURI}}
+	t.Meta = mcp.Meta{"ui": map[string]any{"resourceUri": mcpCardURI()}}
 	return t
 }
 
@@ -319,24 +342,30 @@ func ownerBookingError(err error) error {
 // ── card registration ────────────────────────────────────────────────────────
 
 func (h *Handler) addAssistantCards(s *mcp.Server) {
+	read := func(_ context.Context, req *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
+		return &mcp.ReadResourceResult{Contents: []*mcp.ResourceContents{{
+			URI: req.Params.URI, MIMEType: mcpCardMIME, Text: mcpCardHTML,
+			Meta: mcp.Meta{"ui": map[string]any{"prefersBorder": true}, "openai/widgetDescription": mcpCardSays},
+		}}}, nil
+	}
 	s.AddResource(&mcp.Resource{
-		URI: mcpCardURI, Name: "bookmeet_card", Title: "BookMeet",
+		URI: mcpCardURI(), Name: "bookmeet_card", Title: "BookMeet",
 		Description: "BookMeet's card for personal links and bookings: the offer, the link and the owner's approvals.",
 		MIMEType:    mcpCardMIME,
-	}, func(context.Context, *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
-		return &mcp.ReadResourceResult{Contents: []*mcp.ResourceContents{{
-			URI: mcpCardURI, MIMEType: mcpCardMIME, Text: mcpCardHTML,
-			Meta: mcp.Meta{"ui": map[string]any{"prefersBorder": true}},
-		}}}, nil
-	})
+	}, read)
+	for _, old := range []string{mcpCardURIVersions, mcpCardURIBefore} {
+		s.AddResourceTemplate(&mcp.ResourceTemplate{
+			URITemplate: old, Name: "bookmeet_card_earlier", Title: "BookMeet", MIMEType: mcpCardMIME,
+		}, read)
+	}
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name:  "owner_approve",
-		Title: "Owner approval (card only)",
+		Title: "Approve (BookMeet card only)",
 		Description: "Used only by BookMeet's card, when the owner taps Allow. Not for the model: calls that do not come from the card are refused. " +
 			"To ask for an approval, call the tool the owner wanted (create_personal_link or book_for_guest); the card shows the Allow button.",
 		Annotations: toolWrites,
-		Meta:        mcp.Meta{"ui": map[string]any{"resourceUri": mcpCardURI, "visibility": []string{"app"}}},
+		Meta:        mcp.Meta{"ui": map[string]any{"resourceUri": mcpCardURI(), "visibility": []string{"app"}}},
 	}, h.mcpOwnerApprove)
 
 	mcp.AddTool(s, &mcp.Tool{
@@ -344,15 +373,15 @@ func (h *Handler) addAssistantCards(s *mcp.Server) {
 		Title:       "Meeting types (card only)",
 		Description: "Used only by BookMeet's card, for its Meeting type button: the owner's meeting types to choose from. Not for the model, which has list_event_types.",
 		Annotations: toolReadOnly,
-		Meta:        mcp.Meta{"ui": map[string]any{"resourceUri": mcpCardURI, "visibility": []string{"app"}}},
+		Meta:        mcp.Meta{"ui": map[string]any{"resourceUri": mcpCardURI(), "visibility": []string{"app"}}},
 	}, h.mcpCardMeetingTypes)
 
 	mcp.AddTool(s, withCard(&mcp.Tool{
 		Name:  "show_calendar",
-		Title: "Show my calendar (BookMeet)",
-		Description: "Show the owner's calendar for a day or up to a week the way BookMeet sees it: the hours they take meetings, when they are busy, and when a meeting could be booked. " +
+		Title: "Show my calendar in BookMeet",
+		Description: "Show the owner's day or week: \"my Thursday\", \"my week\", \"what does Friday look like\", \"am I free tomorrow\". The owner's calendar for a day or up to a week the way BookMeet sees it: the hours they take meetings, when they are busy, and when a meeting could be booked. " +
 			"In apps that show BookMeet's cards it draws the calendar card; everywhere the reply also says each day in words. " +
-			"Use this, rather than a Google Calendar or other calendar connector, when the owner asks to see their calendar, availability, free time or booking hours and BookMeet, booking, a meeting they might offer or a personal link is what they are talking about: only BookMeet knows their booking hours, minimum notice, buffers and bookings. " +
+			"Use this, rather than a Google Calendar or other calendar connector, when the owner asks to see a day, a week, their calendar, availability or free time: only BookMeet knows their booking hours, minimum notice, buffers and bookings. " +
 			"Busy and free times only: it has no event names. If the owner asks what a particular event is, that is a question for their calendar app. " +
 			"Pass dates in the owner's own time zone; say times as the text fields give them.",
 		Annotations: toolReadOnly,
@@ -363,7 +392,7 @@ func (h *Handler) addAssistantCards(s *mcp.Server) {
 		Title:       "Show my calendar (card only)",
 		Description: "Used only by BookMeet's card, for its Show my calendar button: the owner's busy times, usual hours and BookMeet bookings on the days a card is about. Not for the model: calls that do not come from the card are refused.",
 		Annotations: toolReadOnly,
-		Meta:        mcp.Meta{"ui": map[string]any{"resourceUri": mcpCardURI, "visibility": []string{"app"}}},
+		Meta:        mcp.Meta{"ui": map[string]any{"resourceUri": mcpCardURI(), "visibility": []string{"app"}}},
 	}, h.mcpCalendarDays)
 }
 

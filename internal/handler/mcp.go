@@ -1,3 +1,5 @@
+// Modified by BookMeet, a fork of Calnode (Apache-2.0). See MODIFICATIONS.md.
+
 package handler
 
 import (
@@ -29,70 +31,91 @@ func (h *Handler) MCPServer() *mcp.Server {
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "list_event_types",
+		Title:       "See my meeting types",
 		Annotations: toolReadOnly,
-		Description: "List the bookable event types in this workspace (active and public). Returns each type's slug (use it as event_type_id in other tools), name, duration, and location.",
+		Description: "See the owner's meeting types on their public booking page (active and listed): each one's slug (pass it as event_type_id, or as event_type on a personal link), name, length and where it happens. A type kept off the page can still be named for a personal link.",
 	}, h.mcpListEventTypes)
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "get_event_type",
+		Title:       "Look at one meeting type",
 		Annotations: toolReadOnly,
-		Description: "Get full details for one event type by slug: duration, location, hosts, and especially its intake QUESTIONS (which are required, and any allowed options). Call this before create_booking so you can supply the required answers.",
+		Description: "Look at one meeting type in full, by slug: length, place, hosts, and its booking questions (which are required, and any allowed answers). Call it before create_booking so you can supply the required answers.",
 	}, h.mcpGetEventType)
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "get_available_slots",
+		Title:       "Find open times on my booking page",
 		Annotations: toolReadOnly,
-		Description: "List bookable time slots for an event type over a date range, in the given timezone. Returns slot start/end as RFC3339 timestamps. Use a slot's exact start as slot_start in create_booking.",
+		Description: "Find the open times a guest could book on the owner's public booking page, for one meeting type over a date range, in the given time zone. Returns each slot's start and end as RFC 3339; pass a start exactly as slot_start to create_booking. To offer one guest times the owner chose, use create_personal_link instead.",
 	}, h.mcpGetAvailableSlots)
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "get_booking",
+		Title:       "Look at one booking",
 		Annotations: toolReadOnly,
-		Description: "Fetch a single booking by its id, returning its event type, host, start/end times, status, location, and payment (payment_status + amount_paid_cents/currency for paid bookings).",
+		Description: "Look at one booking by its id: meeting type, host, start and end, status, place, and payment (payment_status, amount_paid_cents and currency) for paid bookings.",
 	}, h.mcpGetBooking)
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "list_bookings",
+		Title:       "List my bookings",
 		Annotations: toolReadOnly,
-		Description: "List bookings in this workspace, newest first, with optional filters (status, date range, event type, host). Times are RFC3339 in UTC. Each booking includes payment fields (payment_status + amount_paid_cents/currency) for paid bookings — usable for revenue reporting.",
+		Description: "List the owner's bookings, newest first, with optional filters (status, date range, meeting type, host). Times are RFC 3339 in UTC. Paid bookings include payment_status, amount_paid_cents and currency, usable for revenue reporting.",
 	}, h.mcpListBookings)
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "create_booking",
+		Title:       "Book an open time on my booking page",
 		Annotations: toolWrites,
-		Description: "Book a slot on an event type. slot_start must be an exact start from get_available_slots. Answers the event type's required intake questions if any. Returns the created booking (with its id and assigned host).",
+		Description: "Book an open time on a meeting type, as a guest would on the owner's public booking page. slot_start must be an exact start from get_available_slots; answer the type's required booking questions, if any. Returns the booking with its id and host. To book a guest at a time the owner names, use book_for_guest.",
 	}, h.mcpCreateBooking)
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "reschedule_booking",
+		Title:       "Move a booking",
 		Annotations: toolWrites,
-		Description: "Move an existing booking to a new start time (RFC3339). The duration is preserved. Fails if the new slot is taken or the booking is cancelled.",
+		Description: "Move a booking to a new start time (RFC 3339), keeping its length. Fails if the new time is taken or the booking is cancelled.",
 	}, h.mcpRescheduleBooking)
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "cancel_booking",
+		Title:       "Cancel a booking",
 		Annotations: toolDestructive,
-		Description: "Cancel a booking by id, with an optional reason. Removes the calendar event(s) and notifies attendee and hosts.",
+		Description: "Cancel a booking by its id, with an optional reason: removes the calendar events and tells the guest and hosts. Ask the owner before cancelling.",
 	}, h.mcpCancelBooking)
 
-	mcp.AddTool(s, &mcp.Tool{
-		Name:        "get_meeting_notes",
-		Annotations: toolReadOnly,
-		Description: "Get the AI-generated meeting notes (Markdown) for a booking's built-in video call, produced by the notetaker after a recorded meeting. exists=false if the meeting wasn't recorded or notes aren't ready. NOTE: contains the meeting's spoken content.",
-	}, h.mcpGetMeetingNotes)
+	// Notes and transcripts come only from BookMeet's own video calls, which are not offered
+	// (E1). While they are not, no app is told it can ask for them.
+	if h.builtInVideoOffered() {
+		mcp.AddTool(s, &mcp.Tool{
+			Name:        "get_meeting_notes",
+			Title:       "Get notes from a recorded call",
+			Annotations: toolReadOnly,
+			Description: "Get the AI meeting notes (Markdown) for a booking's built-in video call, produced by the notetaker after a recorded meeting. exists=false if the meeting wasn't recorded or notes aren't ready. NOTE: contains the meeting's spoken content.",
+		}, h.mcpGetMeetingNotes)
+
+		mcp.AddTool(s, &mcp.Tool{
+			Name:        "get_transcript",
+			Title:       "Get the transcript of a recorded call",
+			Annotations: toolReadOnly,
+			Description: "Get the word-for-word transcript for a booking's built-in video call (speakers labelled Speaker 0, Speaker 1, …). exists=false if the meeting wasn't recorded/transcribed. NOTE: contains the meeting's spoken content.",
+		}, h.mcpGetTranscript)
+	}
 
 	mcp.AddTool(s, &mcp.Tool{
-		Name:        "get_transcript",
+		Name:        "bookmeet_help",
+		Title:       "What BookMeet can do",
 		Annotations: toolReadOnly,
-		Description: "Get the raw speech-to-text transcript for a booking's built-in video call (speakers labelled Speaker 0, Speaker 1, …). exists=false if the meeting wasn't recorded/transcribed. NOTE: contains the meeting's spoken content.",
-	}, h.mcpGetTranscript)
+		Description: "What BookMeet can do, and which tool to use for each request, as a short guide. Read it when unsure whether or how BookMeet does something; never tell the owner BookMeet can't make links. Changes nothing.",
+	}, h.mcpHelp)
 
 	h.addAssistantTools(s)
 	h.addAssistantCreateTools(s)
 	h.addAssistantBookTools(s)
 	h.addAssistantCards(s)
 	// Last, so it sees every tool: hides and refuses what the caller's flags switch off.
-	s.AddReceivingMiddleware(h.mcpFeatureFlags)
+	s.AddReceivingMiddleware(mcpOwnerText, h.mcpFeatureFlags)
 	return s
 }
 
@@ -610,4 +633,18 @@ func (h *Handler) mcpGetTranscript(ctx context.Context, _ *mcp.CallToolRequest, 
 	}
 	rows.Close() // #nosec G104 -- rows already fully consumed above; nothing actionable on close error
 	return nil, transcriptOut{Exists: len(parts) > 0, Text: strings.Join(parts, "\n\n")}, nil
+}
+
+// ── bookmeet_help ────────────────────────────────────────────────────────────
+
+type helpIn struct{}
+
+type helpOut struct {
+	Guide string `json:"guide" jsonschema:"what BookMeet can do and the tool for each request, then the rules in detail"`
+}
+
+// mcpHelp returns the same guide the initialize result carries as instructions, for apps
+// that do not put instructions in front of the model.
+func (h *Handler) mcpHelp(_ context.Context, _ *mcp.CallToolRequest, _ helpIn) (*mcp.CallToolResult, helpOut, error) {
+	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: mcpInstructions}}}, helpOut{Guide: mcpInstructions}, nil
 }

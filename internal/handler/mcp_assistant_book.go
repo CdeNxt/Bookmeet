@@ -20,7 +20,7 @@ import (
 // agent is told only which of the two it was, never what is on the calendar.
 
 type bookForGuestIn struct {
-	GuestName  string `json:"guest_name" jsonschema:"the guest's full name"`
+	GuestName  string `json:"guest_name" jsonschema:"the guest's name as the owner said it; a first name is enough"`
 	GuestEmail string `json:"guest_email" jsonschema:"the guest's email, as the owner gave it; the invitation goes there"`
 	EventType  string `json:"event_type" jsonschema:"slug of one of the owner's meeting types (list_event_types)"`
 	Date       string `json:"date" jsonschema:"the day, YYYY-MM-DD, in the owner's time zone"`
@@ -35,8 +35,10 @@ type bookForGuestOut struct {
 	When       mcpTimeAt `json:"when"`
 	Ends       mcpTimeAt `json:"ends"`
 	Where      string    `json:"where"`
-	Invitation string    `json:"invitation" jsonschema:"whether and how the guest is being invited, in words"`
-	ManageURL  string    `json:"manage_url,omitempty" jsonschema:"the booking's own page, where the guest can reschedule or cancel; for the owner to pass on if they want"`
+	Invitation string    `json:"invitation" jsonschema:"for you, the assistant, not shown to the owner: whether and how the guest is being invited, in words"`
+	// OwnerInvitation is the same for BookMeet's card, to the owner.
+	OwnerInvitation string `json:"owner_invitation" jsonschema:"the same in the owner's words, for BookMeet's card"`
+	ManageURL       string `json:"manage_url,omitempty" jsonschema:"the booking's own page, where the guest can reschedule or cancel; for the owner to pass on if they want"`
 	// Approval is set instead of a booking when only the owner's tap on the card can book it.
 	Approval *mcpApprovalOut `json:"approval,omitempty" jsonschema:"nothing is booked yet: the owner approves on the card"`
 }
@@ -78,11 +80,12 @@ func (h *Handler) mcpBookForGuest(ctx context.Context, req *mcp.CallToolRequest,
 		v := h.timeVerdictFor(ctx, et.Slug, et.Minutes, start, "", o.UserID)
 		switch {
 		case v.Unknown:
-			return nil, bookForGuestOut{}, directBookingError(o, start, errCalendarUnavailable)
+			return nil, bookForGuestOut{}, directBookingError(ctx, o, start, errCalendarUnavailable)
 		case v.SameStart:
-			return nil, bookForGuestOut{}, fmt.Errorf("nothing was booked: the owner already has something at %s, another BookMeet booking starting at that exact moment, which nothing can book over. Ask for another time", o.when(start))
+			return nil, bookForGuestOut{}, ownerRefusal(ctx, "Nothing was booked. Another BookMeet booking starts at "+o.when(start)+", and nothing can book over that.",
+				fmt.Errorf("nothing was booked: the owner already has something at %s, another BookMeet booking starting at that exact moment, which nothing can book over. Ask for another time", o.when(start)))
 		case v.free():
-			return nil, bookForGuestOut{}, directBookingError(o, start, err)
+			return nil, bookForGuestOut{}, directBookingError(ctx, o, start, err)
 		}
 		exceptions := h.assistantExceptions(ctx)
 		switch {
@@ -103,10 +106,14 @@ func (h *Handler) mcpBookForGuest(ctx context.Context, req *mcp.CallToolRequest,
 		case !mcpDrawsCards(req):
 			advice = "Only the owner can book it anyway: if they want to, call again with ask_owner set to true and they get the details, on Telegram or by email, to approve with their own tap"
 		}
-		return nil, bookForGuestOut{}, fmt.Errorf("nothing was booked: %s. %s", v.agentReason(o.when(start)), advice)
+		owner := "Nothing was booked. " + strings.Join(v.ownerReasons(), " ")
+		if !exceptions {
+			owner += " \"Allow exceptions to my availability\" is off (Settings → AI), so it can't be booked anyway."
+		}
+		return nil, bookForGuestOut{}, ownerRefusal(ctx, owner, fmt.Errorf("nothing was booked: %s. %s", v.agentReason(o.when(start)), advice))
 	}
 	if err != nil {
-		return nil, bookForGuestOut{}, directBookingError(o, start, err)
+		return nil, bookForGuestOut{}, directBookingError(ctx, o, start, err)
 	}
 	out := h.bookedView(ctx, o, b, name, email)
 	h.agentDid(ctx, req, o, fmt.Sprintf("Booked: %s\n%s\nWhen: %s to %s\nEmail: %s\n%s", name, et.Name, out.When.Text, o.clock(b.EndAt), email, out.Invitation),
@@ -132,23 +139,24 @@ func (h *Handler) directApproval(o *mcpOwner, meeting string, minutes int, ap *o
 
 // directBookingError words a refused direct booking for an agent: the category only, never
 // what is on the calendar.
-func directBookingError(o *mcpOwner, start time.Time, err error) error {
+func directBookingError(ctx context.Context, o *mcpOwner, start time.Time, err error) error {
 	var answerErr *answerError
+	owner := func(words string, e error) error { return ownerRefusal(ctx, "Nothing was booked. "+words, e) }
 	switch {
 	case errors.Is(err, errCalendarClash), errors.Is(err, booking.ErrDoubleBooked):
-		return fmt.Errorf("nothing was booked: the owner already has something at %s. Ask for another time, or offer a few with create_personal_link", o.when(start))
+		return owner("You already have something at "+o.when(start)+".", fmt.Errorf("nothing was booked: the owner already has something at %s. Ask for another time, or offer a few with create_personal_link", o.when(start)))
 	case errors.Is(err, errSlotUnavailable), errors.Is(err, errNoHostAvailable):
-		return fmt.Errorf("nothing was booked: %s is outside the times the owner takes meetings (their hours, notice or booking horizon). get_available_slots shows what is open", o.when(start))
+		return owner(o.when(start)+" is outside the times you take meetings.", fmt.Errorf("nothing was booked: %s is outside the times the owner takes meetings (their hours, notice or booking horizon). get_available_slots shows what is open", o.when(start)))
 	case errors.Is(err, errCalendarUnavailable):
-		return fmt.Errorf("the owner's calendar could not be checked just now, so nothing was booked. Try again in a moment")
+		return owner("Your calendar couldn't be checked just now. Try again in a moment.", fmt.Errorf("the owner's calendar could not be checked just now, so nothing was booked. Try again in a moment"))
 	case errors.As(err, &answerErr):
-		return fmt.Errorf("that meeting type has required questions for the guest, so it cannot be booked for them. Nothing was booked; send the guest the booking page instead")
+		return owner("This meeting type asks the guest questions, so send them your booking page instead.", fmt.Errorf("that meeting type has required questions for the guest, so it cannot be booked for them. Nothing was booked; send the guest the booking page instead"))
 	case errors.Is(err, errPaymentRequired):
-		return fmt.Errorf("that meeting type takes payment, so the guest has to book it on the booking page. Nothing was booked")
+		return owner("This meeting type takes payment, so the guest books it on your booking page.", fmt.Errorf("that meeting type takes payment, so the guest has to book it on the booking page. Nothing was booked"))
 	case errors.Is(err, booking.ErrEmailThrottled):
-		return fmt.Errorf("too many bookings for that email just now. Nothing was booked; try again later")
+		return owner("Too many bookings for that email just now. Try again later.", fmt.Errorf("too many bookings for that email just now. Nothing was booked; try again later"))
 	case errors.Is(err, booking.ErrBookingLimitReached):
-		return fmt.Errorf("that guest has reached a booking limit on this meeting type. Nothing was booked")
+		return owner("That guest has reached the booking limit for this meeting type.", fmt.Errorf("that guest has reached a booking limit on this meeting type. Nothing was booked"))
 	}
 	return fmt.Errorf("book for guest: %w", err)
 }
@@ -169,10 +177,13 @@ func (h *Handler) bookedView(ctx context.Context, o *mcpOwner, b *booking.Bookin
 	switch {
 	case b.InviteDelivery == booking.InviteByNone:
 		out.Invitation = "It is on the owner's calendar. This meeting type sends the guest no invitation, so the owner should tell them."
+		out.OwnerInvitation = "It's on your calendar. This meeting type sends the guest no invitation, so tell them yourself."
 	case h.guestWillBeEmailed(ctx, b):
 		out.Invitation = "It is on the owner's calendar, and the guest's calendar invitation is on its way to " + email + "."
+		out.OwnerInvitation = "It's on your calendar, and the guest's invitation is on its way to " + email + "."
 	default:
 		out.Invitation = "It is on the owner's calendar, but no invitation email will reach the guest (email is not set up), so the owner should tell them."
+		out.OwnerInvitation = "It's on your calendar, but no invitation email will reach the guest (email is not set up), so tell them yourself."
 	}
 	if tok, err := h.bookingSvc.IssueManageToken(ctx, b.ID); err == nil {
 		out.ManageURL = strings.TrimRight(h.publicURL(), "/") + "/manage/" + tok

@@ -1,3 +1,4 @@
+/* Modified by BookMeet, a fork of Calnode (Apache-2.0). See MODIFICATIONS.md. */
 /* Shared booking UI styles — the single source of truth for the visual primitives
  * used by BOTH the server-rendered booking/manage pages and the embeddable widget
  * (injected into its Shadow DOM). Page chrome (body background, powered-by) and the

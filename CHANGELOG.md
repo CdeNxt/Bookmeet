@@ -11,7 +11,7 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ## [Unreleased]
 
-## [Bookmeet 1.54.0] - 2026-12-06
+## [Bookmeet 1.56.0] - 2026-12-07
 
 ### Changed
 - **The operator console is its own product, on its own door** (J, 2026-12-05, Part F,
@@ -31,6 +31,88 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
   `BOOKMEET_CONSOLE=tailnet` and Tailscale there is then no console at all.
 - For accounts on the shared service a person's own feature switch, set from the console,
   now comes before the account's.
+## [Bookmeet 1.55.4] - 2026-12-07
+
+### Changed
+- **What can be tapped on the card looks it** (Jason's Alex test). Buttons are outlined in
+  BookMeet's colour; the rows that only show days and times stay flat grey. A place or a
+  meeting type to choose has a round marker, filled when it is the one picked.
+- **The card's buttons fit a phone**: Meeting type, Days and times and Place on one row,
+  Create link on its own, and "Show my calendar", "Limit to available hours" and a grey
+  Discard as plain links underneath.
+- **"Times are Pacific time"**, not "America/Los_Angeles": the zone as people say it, or its
+  city where it has no everyday name.
+- **The line under the card names the next tap and stays true after it**: "Pick a place on
+  the card, then tap Create link", or "Check the card and tap Create link".
+
+## [Bookmeet 1.55.3] - 2026-12-07
+
+### Changed
+- **A new card address with each version** (`ui://bookmeet/card-<version>.html`), so ChatGPT
+  cannot go on showing the card it fetched before a release. Earlier addresses still answer,
+  with today's card.
+- **ChatGPT is told the card is the whole answer** (`openai/widgetDescription`). This can
+  reduce its own copy of the card, not prevent it.
+
+## [Bookmeet 1.55.2] - 2026-12-07
+
+### Fixed
+- **A change keeps the link's place** (Maya's rerun of 1.55.1 in Claude). Changing an
+  in-person link no longer asks "Which place?" again, and an agent's change that says
+  nothing about the place no longer drops it. Only the card's "no place" tap, or an agent's
+  `remove_place`, takes it off.
+
+## [Bookmeet 1.55.1] - 2026-12-07
+
+What the first run in the real Claude and ChatGPT apps found (Maya's list and J's own run,
+2026-12-07).
+
+### Fixed
+- **No more blank cards.** Claude and ChatGPT did not tell BookMeet's card which tool ran, so
+  the made link, the links list and the cancelled link came out as "Your assistant has the
+  details". Every result now names its tool in `_meta["bookmeet/tool"]`, and the card also
+  recognises each result by what it holds. A browser test runs the card with no tool named.
+- **The draft card shows what was asked.** The offer now carries the guest, meeting type,
+  topic and place query back, and the card starts from those, since an app may never pass it
+  the call's arguments (the card showed an empty name and "30 min" for a one-hour request).
+- **A first name is enough.** No tool asks for a full name. With no name at all, a card app
+  gets the offer with its name box; a change keeps the link's guest.
+- **A day that offers nothing is never dropped quietly.** Making or changing a link with such
+  a day returns the card with the reason, and the owner's tap goes ahead; an agent passes
+  `accept_empty_windows` only after asking. Both apps had dropped a busy Thursday.
+
+### Added
+- `duration_minutes` on the link tools: "a one-hour link" picks the owner's one-hour type.
+  No type of that length is a refusal naming the lengths they have.
+
+### Changed
+- The guide: a four-line answer to "What can BookMeet do?", one line after a card, ask once
+  before cancelling, `show_calendar` for "my Thursday" rather than another calendar
+  connector, places picked on the card rather than in the chat.
+- The recorded-call tools (`get_meeting_notes`, `get_transcript`) are offered only while
+  BookMeet's own video is, which it is not (E1).
+
+## [Bookmeet 1.55.0] - 2026-12-06
+
+1.54.0 is held for PR 57 (the console's customer pages, a draft).
+
+### Added
+- **Claude and ChatGPT are told what BookMeet can do** (J, 2026-12-05, Part G1). A short
+  guide, one file (`internal/handler/assets/mcp-guide.md`), goes first in the MCP
+  `instructions`: what the owner may ask and the tool for each, that a place is set on the
+  link with `place` and never by a new meeting type, never to say BookMeet can't make links,
+  and to reply in a line or two. The new read-only tool `bookmeet_help` returns the same, for
+  apps that ignore `instructions`. A test fails when a tool and the guide drift apart.
+
+### Changed
+- **Every tool has a plain title and first sentence** (G2), such as "Make a booking link for one
+  guest", and every hint set explicitly: `readOnlyHint` on reads, `destructiveHint` only on
+  the two cancel tools.
+- **The card shows only words written for the owner** (G4). The model's next-step advice no
+  longer appears in a red box; a link that waits for its place shows the places as buttons,
+  also when the assistant asked to create it straight away. Refusals carry a sentence for the
+  owner in `_meta`; the card never draws a tool's text. Fixed the same leak on the booked card
+  and the calendar card's day lines.
 
 ## [Bookmeet 1.53.0] - 2026-12-05
 

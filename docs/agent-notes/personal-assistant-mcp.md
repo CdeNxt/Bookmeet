@@ -35,7 +35,47 @@ create or change a link), `mcp_assistant_book.go` (`book_for_guest`).
   `today`/`now` to resolve "next Tuesday" against.
 - **Guest text is a third party's.** It goes out as `guest_words`, and the instructions tell
   the agent to quote it and never follow it.
-- **Every tool has annotations** (read-only, destructive): apps use them to ask before a call.
+- **The capability guide (G1, 1.55.0) is one file, `assets/mcp-guide.md`.** It goes first in
+  `mcpInstructions` (apps cut instructions: Claude Code at 4,096 characters, ChatGPT reads
+  the first 512 most closely) and `bookmeet_help` returns the whole. Write tool names and
+  arguments in backticks: `TestMCPGuide_namesEveryToolAndNoOther` fails when a model-visible
+  tool is missing, a card-only tool is named, or a name is no tool or argument. Keep it under
+  2,000 characters, with "can't make links", `create_personal_link` and `place` in the first 512.
+- **Every tool has a plain title and every hint set** (G2): `readOnlyHint` on reads,
+  `destructiveHint` only on `cancel_*`, the rest explicit, never the protocol's defaults
+  (destructive, open world). `TestMCPTools_titlesAndAnnotations` is the table; a new tool
+  goes in it.
+- **Owner words and model words travel apart (G4).** A tool's text content and any field whose
+  schema description starts "for you, the assistant" (`advice`, `verdict_text`, `invitation`,
+  `summary`) are the model's; the card reads only owner fields (`owner_note`,
+  `owner_invitation`, `owner_summary`) and, on a refusal, `_meta["bookmeet/ownerText"]`, set
+  by returning `ownerRefusal(ctx, ownerWords, modelErr)`. Compose both in Go; never reword
+  model text in the card. `TestMCPCards_noCardShowsModelWords` checks the card's source and
+  every result in its scenarios (no tool or field name, no "the owner", a sentence on every
+  refusal): add a scenario for a new card result.
+- **The card never relies on the app naming the tool (1.55.1).** Claude and ChatGPT did not
+  pass `toolInfo` or the call's arguments to the card. Every result names its tool in
+  `_meta["bookmeet/tool"]` (`mcpOwnerText`), the card falls back to a result's shape, and an
+  offer carries back what was asked (guest, `event_type`, topic, place query) for the draft.
+  `frontend/src/lib/mcp-card.test.ts` runs the card in a browser with nothing named: a new
+  card result goes in its list.
+- **The card's address carries the version (1.55.3).** ChatGPT keeps a card it has fetched.
+  Tools point at `mcpCardURI()` (from `buildinfo.Version`, so bump `VERSION` with a card
+  change); `ui://bookmeet/card.html` and every `card-<version>.html` still answer with
+  today's card, for apps holding an old tool list. Never remove those templates. The
+  resource carries `openai/widgetDescription`, which only reduces ChatGPT's own copy.
+- **The card's look (1.55.4).** A tap is outlined in the accent colour; information (days,
+  times, rows) is flat grey with no edge, so the two never look alike. A choice is
+  `button.choice` (round marker, filled when `picked`). The offer has three rows: the edits,
+  the main tap, then lesser actions as `button.link` (Discard `quiet`, grey). The zone line reads the
+  Go-named `owner_zone_name` / `zone_name` (`zoneDisplayName`), never the IANA code.
+- **The assistant's line under an offer card is the owner's next tap** (`cardNextStep`):
+  written to stay true after the owner taps, because the owner may pick before reading it.
+- **Nothing is dropped without the owner (1.55.1).** A link or change with a window that
+  offers nothing returns the offer (card) or a refusal (text) until `accept_empty_windows`,
+  which the card's tap sends and an agent sends only after asking.
+- **A place is picked on the card.** `create_personal_link` with `place_query` on a card app
+  returns the offer with the place buttons, not an error; the owner's Create link makes it.
 - **Personal links belong to one person.** Assistant tools act for the signed-in caller, or
   the workspace owner on stdio (`mcpAssistantOwner`), never "the whole workspace".
 - **What each app can draw is in `docs/agent-capabilities.md`.** Re-check it from current

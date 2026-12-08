@@ -1,3 +1,5 @@
+// Modified by BookMeet, a fork of Calnode (Apache-2.0). See MODIFICATIONS.md.
+
 // Package branding holds the instance-wide brand identity (wordmark, logo,
 // banner, legal links) and the one place that stamps it onto outbound email.
 //

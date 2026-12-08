@@ -70,10 +70,11 @@ type calendarDay struct {
 }
 
 type calendarDaysOut struct {
-	Zone    string        `json:"zone"`
-	H24     bool          `json:"h24"`
-	Checked bool          `json:"calendar_checked"`
-	Days    []calendarDay `json:"days"`
+	Zone     string        `json:"zone"`
+	ZoneName string        `json:"zone_name,omitempty"`
+	H24      bool          `json:"h24"`
+	Checked  bool          `json:"calendar_checked"`
+	Days     []calendarDay `json:"days"`
 }
 
 func (h *Handler) mcpCalendarDays(ctx context.Context, req *mcp.CallToolRequest, in calendarDaysIn) (*mcp.CallToolResult, calendarDaysOut, error) {
@@ -118,7 +119,7 @@ func (h *Handler) mcpCalendarDays(ctx context.Context, req *mcp.CallToolRequest,
 	last, _ := time.ParseInLocation("2006-01-02", dates[len(dates)-1], o.Loc)
 	from, to := first, last.AddDate(0, 0, 1)
 
-	out := calendarDaysOut{Zone: o.zone(), H24: o.H24}
+	out := calendarDaysOut{Zone: o.zone(), ZoneName: o.zoneName(), H24: o.H24}
 
 	// Busy times from the owner's calendars, minus the events BookMeet put there itself:
 	// those are drawn as bookings, from BookMeet's own records.
@@ -306,11 +307,14 @@ type showCalendarDay struct {
 	Hours   []string `json:"booking_hours" jsonschema:"the hours the owner takes meetings that day; empty on a day off"`
 	Busy    []string `json:"busy" jsonschema:"when the owner is busy, from their calendars and their BookMeet bookings; times only"`
 	Open    []string `json:"open" jsonschema:"when the meeting could be booked, after the owner's hours, minimum notice, buffers and busy times"`
-	Summary string   `json:"summary" jsonschema:"the day in one sentence, ready to say"`
+	Summary string   `json:"summary" jsonschema:"for you, the assistant, not shown to the owner: the day in one sentence, ready to say"`
+	// OwnerSummary is the same sentence to the owner, for BookMeet's card.
+	OwnerSummary string `json:"owner_summary" jsonschema:"the same in the owner's words, for BookMeet's card"`
 }
 
 type showCalendarOut struct {
 	OwnerTimezone string            `json:"owner_timezone"`
+	OwnerZoneName string            `json:"owner_zone_name,omitempty" jsonschema:"the zone as the owner says it, for BookMeet's card"`
 	Today         string            `json:"today"`
 	Meeting       string            `json:"meeting" jsonschema:"the meeting type the open times are for"`
 	Minutes       int               `json:"duration_minutes"`
@@ -363,7 +367,7 @@ func (h *Handler) mcpShowCalendar(ctx context.Context, _ *mcp.CallToolRequest, i
 		_ = h.db.QueryRowContext(ctx, `SELECT name FROM event_types WHERE id = ?`, et.ID).Scan(&name)
 	}
 	last := first.AddDate(0, 0, n)
-	out := showCalendarOut{OwnerTimezone: o.zone(), Today: today, Meeting: name, Minutes: et.Minutes, EventType: et.Slug}
+	out := showCalendarOut{OwnerTimezone: o.zone(), OwnerZoneName: o.zoneName(), Today: today, Meeting: name, Minutes: et.Minutes, EventType: et.Slug}
 
 	// Busy: the owner's calendars and their BookMeet bookings, as times only.
 	var busy []slots.Interval
@@ -412,7 +416,8 @@ func (h *Handler) mcpShowCalendar(ctx context.Context, _ *mcp.CallToolRequest, i
 			day.Open = append(day.Open, stretch(w.Start, w.End))
 		}
 		var parts []string
-		if len(day.Hours) == 0 {
+		dayOff := len(day.Hours) == 0
+		if dayOff {
 			parts = append(parts, "not a day the owner takes meetings")
 		} else {
 			parts = append(parts, "booking hours "+strings.Join(day.Hours, " and "))
@@ -426,6 +431,10 @@ func (h *Handler) mcpShowCalendar(ctx context.Context, _ *mcp.CallToolRequest, i
 			parts = append(parts, "no time open for "+name)
 		}
 		day.Summary = day.Text + ": " + strings.Join(parts, "; ") + "."
+		if dayOff {
+			parts[0] = "not a day you take meetings"
+		}
+		day.OwnerSummary = day.Text + ": " + strings.Join(parts, "; ") + "."
 		out.Days = append(out.Days, day)
 		out.Dates = append(out.Dates, day.Date)
 	}

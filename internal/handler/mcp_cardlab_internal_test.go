@@ -62,6 +62,15 @@ func TestCardLab(t *testing.T) {
 	if _, err := f.h.db.Exec(`UPDATE availability_rules SET start_time = '09:00', end_time = '17:00' WHERE start_time = '00:00'`); err != nil {
 		t.Fatal(err)
 	}
+	// The owner in Pacific time, like J, so the card's zone line reads as it does for him.
+	if _, err := f.h.db.Exec(`UPDATE users SET iana_timezone = 'America/Los_Angeles'`); err != nil {
+		t.Fatal(err)
+	}
+	// A stand-in place search, for the in-person place question.
+	t.Setenv("BOOKMEET_GOOGLE_PLACES_KEY", "cardlab")
+	searchPlaces = func(context.Context, string, string) ([]string, error) {
+		return []string{"Equator Coffee, 100 Example Street, Mill Valley", "Equator Coffee, 220 Sample Avenue, Sausalito"}, nil
+	}
 	cs := connectCardApp(t, f.h)
 
 	mux := http.NewServeMux()
@@ -147,6 +156,8 @@ fetch("/dates").then(function (r) { return r.json(); }).then(function (d) {
     ["Offer past my hours", "check_personal_link_offer", { event_type: "intro", guest_name: "Fay Long", windows: [{ date: d.later, start: "08:00", end: "18:00" }, { date: d.closed, start: "09:00", end: "11:00" }] }],
     ["Create for Cy", "create_personal_link", { event_type: "coffee", guest_name: "Cy Maker", windows: [{ date: d.open, start: "13:00", end: "16:00" }] }],
     ["Create outside hours", "create_personal_link", { event_type: "intro", guest_name: "Di Early", windows: [{ date: d.closed, start: "09:00", end: "11:00" }] }],
+    ["In person, pick a place", "create_personal_link", { event_type: "coffee", guest_name: "Alex Rivera", windows: [{ date: d.open, start: "10:00", end: "12:00" }], place_query: "Equator Coffee" }],
+    ["Book Ann at 10 AM", "book_for_guest", { event_type: "intro", guest_name: "Ann Agent", guest_email: "ann@example.com", date: d.open, time: "10:00" }],
     ["List links", "list_personal_links", {}],
     ["Calendar, one day", "show_calendar", { date: d.open }],
     ["Calendar, a week", "show_calendar", { date: d.open, days: 7, event_type: "coffee" }]
