@@ -154,7 +154,7 @@ func TestPublicSite_homepageSaysTheSpecWords(t *testing.T) {
 		"Your own booking page too",
 		"Share one link, and guests pick from the times you're free.",
 		"Your data",
-		"BookMeet asks to connect your Google Calendar so it can see when you're busy and add the meetings it books. We don't sell your data, use it for ads, or let anyone train AI models on it. Read our Privacy page.",
+		"BookMeet asks to connect your Google Calendar so it can see when you're busy and add the meetings it books. If you switch on sending from your Gmail, BookMeet sends your booking emails from your address. It never reads your mail. We don't sell your data, use it for ads, or let anyone train AI models on it. Read our Privacy page.",
 		"BookMeet is run by Tokamak Labs.",
 	} {
 		i := strings.Index(rest, want)
