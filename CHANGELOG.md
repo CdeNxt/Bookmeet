@@ -25,6 +25,56 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 - **`/` no longer redirects to the admin.** The admin is at `/admin/`, which the new pages'
   "Log in" links to. Sign-in, invitations and calendar and Zoom returns already went there.
 
+## [Bookmeet 1.57.0] - 2026-12-08
+
+### Added
+- **Console staff and permissions** (J, 2026-12-08, Part F2). The console has its own staff
+  list, kept centrally. Each person's access is a set of checkboxes from one list in the code
+  (customers, contact details, feature switches, password resets, "Sign in as", support log,
+  invitations, staff and groups). Groups are saved sets of boxes that change every member; a
+  person can differ box by box, and the screen marks where. The owner is recorded from
+  `BOOKMEET_OPERATOR_EMAIL` at the first start, holds everything and cannot be changed in the
+  console. Nobody can give a box they lack, and only the owner gives "Staff and groups".
+  A group that still has members cannot be deleted. Nobody but the owner can change or
+  remove a person or group that holds a permission they lack. Staff addresses are one row
+  each in any capitals. The owner is told in the console if `BOOKMEET_OPERATOR_EMAIL` comes
+  to name someone else.
+  Checked on the server on every request: not on the list is 404, without the permission
+  "Not allowed". Every change is logged with before and after, on the new Staff screen.
+- Without "Customer contact details: view", no console page or answer carries a customer's
+  email address, and search does not match on addresses.
+- Taking "Sign in as" away from someone, or removing them, ends the sessions they have open.
+- **Break-glass:** if the staff list is ever broken or empty, the owner named in
+  `BOOKMEET_OPERATOR_EMAIL` still gets in.
+- **"Sign in as" asks for a reason**, which is kept in the log. Customer actions are recorded
+  with how things stood before and after; invitations made and withdrawn are now recorded.
+
+### Changed
+- **`BOOKMEET_CONSOLE_LOGINS` is no longer read.** Add people on the console's Staff screen.
+- The production release script also waits for `BOOKMEET_OPERATOR_EMAIL`.
+
+## [Bookmeet 1.56.0] - 2026-12-07
+
+### Changed
+- **Production's console sits behind Cloudflare Access** (J, 2026-12-07): `BOOKMEET_CONSOLE=cloudflare` checks Cloudflare's signed token on every request and serves the console on `BOOKMEET_CONSOLE_HOST` alone. Staging keeps Tailscale.
+- **The operator console is its own product, on its own door** (J, 2026-12-05, Part F,
+  F-customers). On the console's listener (127.0.0.1 behind `tailscale serve`): every account
+  with search by account name, person's name or email; one page per customer with owner,
+  people, created, last active, connected calendars and apps by kind only, feature switches
+  and that customer's "Sign in as" log. Actions: switch a feature for one person or the
+  account, send the ordinary password-reset email (never a password or link shown), make and
+  withdraw invitations, and "Sign in as". Each change is recorded with the operator's
+  Tailscale login.
+- **"Sign in as" hands over by a one-time address.** The console starts and logs the session,
+  then opens `GET /support/enter?code=…` on the customer app in a new tab: 32 random bytes,
+  only a hash stored, 60 seconds, single use, 404 for anything else, never logged.
+- **The console inside the customer app is removed.** Every `/v1/console/*` address on the
+  public listener is 404 for everyone, the Console menu item and the `bookmeet_operator`
+  cookie are gone. **Do not release this to a server that has no console door**: without
+  `BOOKMEET_CONSOLE=tailnet` and Tailscale there is then no console at all.
+- For accounts on the shared service a person's own feature switch, set from the console,
+  now comes before the account's.
+
 ## [Bookmeet 1.55.5] - 2026-12-07
 
 ### Changed

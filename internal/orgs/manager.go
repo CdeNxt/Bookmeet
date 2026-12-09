@@ -71,6 +71,7 @@ func Start(ctx context.Context, cfg *config.Config, secrets Secrets, central, de
 	first.handler.SetOperator(operatorFromEnv()) // organisation 1 alone can hold the operator
 	logger.InfoContext(ctx, "operator console", "status", first.handler.OperatorStatus(ctx))
 	m.orgs[DefaultOrg] = first
+	m.ensureOwner(ctx) // the console's owner is recorded at the first start (console_staff.go)
 	m.syncCentral(ctx, first)
 	m.router = m.newRouter(cfg)
 	m.Reload(ctx)
@@ -93,7 +94,9 @@ func Start(ctx context.Context, cfg *config.Config, secrets Secrets, central, de
 }
 
 // Handler serves every organisation.
-func (m *Manager) Handler() http.Handler { return server.Wrap(&m.cfg, m.logger, m.router) }
+func (m *Manager) Handler() http.Handler {
+	return m.withConsoleHost(server.Wrap(&m.cfg, m.logger, m.router))
+}
 
 // Drain blocks until every organisation's background worker has finished its cycle.
 func (m *Manager) Drain() {

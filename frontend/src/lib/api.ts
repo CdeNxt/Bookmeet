@@ -26,8 +26,6 @@ export type User = {
 	notify_host_reschedule: boolean;
 	/** Set while the service operator is signed in as this person ("Sign in as"). */
 	support?: { by: string; organisation: string };
-	/** True for the service operator in their own session: shows the Console. */
-	operator?: boolean;
 	/** True for an account on the shared service: what only the BookMeet operator sets is left out. */
 	hosted_account?: boolean;
 	/** True when the chat on the Personal links page is switched on for this person. */

@@ -175,6 +175,23 @@ func (s *Store) Enabled(ctx context.Context, userID string, k Key) bool {
 	return def.Default || (userID != "" && s.owners[userID] && !def.OffForOwner)
 }
 
+// Person reports one person's own switch for a flag, and whether they have one. It is for
+// an organisation whose flags are otherwise decided elsewhere (an account on the shared
+// service): there only the person's own switch is read from this store. When the switches
+// cannot be read it answers "off, set", as every unreadable switch reads as off.
+func (s *Store) Person(ctx context.Context, userID string, k Key) (on, set bool) {
+	if _, known := Lookup(k); !known || userID == "" {
+		return false, false
+	}
+	if !s.fresh(ctx) {
+		return false, true
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	st, ok := s.people[k][userID]
+	return st == On, ok
+}
+
 // fresh loads the switches when they are missing or old, and reports whether a good copy
 // is held. A failed load keeps nothing: the flags read as off and the next check tries again.
 func (s *Store) fresh(ctx context.Context) bool {

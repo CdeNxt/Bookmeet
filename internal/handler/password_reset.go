@@ -48,7 +48,7 @@ func (h *Handler) RequestPasswordReset(w http.ResponseWriter, r *http.Request) {
 			`SELECT id, archived_at, email_login FROM users WHERE email = ?`, email).
 			Scan(&userID, &archivedAt, &emailLogin)
 		if err == nil && !archivedAt.Valid && emailLogin != 0 {
-			go h.sendPasswordReset(context.WithoutCancel(r.Context()), userID, email)
+			go func() { _ = h.sendPasswordReset(context.WithoutCancel(r.Context()), userID, email) }()
 		}
 	}
 	h.writeJSON(w, http.StatusOK, map[string]any{
@@ -59,12 +59,14 @@ func (h *Handler) RequestPasswordReset(w http.ResponseWriter, r *http.Request) {
 
 // sendPasswordReset generates and stores a token and emails the reset link. Run in a
 // background goroutine by RequestPasswordReset so its variable cost (DB write +
-// mailer round-trip) never shows up in the HTTP response timing.
-func (h *Handler) sendPasswordReset(ctx context.Context, userID, email string) {
+// mailer round-trip) never shows up in the HTTP response timing. Failures are logged;
+// the error is for a caller that has to say whether the email went (SendPasswordResetTo).
+// The token and the link never leave this function except in the email.
+func (h *Handler) sendPasswordReset(ctx context.Context, userID, email string) error {
 	rawBytes := make([]byte, 32)
 	if _, err := rand.Read(rawBytes); err != nil {
 		h.logger.ErrorContext(ctx, "password reset: rand", "error", err)
-		return
+		return err
 	}
 	raw := hex.EncodeToString(rawBytes)
 	sum := sha256.Sum256([]byte(raw))
@@ -75,15 +77,18 @@ func (h *Handler) sendPasswordReset(ctx context.Context, userID, email string) {
 		`INSERT INTO password_reset_tokens (token_hash, user_id, expires_at) VALUES (?, ?, ?)`,
 		tokenHash, userID, expiresAt); err != nil {
 		h.logger.ErrorContext(ctx, "password reset: store token", "error", err)
-		return
+		return err
 	}
 
 	link := h.baseURL + "/admin/reset-password?token=" + raw
-	if h.mailer != nil {
-		if err := h.mailer.Send(ctx, resetPasswordMessage(email, link)); err != nil {
-			h.logger.ErrorContext(ctx, "password reset: send email", "error", err, "user_id", userID)
-		}
+	if h.mailer == nil {
+		return ErrNoMail
 	}
+	if err := h.mailer.Send(ctx, resetPasswordMessage(email, link)); err != nil {
+		h.logger.ErrorContext(ctx, "password reset: send email", "error", err, "user_id", userID)
+		return err
+	}
+	return nil
 }
 
 // ResetPassword handles POST /v1/auth/password/reset — consumes a reset token and

@@ -22,7 +22,7 @@ func asForm(cookie string) map[string]string {
 // invite makes an invitation as the operator and returns the path of its link.
 func invite(t *testing.T, w *world, one *tenant, name, email string) (path string, id int64) {
 	t.Helper()
-	rec := w.do("POST", "/v1/console/invitations", map[string]any{"name": name, "email": email}, asSession(one.session))
+	rec := w.console("POST", "/v1/console/invitations", map[string]any{"name": name, "email": email})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("invite = %d %s", rec.Code, rec.Body)
 	}
@@ -53,7 +53,7 @@ func TestInvitation_createsThePersonsOwnAccount(t *testing.T) {
 	if stored == token || stored != tokenHash(token) {
 		t.Fatalf("the link's token is stored as %q", stored)
 	}
-	if rec := w.do("GET", "/v1/console/invitations", nil, asSession(one.session)); strings.Contains(rec.Body.String(), token) {
+	if rec := w.console("GET", "/v1/console/invitations", nil); strings.Contains(rec.Body.String(), token) {
 		t.Fatal("the list gives the link away again")
 	}
 
@@ -129,8 +129,8 @@ func TestInvitation_createsThePersonsOwnAccount(t *testing.T) {
 			t.Fatalf("GET %s shows another organisation's data", p)
 		}
 	}
-	// A new account is a hosted one, not the operator, and has no console.
-	if rec := w.do("GET", "/v1/console/organisations", nil, asSession(session)); rec.Code != http.StatusNotFound {
+	// A new account is a hosted one. Its owner's session is nothing at the console's door.
+	if rec := knock(w.door, "GET", "/v1/console/customers", asSession(session)); rec.Code != http.StatusNotFound {
 		t.Fatalf("the new owner reached the console: %d", rec.Code)
 	}
 
@@ -148,7 +148,7 @@ func TestInvitation_createsThePersonsOwnAccount(t *testing.T) {
 	}
 
 	// And nobody is invited to an address that already has an account.
-	rec := w.do("POST", "/v1/console/invitations", map[string]any{"name": "Carol again", "email": "carol@example.com"}, asSession(one.session))
+	rec := w.console("POST", "/v1/console/invitations", map[string]any{"name": "Carol again", "email": "carol@example.com"})
 	if rec.Code != http.StatusConflict {
 		t.Fatalf("inviting an existing address = %d %s", rec.Code, rec.Body)
 	}
@@ -168,10 +168,10 @@ func TestInvitation_withdrawnExpiredAndUnknownLinksDoNothing(t *testing.T) {
 	}
 
 	withdrawn, id := invite(t, w, one, "Dan", "dan@example.com")
-	if rec := w.do("POST", "/v1/console/invitations/withdraw", map[string]any{"id": id}, asSession(one.session)); rec.Code != http.StatusOK {
+	if rec := w.console("POST", "/v1/console/invitations/withdraw", map[string]any{"id": id}); rec.Code != http.StatusOK {
 		t.Fatalf("withdraw = %d %s", rec.Code, rec.Body)
 	}
-	if rec := w.do("POST", "/v1/console/invitations/withdraw", map[string]any{"id": id}, asSession(one.session)); rec.Code != http.StatusConflict {
+	if rec := w.console("POST", "/v1/console/invitations/withdraw", map[string]any{"id": id}); rec.Code != http.StatusConflict {
 		t.Fatalf("withdrawing twice = %d", rec.Code)
 	}
 	dead("withdrawn", withdrawn)
@@ -190,7 +190,7 @@ func TestInvitation_withdrawnExpiredAndUnknownLinksDoNothing(t *testing.T) {
 	if err := w.central.QueryRow(`SELECT COUNT(*) FROM organisations`).Scan(&count); err != nil || count != 2 {
 		t.Fatalf("%d organisations after dead links (%v)", count, err)
 	}
-	rec := w.do("GET", "/v1/console/invitations", nil, asSession(one.session))
+	rec := w.console("GET", "/v1/console/invitations", nil)
 	for _, want := range []string{`"withdrawn"`, `"expired"`} {
 		if !strings.Contains(rec.Body.String(), want) {
 			t.Errorf("list lacks %s: %s", want, rec.Body)

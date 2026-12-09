@@ -71,7 +71,7 @@ func serve(ctx context.Context, cfg *config.Config, secrets orgs.Secrets, databa
 func startConsole(cfg *config.Config, console func() (string, http.Handler, error), logger *slog.Logger) *http.Server {
 	if !orgs.ConsoleWanted() {
 		if v := os.Getenv("BOOKMEET_CONSOLE"); v != "" {
-			logger.Warn("console: BOOKMEET_CONSOLE is not \"tailnet\"; its own listener is off", "value", v)
+			logger.Warn("console: BOOKMEET_CONSOLE is not \"tailnet\" or \"cloudflare\"; its own listener is off", "value", v)
 		}
 		return nil
 	}

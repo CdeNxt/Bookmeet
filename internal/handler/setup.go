@@ -142,11 +142,8 @@ func (h *Handler) GetMe(w http.ResponseWriter, r *http.Request) {
 		out["avatar_url"] = user.AvatarURL
 	}
 	if user.SupportBy != "" {
-		// The admin shows a banner on every page from this, with "Return to my account".
+		// The admin shows a banner on every page from this, with a button that ends it.
 		out["support"] = map[string]string{"by": user.SupportBy, "organisation": user.SupportOrg}
-	}
-	if h.isOperator(user) {
-		out["operator"] = true
 	}
 	if h.linksChatOn(r.Context(), user.ID) && !user.ViaAPIKey && user.SupportBy == "" {
 		out["links_chat"] = true
@@ -382,11 +379,8 @@ func (h *Handler) PatchMe(w http.ResponseWriter, r *http.Request) {
 		out["avatar_url"] = user.AvatarURL
 	}
 	if user.SupportBy != "" {
-		// The admin shows a banner on every page from this, with "Return to my account".
+		// The admin shows a banner on every page from this, with a button that ends it.
 		out["support"] = map[string]string{"by": user.SupportBy, "organisation": user.SupportOrg}
-	}
-	if h.isOperator(user) {
-		out["operator"] = true
 	}
 	if h.hostedAccount {
 		// An account on the shared service, run by the BookMeet operator: the admin leaves

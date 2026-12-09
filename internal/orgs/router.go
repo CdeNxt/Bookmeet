@@ -200,7 +200,12 @@ func (m *Manager) newRouter(cfg *config.Config) http.Handler {
 			m.serve(m.pick(r, req), w, req)
 		})
 	}
-	m.consoleRoutes(mux)
+	// The manager's own public routes (ownRoutes): an invitation's page and the address a
+	// "Sign in as" opens. Nothing of the console is served on this listener.
+	own := m.ownRoutes()
+	for _, pattern := range own.Patterns() {
+		mux.Handle(pattern, own)
+	}
 	// Anything else gets organisation 1's own 404 or 405.
 	mux.HandleFunc("/", table.ServeHTTP)
 	return mux
