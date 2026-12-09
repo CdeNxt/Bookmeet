@@ -81,7 +81,9 @@ func invitationStatus(used, revoked, expires string, at time.Time) string {
 	return "waiting"
 }
 
-func (m *Manager) invitationList(r *http.Request) ([]consoleInvitation, error) {
+// invitationList is the newest invitations as this viewer may read them: an invited
+// person's address is a contact detail.
+func (m *Manager) invitationList(r *http.Request, who consoleViewer) ([]consoleInvitation, error) {
 	rows, err := m.central.QueryContext(r.Context(), `
 		SELECT id, name, email, created_at, expires_at, used_at, revoked_at, org_id
 		FROM account_invitations ORDER BY id DESC LIMIT 200`)
@@ -98,13 +100,14 @@ func (m *Manager) invitationList(r *http.Request) ([]consoleInvitation, error) {
 			return nil, err
 		}
 		i.Status = invitationStatus(used, revoked, i.ExpiresAt, at)
+		i.Name, i.Email = who.text(i.Name), who.address(i.Email)
 		out = append(out, i)
 	}
 	return out, rows.Err()
 }
 
-func (m *Manager) consoleInvitations(w http.ResponseWriter, r *http.Request, _ string) {
-	list, err := m.invitationList(r)
+func (m *Manager) consoleInvitations(w http.ResponseWriter, r *http.Request, who consoleViewer) {
+	list, err := m.invitationList(r, who)
 	if err != nil {
 		consoleError(w, http.StatusInternalServerError, "could not list invitations")
 		return
@@ -127,7 +130,8 @@ func (m *Manager) emailTaken(ctx context.Context, email string) (bool, error) {
 }
 
 // consoleInvite makes an invitation and answers with its link, the only time it is shown.
-func (m *Manager) consoleInvite(w http.ResponseWriter, r *http.Request, operator string) {
+func (m *Manager) consoleInvite(w http.ResponseWriter, r *http.Request, who consoleViewer) {
+	operator := who.login
 	var req struct {
 		Name  string `json:"name"`
 		Email string `json:"email"`
@@ -163,16 +167,24 @@ func (m *Manager) consoleInvite(w http.ResponseWriter, r *http.Request, operator
 	}
 	token := base64.RawURLEncoding.EncodeToString(raw)
 	at := time.Now().UTC()
+	// In the record before it is made; never the link or its token.
+	rec, err := m.note(r.Context(), operator, consoleRecord{action: "invitation", user: handler.SupportUser{Email: email},
+		detail: "invitation for " + name, before: "none", after: "waiting"})
+	if err != nil {
+		consoleError(w, http.StatusInternalServerError, "could not make the invitation")
+		return
+	}
 	if _, err := m.central.ExecContext(r.Context(), `
 		INSERT INTO account_invitations (token_hash, name, email, created_by, created_at, expires_at)
 		VALUES (?, ?, ?, ?, ?, ?)`,
 		tokenHash(token), name, email, operator, at.Format(time.RFC3339), at.Add(InvitationLife).Format(time.RFC3339)); err != nil {
+		m.amend(r.Context(), rec, "not made")
 		m.logger.ErrorContext(r.Context(), "console: invitation", "error", err)
 		consoleError(w, http.StatusInternalServerError, "could not make the invitation")
 		return
 	}
 	m.logger.InfoContext(r.Context(), "console: invitation made", "operator", operator)
-	list, _ := m.invitationList(r)
+	list, _ := m.invitationList(r, who)
 	consoleJSON(w, http.StatusOK, map[string]any{
 		"link":        strings.TrimRight(m.cfg.BaseURL, "/") + "/join/" + token,
 		"invitations": list,
@@ -180,7 +192,8 @@ func (m *Manager) consoleInvite(w http.ResponseWriter, r *http.Request, operator
 }
 
 // consoleWithdrawInvitation stops an unused invitation from working. The row is kept.
-func (m *Manager) consoleWithdrawInvitation(w http.ResponseWriter, r *http.Request, operator string) {
+func (m *Manager) consoleWithdrawInvitation(w http.ResponseWriter, r *http.Request, who consoleViewer) {
+	operator := who.login
 	var req struct {
 		ID int64 `json:"id"`
 	}
@@ -189,19 +202,35 @@ func (m *Manager) consoleWithdrawInvitation(w http.ResponseWriter, r *http.Reque
 		consoleError(w, http.StatusBadRequest, "id is required")
 		return
 	}
-	res, err := m.central.ExecContext(r.Context(), `
-		UPDATE account_invitations SET revoked_at = ? WHERE id = ? AND used_at = '' AND revoked_at = ''`,
-		now(), req.ID)
+	// Only an invitation still waiting is recorded and withdrawn.
+	var name, email string
+	if err := m.central.QueryRowContext(r.Context(), `
+		SELECT name, email FROM account_invitations WHERE id = ? AND used_at = '' AND revoked_at = ''`, req.ID).
+		Scan(&name, &email); err != nil {
+		consoleError(w, http.StatusConflict, "that invitation was already used or withdrawn")
+		return
+	}
+	rec, err := m.note(r.Context(), operator, consoleRecord{action: "invitation_withdrawn", user: handler.SupportUser{Email: email},
+		detail: "invitation for " + name, before: "waiting", after: "withdrawn"})
 	if err != nil {
 		consoleError(w, http.StatusInternalServerError, "could not withdraw the invitation")
 		return
 	}
+	res, err := m.central.ExecContext(r.Context(), `
+		UPDATE account_invitations SET revoked_at = ? WHERE id = ? AND used_at = '' AND revoked_at = ''`,
+		now(), req.ID)
+	if err != nil {
+		m.amend(r.Context(), rec, "not withdrawn")
+		consoleError(w, http.StatusInternalServerError, "could not withdraw the invitation")
+		return
+	}
 	if n, _ := res.RowsAffected(); n == 0 {
+		m.amend(r.Context(), rec, "not withdrawn")
 		consoleError(w, http.StatusConflict, "that invitation was already used or withdrawn")
 		return
 	}
 	m.logger.InfoContext(r.Context(), "console: invitation withdrawn", "operator", operator, "invitation", req.ID)
-	list, _ := m.invitationList(r)
+	list, _ := m.invitationList(r, who)
 	consoleJSON(w, http.StatusOK, map[string]any{"invitations": list})
 }
 

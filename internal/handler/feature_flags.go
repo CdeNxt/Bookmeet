@@ -15,10 +15,16 @@ import (
 // every caller still checks the person's role as before. Off when the switches cannot be read.
 //
 // With several organisations in one service, every organisation but the first has its flags
-// set for the whole account by the service operator (SetAccountFlags): there the per-person
-// switches are not consulted, and nobody in the organisation can change them.
+// set by the service operator (SetAccountFlags), for the whole account or, from the
+// console's customer page, for one person. Nobody in the organisation can change them.
 func (h *Handler) featureOn(ctx context.Context, userID string, k featureflag.Key) bool {
 	if h.accountFlags != nil {
+		// A person's own switch, which only the operator's console writes here
+		// (SetPersonFlag), comes before the account's. The "everyone" row of this
+		// organisation's own table is never consulted.
+		if on, set := h.flags.Person(ctx, userID, k); set {
+			return on
+		}
 		return h.accountFlags(ctx, k)
 	}
 	return h.flags.Enabled(ctx, userID, k)

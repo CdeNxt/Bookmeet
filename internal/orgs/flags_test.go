@@ -20,7 +20,7 @@ type flagsReply struct {
 
 func (w *world) consoleFlags(operator *tenant) flagsReply {
 	w.t.Helper()
-	rec := w.do("GET", "/v1/console/flags", nil, asSession(operator.session))
+	rec := w.console("GET", "/v1/console/flags", nil)
 	if rec.Code != http.StatusOK {
 		w.t.Fatalf("console flags = %d %s", rec.Code, rec.Body)
 	}
@@ -33,7 +33,7 @@ func (w *world) consoleFlags(operator *tenant) flagsReply {
 
 func (w *world) setConsoleFlag(operator *tenant, org int64, flag string, on bool) {
 	w.t.Helper()
-	rec := w.do("PUT", "/v1/console/flags", map[string]any{"organisation": org, "flag": flag, "on": on}, asSession(operator.session))
+	rec := w.console("PUT", "/v1/console/flags", map[string]any{"organisation": org, "flag": flag, "on": on})
 	if rec.Code != http.StatusOK {
 		w.t.Fatalf("set %s for %d = %d %s", flag, org, rec.Code, rec.Body)
 	}
@@ -144,14 +144,14 @@ func TestFlags_onlyTheOperatorChangesThem(t *testing.T) {
 	if rec := w.do("GET", "/v1/feature-flags", nil, asSession(one.session)); rec.Code != http.StatusOK {
 		t.Fatalf("organisation 1's flags page = %d %s", rec.Code, rec.Body)
 	}
-	if rec := w.do("PUT", "/v1/console/flags", map[string]any{"organisation": 1, "flag": "telegram", "on": false}, asSession(one.session)); rec.Code != http.StatusBadRequest {
+	if rec := w.console("PUT", "/v1/console/flags", map[string]any{"organisation": 1, "flag": "telegram", "on": false}); rec.Code != http.StatusBadRequest {
 		t.Fatalf("console set organisation 1's flag = %d, want 400", rec.Code)
 	}
 	for _, bad := range []map[string]any{
 		{"organisation": 99, "flag": "telegram", "on": true},
 		{"organisation": 2, "flag": "nonsense", "on": true},
 	} {
-		if rec := w.do("PUT", "/v1/console/flags", bad, asSession(one.session)); rec.Code != http.StatusNotFound {
+		if rec := w.console("PUT", "/v1/console/flags", bad); rec.Code != http.StatusNotFound {
 			t.Errorf("console set %v = %d, want 404", bad, rec.Code)
 		}
 	}

@@ -159,14 +159,14 @@ func TestSender_unsetSendsNothing(t *testing.T) {
 	}
 
 	// The console says so.
-	w.org(1).handler.SetOperator(one.email)
-	rec := w.do("GET", "/v1/console/organisations", nil, asSession(one.session))
+	w.openConsole()
+	rec := w.console("GET", "/v1/console/customers", nil)
 	var out struct {
 		Sender        struct{ Set bool }
 		Organisations []struct {
 			ID   int64
 			Mail string
-		}
+		} `json:"customers"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil || rec.Code != http.StatusOK {
 		t.Fatalf("console: %d %s (%v)", rec.Code, rec.Body, err)

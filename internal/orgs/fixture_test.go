@@ -36,6 +36,8 @@ type world struct {
 	central *sql.DB
 	secrets Secrets
 	tenants map[int64]*tenant
+	// door is the console's own listener, once consoleWorld or doorWorld has opened it.
+	door http.Handler
 }
 
 // tenant is what one organisation owns. secret strings appear only in its own data and

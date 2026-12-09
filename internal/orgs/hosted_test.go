@@ -106,11 +106,11 @@ func TestHosted_isWhatTheManagerSets(t *testing.T) {
 	if out["enabled"] != true || out["ai_active"] != false {
 		t.Errorf("new organisation: assistant enabled=%v ai_active=%v, want true and false", out["enabled"], out["ai_active"])
 	}
+	// The console is not in the customer app: organisation 1's owner cannot switch it there.
 	if rec := w.do("PUT", "/v1/console/flags", map[string]any{"organisation": id, "flag": "agent_assistant", "on": false}, asSession(w.tenants[1].session)); rec.Code != http.StatusNotFound {
-		// organisation 1's owner is not the operator in this world: the console is closed.
-		t.Fatalf("console without an operator = %d", rec.Code)
+		t.Fatalf("the console inside the customer app = %d, want 404", rec.Code)
 	}
-	w.org(1).handler.SetOperator(w.tenants[1].email)
+	w.openConsole()
 	w.setConsoleFlag(w.tenants[1], id, "agent_assistant", false)
 	if out := w.call(later, "GET", "/v1/settings/assistant", nil); out["enabled"] != false {
 		t.Errorf("assistant switched off for the account by the operator, still enabled: %v", out["enabled"])
