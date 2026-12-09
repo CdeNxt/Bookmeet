@@ -47,7 +47,7 @@ var termsMarkdown string
 
 // legalUpdated is what "Last updated:" says on both legal pages.
 // Before a production release, set it to that day, written like "8 December 2026".
-const legalUpdated = "(date set at release)"
+const legalUpdated = "8 December 2026"
 
 var siteTmpl = template.Must(template.Must(template.New("site").Funcs(template.FuncMap{
 	"supportedLocales": i18n.SupportedLocales,

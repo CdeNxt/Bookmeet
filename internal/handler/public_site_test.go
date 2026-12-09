@@ -183,7 +183,7 @@ func TestPublicSite_privacy(t *testing.T) {
 	for _, want := range []string{
 		"BookMeet's use and transfer to any other app of information received from Google APIs will adhere to the Google API Services User Data Policy, including the Limited Use requirements.",
 		"Tokamak Labs", "support@bookmeet.date",
-		"Last updated: (date set at release)",
+		"Last updated: 8 December 2026",
 	} {
 		if !strings.Contains(words, want) {
 			t.Errorf("privacy lacks %q", want)
@@ -210,7 +210,7 @@ func TestPublicSite_terms(t *testing.T) {
 	for _, want := range []string{
 		"Tokamak Labs", "support@bookmeet.date", "JAMS",
 		"BUT NOT MORE THAN US$100 AND NOT LESS THAN US$1. IF YOU PAID US NOTHING IN THOSE 12 MONTHS, INCLUDING AS A FREE USER OR A GUEST, IT IS LIMITED TO US$1.",
-		"Last updated: (date set at release)",
+		"Last updated: 8 December 2026",
 	} {
 		if !strings.Contains(words, want) {
 			t.Errorf("terms lack %q", want)
