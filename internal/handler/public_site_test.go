@@ -169,7 +169,8 @@ func TestPublicSite_homepageSaysTheSpecWords(t *testing.T) {
 	if !strings.Contains(body, `<a href="/privacy">Read our Privacy page</a>`) {
 		t.Error("the Privacy page link is not on the same origin")
 	}
-	for _, unbuilt := range []string{"Zoom", "Telegram", "Gmail", "ChatGPT", "$", "on the way", "Pricing", "coming soon"} {
+	// Gmail sending is built and is in the Google request, so "Your data" names it (J, 2026-12-08 21:54).
+	for _, unbuilt := range []string{"Zoom", "Telegram", "ChatGPT", "$", "on the way", "Pricing", "coming soon"} {
 		if strings.Contains(words, unbuilt) {
 			t.Errorf("the homepage mentions %q", unbuilt)
 		}
