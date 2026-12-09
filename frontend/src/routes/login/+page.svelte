@@ -214,4 +214,10 @@
 				<p class="text-center text-sm text-muted-foreground">No login methods are configured. Contact your administrator.</p>
 			{/if}
 		{/if}
+
+		<!-- The server's own pages, outside the admin: rel="external" loads them in full. -->
+		<nav aria-label="Legal" class="mt-4 -mb-3 flex justify-center gap-6 text-xs text-muted-foreground">
+			<a href="/privacy" rel="external" class="inline-flex min-h-11 min-w-11 items-center justify-center hover:underline">Privacy</a>
+			<a href="/terms" rel="external" class="inline-flex min-h-11 min-w-11 items-center justify-center hover:underline">Terms</a>
+		</nav>
 </AuthShell>

@@ -41,7 +41,8 @@ func TestEveryRouteHasARoutingRule(t *testing.T) {
 	}
 }
 
-var pathParam = regexp.MustCompile(`\{([A-Za-z]+)\}`)
+// "{$}" is matched too, so that "/" and "/privacy/" are requested as themselves.
+var pathParam = regexp.MustCompile(`\{([A-Za-z]+|\$)\}`)
 
 // fill puts the victim's identifiers into a route pattern.
 func fill(t *testing.T, pattern string, v *tenant) string {

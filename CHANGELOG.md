@@ -11,6 +11,21 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ## [Unreleased]
 
+## [Bookmeet 1.58.0] - 2026-12-08
+
+### Added
+- **A public homepage at `/`, and `/privacy` and `/terms`**, for Google's and Zoom's reviews.
+  Written in full on the server: no script, no cookie, nothing loaded from another site.
+  Light and dark follow the device. `/privacy/` and `/terms/` redirect to the address without
+  the slash. The legal wording is in `internal/handler/legal/`, word for word as drafted; the
+  date line reads "(date set at release)" until `legalUpdated` is set. Google Contacts is not
+  named on either page (J, 2026-12-08): it is not built, so the pages ask for no such permission.
+- **Small Privacy and Terms links under the sign-in form.**
+
+### Changed
+- **`/` no longer redirects to the admin.** The admin is at `/admin/`, which the new pages'
+  "Log in" links to. Sign-in, invitations and calendar and Zoom returns already went there.
+
 ## [Bookmeet 1.57.0] - 2026-12-08
 
 ### Added
@@ -60,6 +75,7 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
   `BOOKMEET_CONSOLE=tailnet` and Tailscale there is then no console at all.
 - For accounts on the shared service a person's own feature switch, set from the console,
   now comes before the account's.
+
 ## [Bookmeet 1.55.5] - 2026-12-07
 
 ### Changed
