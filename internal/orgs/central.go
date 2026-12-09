@@ -113,6 +113,10 @@ func OpenCentral(ctx context.Context, l Layout) (*sql.DB, error) {
 			return nil, fmt.Errorf("orgs: central schema: %w", err)
 		}
 	}
+	if err := migrateStaffEmails(ctx, central); err != nil {
+		_ = central.Close()
+		return nil, fmt.Errorf("orgs: staff list: %w", err)
+	}
 	if _, err := central.ExecContext(ctx,
 		`INSERT OR IGNORE INTO organisations (id, name, ready, created_at) VALUES (?, 'First organisation', 1, ?)`,
 		DefaultOrg, now()); err != nil {

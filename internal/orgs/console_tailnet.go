@@ -137,7 +137,9 @@ func (m *Manager) tailnetRoutes() *consoleMux {
 	mux.route("GET /v1/console/whoami", func(w http.ResponseWriter, r *http.Request, who consoleViewer) {
 		door, _ := r.Context().Value(consoleDoorKey{}).(string)
 		consoleJSON(w, http.StatusOK, map[string]any{"login": who.login, "door": door,
-			"owner": who.owner, "permissions": who.permissions()})
+			"owner": who.owner, "permissions": who.permissions(),
+			// Told to the owner alone.
+			"owner_setting_differs": who.owner && m.ownerSettingDiffers(r.Context())})
 	}, onStaff)
 
 	// Reading. What an answer holds is also narrowed by what the viewer may see.

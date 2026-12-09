@@ -131,8 +131,8 @@ and signed in to the customer app is nothing here.
   opens the person's own account, addresses included: that is its own box.
 - **Groups** are named sets of boxes. A person's own ticks and unticks are stored only where
   they differ from the group (what the screen marks); when a group comes to say the same,
-  the difference is dropped. **A group that still has members cannot be deleted** (409; J,
-  2026-12-08): move them first.
+  the difference is dropped. **A group that still has members cannot be deleted** (409
+  "Move these people to another group first", with `members`; J, 2026-12-08).
 - **The owner** is recorded once from `BOOKMEET_OPERATOR_EMAIL` (at start), holds every
   permission including ones added later, and no route can change or remove them. Changing
   the setting later does not move the owner (the server log says they differ); moving it is
@@ -141,8 +141,17 @@ and signed in to the customer app is nothing here.
   address in `BOOKMEET_OPERATOR_EMAIL`, as the door's signed identity names it, is let in as
   the owner, and is recorded again where the table allows. Nobody else is. Neither an owner
   on record nor the setting: no console.
-- **Giving:** nobody gives a box they do not hold; only the owner gives `staff.*`. Taking
-  away needs only the staff permission for the action.
+- **Giving:** nobody gives a box they do not hold; only the owner gives `staff.*`.
+- **Nobody but the owner acts on someone above them** (`notAbove`): no edit or removal of a
+  person, and no edit or deletion of a group, that holds a box the actor does not hold. A
+  group change that would alter such a member's access is refused too; a rename that alters
+  nobody's is not (unless the group itself holds the box).
+- **Addresses** are trimmed and lower-cased (`consoleLogin`) when saved, read and looked
+  up; `console_staff_email_lower` is unique on `lower(email)`. `migrateStaffEmails` runs
+  each time the central database is opened; **two rows for one address stop the start**.
+- **If `BOOKMEET_OPERATOR_EMAIL` differs from the owner on record**, the record wins, the
+  log warns at start, and `whoami` tells the owner (`owner_setting_differs`), which the
+  console shows as a notice.
 - **Losing `signinas.use`** (removal, untick, leaving or changing a group) ends that person's
   open "Sign in as" sessions and unused codes (`endSupportNoLongerAllowed`).
 - Every change is a row in `console_staff_log` (who, what, before, after, when), written in

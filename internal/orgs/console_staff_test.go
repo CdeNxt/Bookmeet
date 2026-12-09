@@ -1,6 +1,7 @@
 package orgs
 
 import (
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -429,24 +430,31 @@ func TestStaff_groupChangeReachesItsMembers(t *testing.T) {
 	// Renaming keeps what it gives.
 	w.editGroup(group, "Front desk", permSupportLogView)
 	check("ana@example.com", 403, 200)
-	// A group that still has members cannot be deleted, and trying changes nothing.
+	// A group that still has members cannot be deleted: the answer says so and names them,
+	// and nothing changes.
 	remove := fmt.Sprintf("/v1/console/groups/%d", group)
-	refused := func(says string) {
+	refused := func(members ...string) {
 		t.Helper()
 		before := w.staffTables()
-		if rec := w.console("DELETE", remove, nil); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), says) {
-			t.Errorf("delete a group with members = %d %s, want 409 saying %q", rec.Code, rec.Body, says)
+		rec := w.console("DELETE", remove, nil)
+		var out struct {
+			Error   string   `json:"error"`
+			Members []string `json:"members"`
+		}
+		_ = json.Unmarshal(rec.Body.Bytes(), &out)
+		if rec.Code != http.StatusConflict || out.Error != "Move these people to another group first" || !slices.Equal(out.Members, members) {
+			t.Errorf("delete a group with members = %d %s, want 409 naming %v", rec.Code, rec.Body, members)
 		}
 		if after := w.staffTables(); after != before {
 			t.Errorf("a refused delete changed the list: %s", after)
 		}
 	}
-	refused("still has 2 people")
+	refused("ana@example.com", "ben@example.com")
 	check("ana@example.com", 403, 200)
 	ana, _ := w.person("ana@example.com")
 	ben, _ := w.person("ben@example.com")
 	w.editStaff(ana.ID, 0, map[consolePerm]bool{})
-	refused("still has 1 person")
+	refused("ben@example.com")
 	// Once they have been moved it goes, and they stay on the list.
 	w.editStaff(ben.ID, 0, map[consolePerm]bool{})
 	if rec := w.console("DELETE", remove, nil); rec.Code != http.StatusOK {
@@ -637,9 +645,8 @@ func TestStaff_nobodyGivesWhatTheyLack(t *testing.T) {
 		}
 	}
 
-	// What they may do: give what they hold, and take away anything from anyone but the
-	// owner. In this order: the stronger group can be joined only once the box the manager
-	// lacks has been taken out of it.
+	// What they may do: give what they hold, and take it away from anyone who holds no more
+	// than they do (TestStaff_noActingOnSomeoneWhoHoldsMore).
 	for _, c := range []struct {
 		what, method, path string
 		body               any
@@ -647,9 +654,8 @@ func TestStaff_nobodyGivesWhatTheyLack(t *testing.T) {
 		{"adding with a box they hold", "POST", "/v1/console/staff", person("new@example.com", 0, ticks(true, permCustomersView))},
 		{"adding to a group within theirs", "POST", "/v1/console/staff", person("newer@example.com", plain, map[consolePerm]bool{})},
 		{"making a group within theirs", "POST", "/v1/console/groups", group("Mine", permCustomersView)},
-		{"renaming a group that has more", "PUT", fmt.Sprintf("/v1/console/groups/%d", admins), group("Leads", permStaffView)},
-		{"taking a box they lack out", "PUT", fmt.Sprintf("/v1/console/groups/%d", strong), group("Strong", permCustomersView)},
-		{"moving someone into that group now", "PUT", workerPath, person("", strong, map[consolePerm]bool{})},
+		{"renaming a group within theirs", "PUT", fmt.Sprintf("/v1/console/groups/%d", admins), group("Leads", permStaffView)},
+		{"unticking a box they hold on someone", "PUT", workerPath, person("", plain, ticks(false, permCustomersView))},
 	} {
 		if rec := w.as("manager@example.com", c.method, c.path, c.body); rec.Code != http.StatusOK {
 			t.Errorf("%s = %d %s, want 200", c.what, rec.Code, rec.Body)
@@ -847,6 +853,200 @@ func TestStaff_addressesIgnoreCapitals(t *testing.T) {
 	again := map[string]any{"email": "ana.lopez@example.com", "group_id": 0, "overrides": map[string]bool{}}
 	if rec := w.console("POST", "/v1/console/staff", again); rec.Code != http.StatusConflict {
 		t.Errorf("the same address again = %d", rec.Code)
+	}
+}
+
+// However an address is typed, it is one person: stored lower case, found from any
+// spelling the door gives, and held to one row by the database itself.
+func TestStaff_oneRowForAnAddressInAnyCapitals(t *testing.T) {
+	w, _, _ := consoleWorld(t)
+	w.addStaff("  Sam@tokamaklabs.app ", 0, permCustomersView)
+	if n := w.count(`SELECT COUNT(*) FROM console_staff WHERE email = 'sam@tokamaklabs.app'`); n != 1 {
+		t.Fatalf("stored rows = %d", n)
+	}
+	if got := w.status("sam@tokamaklabs.app", "GET", "/v1/console/customers"); got != http.StatusOK {
+		t.Errorf("the identity sam@tokamaklabs.app = %d, want 200", got)
+	}
+	for _, again := range []string{"SAM@tokamaklabs.app", "sam@TOKAMAKLABS.APP", " Sam@Tokamaklabs.App"} {
+		body := map[string]any{"email": again, "group_id": 0, "overrides": map[string]bool{}}
+		if rec := w.console("POST", "/v1/console/staff", body); rec.Code != http.StatusConflict {
+			t.Errorf("adding %q again = %d %s, want 409", again, rec.Code, rec.Body)
+		}
+	}
+	if _, err := w.central.Exec(`INSERT INTO console_staff (email, added_by, added_at, updated_at) VALUES ('SAM@tokamaklabs.app', 'x', 'x', 'x')`); err == nil {
+		t.Error("the database took a second row for the same address")
+	}
+}
+
+// Rows written before addresses were held to one form are lower-cased when the database is
+// opened; two that turn out to be the same person stop the start, and nothing is changed.
+func TestStaff_addressesAreLowercasedWhenTheDatabaseIsOpened(t *testing.T) {
+	oldDatabase := func(emails ...string) (Layout, *sql.DB) {
+		l := Layout{DatabaseURL: filepath.Join(t.TempDir(), "calnode.db")}
+		old, err := db.Open(l.CentralPath())
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = old.Close() })
+		if _, err := old.Exec(staffSchema); err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range emails {
+			if _, err := old.Exec(`INSERT INTO console_staff (email, added_by, added_at, updated_at) VALUES (?, 'x', 'x', 'x')`, e); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return l, old
+	}
+	stored := func(q *sql.DB) (out []string) {
+		rows, err := q.Query(`SELECT email FROM console_staff ORDER BY id`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var e string
+			if err := rows.Scan(&e); err != nil {
+				t.Fatal(err)
+			}
+			out = append(out, e)
+		}
+		return out
+	}
+
+	l, _ := oldDatabase(" Sam@Tokamaklabs.App ", "jo@tokamaklabs.app")
+	for range 2 { // and opening it again changes nothing
+		central, err := OpenCentral(t.Context(), l)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := stored(central); !slices.Equal(got, []string{"sam@tokamaklabs.app", "jo@tokamaklabs.app"}) {
+			t.Errorf("after opening = %q", got)
+		}
+		_ = central.Close()
+	}
+
+	l, old := oldDatabase("Pat@tokamaklabs.app", "pat@tokamaklabs.app")
+	central, err := OpenCentral(t.Context(), l)
+	if err == nil {
+		_ = central.Close()
+		t.Fatal("two rows for one address were accepted")
+	}
+	if !strings.Contains(err.Error(), "rows 1 and 2 are the same address") {
+		t.Errorf("error = %v", err)
+	}
+	if got := stored(old); !slices.Equal(got, []string{"Pat@tokamaklabs.app", "pat@tokamaklabs.app"}) {
+		t.Errorf("a refused start changed the rows: %q", got)
+	}
+}
+
+// Nobody but the owner acts on a person or group that holds a box they do not.
+func TestStaff_noActingOnSomeoneWhoHoldsMore(t *testing.T) {
+	w, _, _ := consoleWorld(t)
+	strong := w.addGroup("Strong", permCustomersView, permSignInAsUse)
+	unused := w.addGroup("Unused", permSignInAsUse)
+	plain := w.addGroup("Plain", permCustomersView)
+	managerBoxes := []consolePerm{permCustomersView, permStaffView, permStaffAdd, permStaffEdit, permStaffRemove}
+	w.addStaff("manager@example.com", 0, managerBoxes...)
+	peer := w.addStaff("peer@example.com", 0, managerBoxes...)
+	senior := w.addStaff("senior@example.com", strong)
+	// In a group within the manager's reach, but with more of their own.
+	w.addStaff("extra@example.com", plain, permSignInAsUse)
+
+	seniorPath := fmt.Sprintf("/v1/console/staff/%d", senior)
+	groupPath := func(id int64) string { return fmt.Sprintf("/v1/console/groups/%d", id) }
+	person := func(group int64) map[string]any {
+		return map[string]any{"group_id": group, "overrides": map[string]bool{}}
+	}
+	group := func(name string, p ...consolePerm) map[string]any {
+		return map[string]any{"name": name, "permissions": perms(p...)}
+	}
+	cases := []struct {
+		what, method, path string
+		body               any
+	}{
+		{"taking a box from someone above", "PUT", seniorPath, person(plain)},
+		{"saving someone above unchanged", "PUT", seniorPath, person(strong)},
+		{"removing someone above", "DELETE", seniorPath, nil},
+		{"renaming a group with more", "PUT", groupPath(strong), group("Renamed", permCustomersView, permSignInAsUse)},
+		{"taking the extra box out of it", "PUT", groupPath(strong), group("Strong", permCustomersView)},
+		{"deleting an empty group with more", "DELETE", groupPath(unused), nil},
+		{"deleting a group with more and members", "DELETE", groupPath(strong), nil},
+		{"changing a member above through their group", "PUT", groupPath(plain), group("Plain")},
+	}
+	before := w.staffTables()
+	for _, c := range cases {
+		rec := w.as("manager@example.com", c.method, c.path, c.body)
+		if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "permission you don't have: Sign in as customer: use") {
+			t.Errorf("%s = %d %s, want 403", c.what, rec.Code, rec.Body)
+		}
+	}
+	if after := w.staffTables(); after != before {
+		t.Errorf("refused changes changed the list:\n%s\nwas\n%s", after, before)
+	}
+	// Someone level with them, and a rename that changes nobody's access, are fine.
+	for _, c := range []struct {
+		what, method, path string
+		body               any
+	}{
+		{"renaming a group whose member holds more", "PUT", groupPath(plain), group("Everyday", permCustomersView)},
+		{"editing a peer", "PUT", fmt.Sprintf("/v1/console/staff/%d", peer), person(plain)},
+		{"removing a peer", "DELETE", fmt.Sprintf("/v1/console/staff/%d", peer), nil},
+	} {
+		if rec := w.as("manager@example.com", c.method, c.path, c.body); rec.Code != http.StatusOK {
+			t.Errorf("%s = %d %s, want 200", c.what, rec.Code, rec.Body)
+		}
+	}
+	// The owner is above everyone.
+	w.editStaff(senior, plain, map[consolePerm]bool{})
+	w.removeStaff(senior)
+	w.editGroup(strong, "Renamed", permCustomersView)
+	for _, id := range []int64{strong, unused} {
+		if rec := w.console("DELETE", groupPath(id), nil); rec.Code != http.StatusOK {
+			t.Errorf("the owner deleting group %d = %d %s", id, rec.Code, rec.Body)
+		}
+	}
+}
+
+// When the setting names someone else than the owner on record, the record stands and the
+// owner is told; nobody else is.
+func TestStaff_theOwnerIsToldWhenTheSettingDiffers(t *testing.T) {
+	w, _, _ := consoleWorld(t)
+	w.addStaff("ana@example.com", 0, permStaffView)
+	differs := func(login string) bool {
+		t.Helper()
+		rec := w.as(login, "GET", "/v1/console/whoami", nil)
+		var out struct {
+			Differs *bool `json:"owner_setting_differs"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil || rec.Code != http.StatusOK || out.Differs == nil {
+			t.Fatalf("whoami %s = %d %s", login, rec.Code, rec.Body)
+		}
+		return *out.Differs
+	}
+	if differs(operatorLogin) {
+		t.Error("told while the setting names the owner")
+	}
+	t.Setenv("BOOKMEET_OPERATOR_EMAIL", " ALPHA@Example.com ")
+	if differs(operatorLogin) {
+		t.Error("told over capitals and spaces alone")
+	}
+	for _, other := range []string{"someone-new@example.com", "ana@example.com"} {
+		t.Setenv("BOOKMEET_OPERATOR_EMAIL", other)
+		w.door = w.m.ConsoleHandler() // a restart with the new setting
+		if !differs(operatorLogin) {
+			t.Errorf("setting %s: the owner is not told", other)
+		}
+		if differs("ana@example.com") {
+			t.Errorf("setting %s: someone who is not the owner is told", other)
+		}
+	}
+	// The record stands: the address in the setting has not become the owner.
+	if p, _ := w.person(operatorLogin); !p.Owner {
+		t.Error("the owner on record changed")
+	}
+	if p, _ := w.person("ana@example.com"); p.Owner {
+		t.Error("the address in the setting became an owner")
 	}
 }
 

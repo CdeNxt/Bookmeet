@@ -25,7 +25,14 @@ export type Flags = { flags: Flag[]; all_accounts: Record<string, boolean>; acco
 // ── who is using the console, and what they may do ──
 // A hint for what to draw. The server checks every request against its staff list.
 
-export type ConsoleMe = { login: string; door: string; owner: boolean; permissions: string[] };
+export type ConsoleMe = {
+	login: string;
+	door: string;
+	owner: boolean;
+	permissions: string[];
+	/** Told to the owner: the server's operator address names someone else. */
+	owner_setting_differs: boolean;
+};
 export const consoleMe = writable<ConsoleMe | null>(null);
 export const can = (me: ConsoleMe | null, perm: string): boolean => me?.permissions.includes(perm) ?? false;
 

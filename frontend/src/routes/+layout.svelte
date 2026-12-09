@@ -337,6 +337,15 @@
 		<main class="min-w-0 flex-1 overflow-y-auto bg-background">
 			<div class="mx-auto max-w-4xl px-4 pb-8 pt-6 md:px-8">
 				{#if !checking && onConsolePage}
+					{#if $consoleMe?.owner_setting_differs}
+						<div class="mb-6 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100" role="status">
+							<p class="font-medium">The server's owner setting names someone else</p>
+							<p class="mt-1">
+								BOOKMEET_OPERATOR_EMAIL does not match the owner on record. You are still the owner, and
+								that address gets no owner access. Correct the setting on the server.
+							</p>
+						</div>
+					{/if}
 					{@render children()}
 				{/if}
 			</div>

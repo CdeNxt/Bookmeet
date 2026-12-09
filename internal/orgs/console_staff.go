@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"maps"
 	"net/http"
@@ -18,8 +19,10 @@ import (
 
 // The console's staff list and groups (owner's spec, Part F2).
 //
-//   - Staff are named by email address, kept lower case. The door says who is asking; this
-//     list says whether they are let in at all (no row: 404) and what they may do.
+//   - Staff are named by email address, trimmed and lower case (consoleLogin) when saved,
+//     when read and when the door's identity is looked up; an index holds one row per
+//     address in that form. The door says who is asking; this list says whether they are
+//     let in at all (no row: 404) and what they may do.
 //   - A group is a named set of checkboxes. A person may be in one, and may differ from it
 //     box by box: only the differences are stored, so a change to a group reaches every
 //     member except where the screen marks them as different.
@@ -29,6 +32,7 @@ import (
 //     BOOKMEET_OPERATOR_EMAIL (as the door's signed identity names it) still gets in as
 //     the owner.
 //   - Nobody gives a box they do not hold, and only the owner gives "Staff and groups".
+//   - Nobody but the owner acts on a person or group that holds a box they do not.
 //   - Every change is written to console_staff_log in the same transaction: a change that
 //     cannot be recorded does not happen.
 //
@@ -80,6 +84,48 @@ CREATE TABLE IF NOT EXISTS console_staff_log (
     at           TEXT NOT NULL
 );
 `
+
+// migrateStaffEmails brings the staff list to the form it is looked up by: every address
+// trimmed and lower case, one row per address in that form, held by an index. It runs each
+// time the central database is opened and changes nothing once done. Two rows that are the
+// same address stop the start: which of them is the person is not for the program to guess.
+func migrateStaffEmails(ctx context.Context, central *sql.DB) error {
+	tx, err := central.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	first := map[string]int64{}
+	change := map[int64]string{}
+	if err := each(ctx, tx, `SELECT id, email FROM console_staff ORDER BY id`, func(rows *sql.Rows) error {
+		var id int64
+		var email string
+		if err := rows.Scan(&id, &email); err != nil {
+			return err
+		}
+		low := consoleLogin(email)
+		if other, taken := first[low]; taken {
+			return fmt.Errorf("console_staff rows %d and %d are the same address in different capitals or spacing: remove one by hand, then start again", other, id)
+		}
+		first[low] = id
+		if low != email {
+			change[id] = low
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	for _, id := range slices.Sorted(maps.Keys(change)) {
+		if _, err := tx.ExecContext(ctx, `UPDATE console_staff SET email = ? WHERE id = ?`, change[id], id); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.ExecContext(ctx,
+		`CREATE UNIQUE INDEX IF NOT EXISTS console_staff_email_lower ON console_staff (lower(email))`); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
 
 // querier is a database or one of its transactions.
 type querier interface {
@@ -203,6 +249,7 @@ func readStaff(ctx context.Context, q querier) (staff []staffRow, groups []group
 		if err := rows.Scan(&s.ID, &s.Email, &s.Owner, &s.GroupID); err != nil {
 			return err
 		}
+		s.Email = consoleLogin(s.Email)
 		if s.Owner {
 			// The owner holds everything, whatever any other row says.
 			s.GroupID, s.Permissions = 0, allConsolePerms()
@@ -336,6 +383,16 @@ func (m *Manager) ensureOwner(ctx context.Context) {
 	}
 }
 
+// ownerSettingDiffers reports whether BOOKMEET_OPERATOR_EMAIL names someone other than the
+// owner on record. The record stands; the owner is told, in the console and the log.
+func (m *Manager) ownerSettingDiffers(ctx context.Context) bool {
+	set := operatorFromEnv()
+	var owner string
+	return set != "" &&
+		m.central.QueryRowContext(ctx, `SELECT email FROM console_staff WHERE is_owner = 1`).Scan(&owner) == nil &&
+		consoleLogin(owner) != set
+}
+
 // someoneMayEnter reports whether the console has anyone to open for: an owner on record,
 // or one named in the setting (who gets in even if the list is broken).
 func (m *Manager) someoneMayEnter(ctx context.Context) bool {
@@ -459,11 +516,12 @@ func (m *Manager) consoleStaffList(w http.ResponseWriter, r *http.Request, who c
 type staffRefusal struct {
 	status int
 	msg    string
+	people []string // who stands in the way, when that is the reason
 }
 
 func (e staffRefusal) Error() string { return e.msg }
 
-func refuse(status int, msg string) error { return staffRefusal{status, msg} }
+func refuse(status int, msg string) error { return staffRefusal{status: status, msg: msg} }
 
 // staffTx is what a change works with: who is asking, as they are inside the change, and
 // the list as it stands.
@@ -508,6 +566,23 @@ func (s *staffTx) members(group int64) []string {
 	}
 	return out
 }
+
+// notAbove refuses a change to someone, or to a group, that holds a box the actor does not
+// hold. The owner holds every box, so nothing is above them.
+func (s *staffTx) notAbove(holds []consolePerm, refusal string) error {
+	for _, p := range holds {
+		if !s.actor.can(p) {
+			return refuse(http.StatusForbidden, refusal+": "+permWords(p)+".")
+		}
+	}
+	return nil
+}
+
+const (
+	abovePerson = "You can't change or remove someone who has a permission you don't have"
+	aboveGroup  = "You can't change or delete a group that has a permission you don't have"
+	aboveMember = "You can't change this group: it would change someone who has a permission you don't have"
+)
 
 // mayAdd checks that every box in after that was not in before is one the actor may give.
 func (s *staffTx) mayAdd(before, after permSet) error {
@@ -565,6 +640,10 @@ func (m *Manager) changeStaff(w http.ResponseWriter, r *http.Request, who consol
 	var no staffRefusal
 	switch {
 	case errors.As(err, &no):
+		if no.people != nil {
+			consoleJSON(w, no.status, map[string]any{"error": no.msg, "members": no.people})
+			return
+		}
 		consoleError(w, no.status, no.msg)
 		return
 	case err != nil:
@@ -735,6 +814,9 @@ func (m *Manager) consoleEditStaff(w http.ResponseWriter, r *http.Request, who c
 		if err != nil {
 			return err
 		}
+		if err := s.notAbove(p.Permissions, abovePerson); err != nil {
+			return err
+		}
 		was, err := s.group(p.GroupID)
 		if err != nil {
 			return err
@@ -763,6 +845,9 @@ func (m *Manager) consoleRemoveStaff(w http.ResponseWriter, r *http.Request, who
 	m.changeStaff(w, r, who, permStaffRemove, func(s *staffTx) error {
 		p, err := s.person(pathID(r))
 		if err != nil {
+			return err
+		}
+		if err := s.notAbove(p.Permissions, abovePerson); err != nil {
 			return err
 		}
 		g, err := s.group(p.GroupID)
@@ -878,12 +963,24 @@ func (m *Manager) consoleEditGroup(w http.ResponseWriter, r *http.Request, who c
 		if err != nil {
 			return err
 		}
+		if err := s.notAbove(g.Permissions, aboveGroup); err != nil {
+			return err
+		}
 		if err := s.nameTaken(req.Name, g.ID); err != nil {
 			return err
 		}
 		set := req.set()
 		if err := s.mayAdd(g.set(), set); err != nil {
 			return err
+		}
+		// A group's change reaches its members: one who holds more than the actor must not
+		// be changed that way either.
+		for _, p := range s.staff {
+			if p.GroupID == g.ID && !p.Owner && !slices.Equal(effective(set, p.Overrides).list(), p.Permissions) {
+				if err := s.notAbove(p.Permissions, aboveMember); err != nil {
+					return err
+				}
+			}
 		}
 		if req.Name == g.Name && maps.Equal(set, g.set()) {
 			return nil
@@ -923,12 +1020,11 @@ func (m *Manager) consoleDeleteGroup(w http.ResponseWriter, r *http.Request, who
 		if g.ID == 0 {
 			return refuse(http.StatusNotFound, "That group does not exist.")
 		}
-		if n := len(s.members(g.ID)); n > 0 {
-			who := "1 person"
-			if n > 1 {
-				who = strconv.Itoa(n) + " people"
-			}
-			return refuse(http.StatusConflict, "This group still has "+who+". Move them to another group, or to no group, first.")
+		if err := s.notAbove(g.Permissions, aboveGroup); err != nil {
+			return err
+		}
+		if members := s.members(g.ID); len(members) > 0 {
+			return staffRefusal{status: http.StatusConflict, msg: "Move these people to another group first", people: members}
 		}
 		// The owner is never in a group; a row that says so anyway is cleared, not counted.
 		if _, err := s.tx.ExecContext(s.ctx, `UPDATE console_staff SET group_id = NULL WHERE group_id = ?`, g.ID); err != nil {
