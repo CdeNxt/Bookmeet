@@ -19,6 +19,7 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
   Light and dark follow the device. `/privacy/` and `/terms/` redirect to the address without
   the slash. The legal wording is in `internal/handler/legal/`, word for word as drafted; the
   date line reads "(date set at release)" until `legalUpdated` is set.
+- **Small Privacy and Terms links under the sign-in form.**
 
 ### Changed
 - **`/` no longer redirects to the admin.** The admin is at `/admin/`, which the new pages'

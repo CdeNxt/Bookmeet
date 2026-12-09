@@ -41,10 +41,10 @@ a:focus-visible{outline:2px solid var(--focus);outline-offset:3px;border-radius:
 /* Privacy and terms: a calm document. About 70 characters a line; the one table may use
    the whole column. */
 .legal{padding-top:clamp(40px,7vw,72px);overflow-wrap:break-word}
-.legal>*{max-width:33em}
+.legal>*{max-width:32em}
 .legal h1{margin:0 0 8px;color:var(--hero);font-size:clamp(32px,5vw,44px);font-weight:500;line-height:1.12;letter-spacing:-.04em}
 .legal h1+p{color:var(--muted);margin-bottom:2em}
-.legal h2{margin:56px 0 16px;padding-top:32px;border-top:1px solid var(--line);color:var(--hero);font-size:clamp(22px,3vw,26px);font-weight:550;line-height:1.28;letter-spacing:-.025em}
+.legal h2{max-width:none;margin:56px 0 16px;padding-top:32px;border-top:1px solid var(--line);color:var(--hero);font-size:clamp(22px,3vw,26px);font-weight:550;line-height:1.28;letter-spacing:-.025em}
 .legal h3{margin:36px 0 10px;color:var(--hero);font-size:18px;font-weight:600;line-height:1.4}
 .legal :is(h1,h2,h3){scroll-margin-top:16px;text-wrap:balance}
 .legal p{margin-block:0 1.1em;line-height:1.65}
@@ -64,7 +64,7 @@ a:focus-visible{outline:2px solid var(--focus);outline-offset:3px;border-radius:
 .foot nav a:hover,.foot nav a[aria-current]{color:var(--text);text-decoration:underline}
 
 @media (max-width:700px){
-  body{font-size:16px}
+  body,.foot{font-size:16px}
   .logo{width:167px;height:21px}
   .row{grid-template-columns:minmax(0,1fr);padding-block:26px}
   .button{flex:1 1 12rem}
