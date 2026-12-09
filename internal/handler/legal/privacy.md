@@ -15,8 +15,8 @@ It also covers anyone who visits bookmeet.date or writes to us.
 ## The short version
 - We use your information to run scheduling for you, and for nothing else.
 - We do not sell your information, use it for advertising, or let anyone use it to train AI models.
-- Google data (your calendar and, if you choose, your contacts) is used only for the BookMeet features you can see, and we follow Google's Limited Use rules.
-- You can disconnect your calendar or contacts at any time, and ask us to export or delete your data.
+- Google data (your calendar and, if you choose, Gmail sending) is used only for the BookMeet features you can see, and we follow Google's Limited Use rules.
+- You can disconnect your calendar or Gmail at any time, and ask us to export or delete your data.
 
 ## Our role
 - **Account holders' own information, and visitors' information**: Tokamak Labs decides how it is used. In data protection terms we are the "controller".
@@ -61,9 +61,8 @@ This section describes exactly how BookMeet accesses, uses, stores and shares da
 | Google sign-in (your name, email address and profile picture) | When you choose "Sign in with Google"                                                | To create your account and sign you in.                                                                                                                                                                                                                                                                                                                                         |
 | Google Calendar (`calendar`)                                  | When you connect your calendar                                                       | To check when you are busy so only free times are offered; to add, update and cancel the meetings booked through BookMeet; to notice when you move or delete a booked meeting in your calendar so BookMeet stays in step; to show your own calendar, including event names, to you on BookMeet's calendar card; and to build your people list from the guests of your meetings. |
 | Gmail: send only (`gmail.send`)                               | Only if you switch on "Send from my Gmail"                                           | To send your guests' confirmation, reschedule and cancellation emails from your own address. BookMeet cannot read, search or delete your email.                                                                                                                                                                                                                                 |
-| Google Contacts, read only (`contacts.readonly`), coming soon | Only if you choose "Let BookMeet know your contacts", once this feature is available | To copy the names, email addresses, phone numbers and companies of your contacts into your private people list, so that you or your AI app can book someone by name. Refreshed daily and when you ask.                                                                                                                                                                          |
 
-**What we store.** Your calendar access keys, encrypted. The bookings BookMeet itself made. Your synced contacts, if you turned that on. We do **not** keep copies of your calendar event names, descriptions or other event details; they are read when needed to show you your calendar and then discarded. One exception: if you use the BookMeet assistant in Telegram and a booking clashes with your calendar, the names of the clashing events are shown to you in that chat and kept briefly with the draft. Other calendars you connect (for example iCloud or Fastmail through CalDAV) are handled the same way.
+**What we store.** Your calendar access keys, encrypted. The bookings BookMeet itself made. We do **not** keep copies of your calendar event names, descriptions or other event details; they are read when needed to show you your calendar and then discarded. One exception: if you use the BookMeet assistant in Telegram and a booking clashes with your calendar, the names of the clashing events are shown to you in that chat and kept briefly with the draft. Other calendars you connect (for example iCloud or Fastmail through CalDAV) are handled the same way.
 
 **Who sees it.** Only you, and the people you choose to share with through BookMeet's features (for example, your guests see the times you offer, never your other meetings). When you use BookMeet inside an AI app such as Claude or ChatGPT, the AI model receives your free and busy times and the bookings BookMeet made for you (such as the meeting type and the guest's name), not the names or details of your other meetings; the names of your meetings appear only on the calendar card shown to you.
 
@@ -76,7 +75,7 @@ This section describes exactly how BookMeet accesses, uses, stores and shares da
 
 **Limited Use.** BookMeet's use and transfer to any other app of information received from Google APIs will adhere to the [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy), including the Limited Use requirements.
 
-**Your control.** You can disconnect your calendar, Gmail or contacts in BookMeet's settings at any time. Disconnecting contacts deletes the contacts BookMeet synced. You can also remove BookMeet's access from your [Google Account permissions page](https://myaccount.google.com/permissions).
+**Your control.** You can disconnect your calendar or Gmail in BookMeet's settings at any time. You can also remove BookMeet's access from your [Google Account permissions page](https://myaccount.google.com/permissions).
 
 ## How we use information
 - To run scheduling: offer times, book, confirm, reschedule and cancel meetings, and send the related emails, reminders and notifications.
@@ -84,7 +83,7 @@ This section describes exactly how BookMeet accesses, uses, stores and shares da
 - To work out drive times for in-person meetings.
 - To sign you in, keep accounts separate and secure, prevent abuse and fix problems.
 - To apply your plan and its limits, and to bill you if you are on a paid plan.
-- To support you when you ask for help (see "Support access" below).
+- To support you and keep your account working.
 - To understand, in aggregate, how BookMeet is used so we can improve it. We do this without guests' details or the content of your meetings.
 
 We do not sell personal information, and we do not use it for advertising.
@@ -93,7 +92,7 @@ We do not sell personal information, and we do not use it for advertising.
 If you are in the European Economic Area, the UK or Switzerland, the law asks us to name our reason for each use:
 - **Running BookMeet for you** (your account, bookings, emails, connections you turn on, support you ask for): to perform our contract with you.
 - **Handling a guest's booking**: the account holder's and our legitimate interest in arranging the meeting the guest asked for.
-- **Optional connections** (Gmail sending, contacts, Telegram): your consent, which you can withdraw at any time by disconnecting.
+- **Optional connections** (Gmail sending, Telegram): your consent, which you can withdraw at any time by disconnecting.
 - **Security, preventing abuse, fixing faults and improving BookMeet in aggregate**: our legitimate interest in a safe, working service.
 - **Meeting legal duties** (for example answering a lawful request or keeping required records): legal obligation.
 
@@ -132,19 +131,13 @@ We use service providers in these categories, each only for its part of running 
 - messaging you connect;
 - payments, once paid plans launch.
 
-**Google** receives data as described in "Google user data" above, and provides sign-in, Calendar, Gmail sending, Contacts (coming soon), Google Meet links, address suggestions and drive times (including from your home address if you entered one), and web fonts (your browser contacts Google to load them).
+**Google** receives data as described in "Google user data" above, and provides sign-in, Calendar, Gmail sending, Google Meet links, address suggestions and drive times (including from your home address if you entered one), and web fonts (your browser contacts Google to load them).
 
 A current list of the providers we use is available on request at support@bookmeet.date.
-
-## Support access
-To help set up or fix your account, BookMeet's operator can access it for a limited time, only when you ask for help or agree, and every access is logged. The operator cannot see your passwords or read your calendar or email.
-
-Separately, the operator can see basic account details, such as members' names, email addresses and roles, to run the service.
 
 ## How long we keep information
 We keep information as long as reasonably needed for the purposes we collected it for, to meet our contractual and legal duties, and for as long as legal claims could be brought or defended.
 - **Account data and bookings**: while your account is open. After you close your account, we delete its data within a reasonable time; copies in backups are removed as those backups expire.
-- **Synced contacts**: until you disconnect contacts or close your account.
 - **Technical logs**: for a short time.
 - **Guests**: a guest's booking details are kept in the account holder's account as above. Guests can ask the account holder, or us, to delete them.
 - **Support emails**: as long as needed to help you.
@@ -152,7 +145,7 @@ We keep information as long as reasonably needed for the purposes we collected i
 
 ## Your choices and rights
 - Update your own account details at any time in BookMeet's settings.
-- Disconnect any connection (calendar, Gmail, contacts, AI apps, Telegram) at any time.
+- Disconnect any connection (calendar, Gmail, AI apps, Telegram) at any time.
 - Ask for a copy of your data, a correction, or deletion.
 - Depending on where you live (for example the EU, UK or California), you may have further rights: to know what we hold and how we use it, to get it in a portable format, to object to or restrict some uses, to withdraw consent, and to complain to a data protection authority. We honour these requests wherever you live.
 - To make a request, email support@bookmeet.date. We reply within the time the law allows.
@@ -167,7 +160,7 @@ BookMeet uses only the cookie that keeps you signed in and the stored light or d
 
 ## Security
 - We use reasonable technical and organisational measures to protect your information. Access keys for your calendar and other connections are encrypted.
-- Access by the operator is limited and logged (see "Support access").
+- Access by our staff is limited to what is needed to run and support the service, and is logged.
 - No system is perfectly secure, and we cannot promise your information will never be accessed, changed or lost. If a breach affects your information, we will tell you as the law requires.
 - Your part: use a strong password you don't use elsewhere, keep your sign-in to yourself, and tell us at once at support@bookmeet.date if you think someone else has used your account. We are not responsible for a lost or stolen password, or for what someone does in your account with a password they should not have.
 
@@ -176,7 +169,7 @@ BookMeet is run from the United States, and our servers and backups are in the U
 
 ## Notice for California residents
 This section adds what California law (the CCPA, as amended by the CPRA) asks us to tell California residents. It covers the last 12 months.
-- **What we collect**, by the law's categories: identifiers (such as name, email address, phone number, IP address and account ID); customer records (such as name, phone number and any addresses you type); commercial information (your plan and your bookings); internet activity (server logs and usage records); and, once contacts sync is available, professional information (the company names of your contacts). We do not collect your device's location.
+- **What we collect**, by the law's categories: identifiers (such as name, email address, phone number, IP address and account ID); customer records (such as name, phone number and any addresses you type); commercial information (your plan and your bookings); and internet activity (server logs and usage records). We do not collect your device's location.
 - **Sensitive information**: your sign-in details (email address with a password or Google sign-in). We use them only to sign you in and keep your account secure.
 - **Where it comes from**: you, your guests or the account holder you book with, the services you connect, and your device or browser.
 - **Why**: the uses listed in "How we use information".

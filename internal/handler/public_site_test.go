@@ -226,6 +226,32 @@ func TestPublicSite_terms(t *testing.T) {
 	}
 }
 
+// Google Contacts is not offered (owner's decision, J 2026-12-08): neither legal page names it,
+// while Gmail sending, which is built, stays on the privacy page.
+func TestPublicSite_noGoogleContacts(t *testing.T) {
+	for _, path := range []string{"/privacy", "/terms"} {
+		_, body := siteGet(t, path)
+		words := siteWords(body)
+		for _, gone := range []string{"Contacts", "contacts.readonly", "synced contacts", "your contacts", "contacts sync", "know your contacts"} {
+			if strings.Contains(words, gone) || strings.Contains(body, gone) {
+				t.Errorf("%s still mentions %q", path, gone)
+			}
+		}
+	}
+	_, body := siteGet(t, "/privacy")
+	words := siteWords(body)
+	for _, want := range []string{
+		"Gmail: send only",
+		"gmail.send",
+		"Send from my Gmail",
+		"Gmail sending, Google Meet links",
+	} {
+		if !strings.Contains(words, want) {
+			t.Errorf("privacy lost the Gmail sending line %q", want)
+		}
+	}
+}
+
 // No postal address anywhere (the owner's decision): the state alone is not one.
 func TestPublicSite_noPostalAddress(t *testing.T) {
 	address := regexp.MustCompile(`(?i)\b\d{1,6}\s+(\w+\.?\s+){0,3}(street|st\.|avenue|ave\b|road|rd\.|boulevard|blvd|drive|lane|court|suite|way\b)|p\.?\s?o\.?\s+box|\b(california|CA)\s+\d{5}\b`)

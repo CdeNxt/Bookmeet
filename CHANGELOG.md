@@ -18,7 +18,8 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
   Written in full on the server: no script, no cookie, nothing loaded from another site.
   Light and dark follow the device. `/privacy/` and `/terms/` redirect to the address without
   the slash. The legal wording is in `internal/handler/legal/`, word for word as drafted; the
-  date line reads "(date set at release)" until `legalUpdated` is set.
+  date line reads "(date set at release)" until `legalUpdated` is set. Google Contacts is not
+  named on either page (J, 2026-12-08): it is not built, so the pages ask for no such permission.
 - **Small Privacy and Terms links under the sign-in form.**
 
 ### Changed
