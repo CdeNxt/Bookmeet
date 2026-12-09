@@ -78,3 +78,6 @@ __pycache__/
 # Local test lab for the booking assistant (cmd/lab): its database, the model details
 # entered on the lab page, scenario files and run transcripts. Never shared.
 /.lab/
+
+# Scratch files the OpenClaw agent runner writes into the checkout it works in.
+/.openclaw/
