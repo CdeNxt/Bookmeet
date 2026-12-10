@@ -149,6 +149,7 @@ func (h *Handler) GetBranding(w http.ResponseWriter, r *http.Request) {
 		"booking_effect":      b.BookingEffect,
 		"cancel_effect":       b.CancelEffect,
 		"business_name":       b.BusinessName,
+		"logo_shown":          h.LogoAllowed(r.Context()), // false on Free: kept, not shown to guests
 		"logo_url":            b.LogoURL,
 		"logo_height":         b.LogoHeight,
 		"logo_opacity":        b.LogoOpacity,

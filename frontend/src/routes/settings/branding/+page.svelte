@@ -26,6 +26,7 @@
         cancel_effect: string;
         business_name: string;
 		logo_url: string;
+		logo_shown?: boolean;
 		logo_height: number;
 		logo_opacity: number;
 		banner_url: string;
@@ -59,6 +60,7 @@
     let cancelEffect = $state('sad');
     let businessName = $state('');
 	let logoUrl = $state('');
+	let logoShown = $state(true); // false on Free: the logo is kept, not shown to guests
 	let logoHeight = $state(28);
 	let logoOpacity = $state(100);
 	let bannerUrl = $state('');
@@ -108,6 +110,7 @@
         bookingEffect = b.booking_effect ?? 'both';
         cancelEffect = b.cancel_effect ?? 'sad';
         businessName = b.business_name ?? '';
+		logoShown = b.logo_shown ?? true;
 		logoUrl = b.logo_url ?? '';
 		logoHeight = b.logo_height || 28;
 		logoOpacity = b.logo_opacity || 100;
@@ -284,6 +287,9 @@
 						</div>
 						<Button type="button" variant="ghost" size="sm" onclick={removeLogo} class="text-destructive hover:text-destructive">Remove logo</Button>
 					</div>
+					{#if !logoShown}
+						<p data-testid="logo-pro-only" class="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-800 ring-1 ring-inset ring-amber-200 dark:bg-amber-950 dark:text-amber-200 dark:ring-amber-900">Your own logo shows to guests on the Pro plan. On Free it is kept here, and guests see your business name instead.</p>
+					{/if}
 				{/if}
 
 				<p class="text-xs text-muted-foreground">

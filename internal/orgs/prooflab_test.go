@@ -20,16 +20,51 @@ package orgs
 //	                                  shows exactly what the AI app is told
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"html"
+	"image"
+	"image/color"
+	"image/png"
+	"mime/multipart"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/calnode/calnode/internal/i18n"
+	"github.com/calnode/calnode/internal/mailer"
 )
+
+// proofLogo uploads a plain stand-in logo for account 2, the way the branding page does.
+func proofLogo(t *testing.T, w *world, tn *tenant) {
+	img := image.NewRGBA(image.Rect(0, 0, 360, 90))
+	for x := 0; x < 360; x++ {
+		for y := 0; y < 90; y++ {
+			img.Set(x, y, color.RGBA{0xc2, 0x41, 0x0c, 0xff})
+		}
+	}
+	var pic bytes.Buffer
+	_ = png.Encode(&pic, img)
+	var body bytes.Buffer
+	mw := multipart.NewWriter(&body)
+	part, _ := mw.CreateFormFile("logo", "logo.png")
+	_, _ = part.Write(pic.Bytes())
+	_ = mw.Close()
+	r := httptest.NewRequest("POST", "http://example.test/v1/settings/branding/logo", &body)
+	r.Header.Set("Content-Type", mw.FormDataContentType())
+	r.Header.Set("Cookie", asSession(tn.session)["Cookie"])
+	r.RemoteAddr = "10.200.0.1:4000"
+	rec := httptest.NewRecorder()
+	w.h.ServeHTTP(rec, r)
+	if rec.Code >= 300 {
+		t.Logf("proof lab: logo upload %d %s (shots will have no logo)", rec.Code, rec.Body)
+	}
+}
 
 func TestProofLab(t *testing.T) {
 	port, _ := strconv.Atoi(os.Getenv("PROOFLAB_PORT"))
@@ -44,6 +79,7 @@ func TestProofLab(t *testing.T) {
 		}
 	}
 	made := 10
+	proofLogo(t, w, two)
 
 	app := http.NewServeMux()
 	app.HandleFunc("/prooflab/plan", func(rw http.ResponseWriter, r *http.Request) {
@@ -78,10 +114,38 @@ func TestProofLab(t *testing.T) {
 		fmt.Fprintf(rw, toolPage, html.EscapeString(fmt.Sprintf("create_personal_link for \"Guest %d\"", made)),
 			html.EscapeString(strings.Join(said, "\n\n")), html.EscapeString(string(raw)), w.activeLinks(two.id))
 	})
+	// A guest email as rendered (confirmation), in the language asked for.
+	app.HandleFunc("/prooflab/email", func(rw http.ResponseWriter, r *http.Request) {
+		start := time.Now().UTC().AddDate(0, 0, 5).Truncate(time.Hour)
+		d := mailer.BookingData{BookingID: "proof-1", EventTypeName: "Intro call", EventTypeSlug: two.slug,
+			HostName: "Bravo Owner", OrganizerName: "Alex Guest", OrganizerEmail: "alex@example.com",
+			OrganizerTimezone: "America/Los_Angeles", StartAt: start, EndAt: start.Add(30 * time.Minute),
+			ManageURL: "https://example.test/manage/proof", BaseURL: "https://example.test", BrandName: "Bravo",
+			Locale: i18n.Get(r.URL.Query().Get("lang"))}
+		_, text, page, _ := mailer.RenderBody("confirmation", d)
+		rw.Header().Set("Content-Type", "text/html; charset=utf-8")
+		if r.URL.Query().Get("part") == "text" {
+			fmt.Fprintf(rw, `<!doctype html><meta name="viewport" content="width=device-width"><pre style="font:14px/1.5 ui-monospace,monospace;white-space:pre-wrap;padding:16px">%s</pre>`, html.EscapeString(text))
+			return
+		}
+		_, _ = rw.Write([]byte(page))
+	})
+	// The embed widget on a stand-in outside page.
+	app.HandleFunc("/prooflab/embed", func(rw http.ResponseWriter, r *http.Request) {
+		rw.Header().Set("Content-Type", "text/html; charset=utf-8")
+		fmt.Fprintf(rw, `<!doctype html><meta name="viewport" content="width=device-width"><body style="margin:0;padding:16px;font-family:system-ui"><p>An outside website with the BookMeet widget:</p><script src="/embed.js"></script><calnode-booking slug="%s"></calnode-booking></body>`, html.EscapeString(two.slug))
+	})
+	app.HandleFunc("/prooflab/paths", func(rw http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(rw).Encode(map[string]string{"link": "/i/" + two.linkToken, "manage": "/manage/" + two.manageToken,
+			"person": "/u/" + two.handle, "book": "/book/" + two.slug})
+	})
 	// Everything else is the customer app, as account 2's owner.
 	app.Handle("/", http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		r.Host = "example.test"
-		r.Header.Set("Cookie", asSession(two.session)["Cookie"])
+		// Signed in for the app; guest pages are seen as a guest sees them.
+		if strings.HasPrefix(r.URL.Path, "/admin") || strings.HasPrefix(r.URL.Path, "/v1/") && !strings.HasPrefix(r.URL.Path, "/v1/public") {
+			r.Header.Set("Cookie", asSession(two.session)["Cookie"])
+		}
 		w.h.ServeHTTP(rw, r)
 	}))
 	door := http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
