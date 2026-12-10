@@ -30,13 +30,13 @@ var manageTmpl = template.Must(template.Must(template.New("manage").Funcs(templa
 }).Parse(sharedPartialsSrc)).Parse(manageTmplSrc))
 
 type managePageData struct {
-	GroupTimes      bool
-	PublicTheme     string
-	PublicCopyJSON  string
-	PublicSkinHTML  template.HTML
-	BookingEffect   string
-	CancelEffect    string
-	ExperienceJS    template.JS
+	GroupTimes     bool
+	PublicTheme    string
+	PublicCopyJSON string
+	PublicSkinHTML template.HTML
+	BookingEffect  string
+	CancelEffect   string
+	ExperienceJS   template.JS
 
 	AccentColor      string
 	AccentForeground string

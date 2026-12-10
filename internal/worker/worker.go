@@ -38,7 +38,7 @@ type Worker struct {
 	// logoAllowed says whether the account's own logo may show in its emails (Pro only).
 	// Nil: always.
 	logoAllowed func(context.Context) bool
-	done       chan struct{}
+	done        chan struct{}
 }
 
 // RegisterHandler registers a processor for a custom job type whose logic lives outside this

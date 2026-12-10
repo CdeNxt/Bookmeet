@@ -49,13 +49,13 @@ type bookQuestion struct {
 }
 
 type bookPageData struct {
-	GroupTimes      bool
-	PublicTheme     string
-	PublicCopyJSON  string
-	PublicSkinHTML  template.HTML
-	BookingEffect   string
-	CancelEffect    string
-	ExperienceJS    template.JS
+	GroupTimes     bool
+	PublicTheme    string
+	PublicCopyJSON string
+	PublicSkinHTML template.HTML
+	BookingEffect  string
+	CancelEffect   string
+	ExperienceJS   template.JS
 
 	PhoneChoice      bool
 	InPersonChoice   bool

@@ -34,12 +34,12 @@ type directoryMember struct {
 }
 
 type directoryPageData struct {
-	PublicTheme     string
-	PublicCopyJSON  string
-	PublicSkinHTML  template.HTML
-	BookingEffect   string
-	CancelEffect    string
-	ExperienceJS    template.JS
+	PublicTheme    string
+	PublicCopyJSON string
+	PublicSkinHTML template.HTML
+	BookingEffect  string
+	CancelEffect   string
+	ExperienceJS   template.JS
 
 	Locale    string
 	Title     string

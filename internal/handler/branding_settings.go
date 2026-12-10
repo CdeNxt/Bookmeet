@@ -169,23 +169,23 @@ func (h *Handler) PatchBranding(w http.ResponseWriter, r *http.Request) {
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 8<<10)
 	var req struct {
-		EmailHeader     *string            `json:"email_header"`
-		GroupTimes      *bool              `json:"group_times"`
-		PublicTheme     *string            `json:"public_theme"`
-		GlassTint       *int               `json:"glass_tint"`
-		PublicCopy      *map[string]string `json:"public_copy"`
-		BookingEffect   *string            `json:"booking_effect"`
-		CancelEffect    *string            `json:"cancel_effect"`
+		EmailHeader   *string            `json:"email_header"`
+		GroupTimes    *bool              `json:"group_times"`
+		PublicTheme   *string            `json:"public_theme"`
+		GlassTint     *int               `json:"glass_tint"`
+		PublicCopy    *map[string]string `json:"public_copy"`
+		BookingEffect *string            `json:"booking_effect"`
+		CancelEffect  *string            `json:"cancel_effect"`
 		// Still accepted from older clients and stored, but nothing reads it: "Powered by
 		// BookMeet" shows on every guest page (spec step 2).
-		HideAttribution *bool              `json:"hide_attribution"`
-		BusinessName    string             `json:"business_name"`
-		LogoHeight      int                `json:"logo_height"`
-		LogoOpacity     int                `json:"logo_opacity"`
-		BannerOpacity   int                `json:"banner_opacity"`
-		PrivacyURL      string             `json:"privacy_url"`
-		TermsURL        string             `json:"terms_url"`
-		FallbackLocale  string             `json:"fallback_locale"`
+		HideAttribution *bool  `json:"hide_attribution"`
+		BusinessName    string `json:"business_name"`
+		LogoHeight      int    `json:"logo_height"`
+		LogoOpacity     int    `json:"logo_opacity"`
+		BannerOpacity   int    `json:"banner_opacity"`
+		PrivacyURL      string `json:"privacy_url"`
+		TermsURL        string `json:"terms_url"`
+		FallbackLocale  string `json:"fallback_locale"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		h.writeError(w, http.StatusBadRequest, "invalid JSON")
