@@ -241,6 +241,10 @@
 		</div>
 	</dl>
 
+	{#if customer.plan}
+		{@render planSection(customer.plan)}
+	{/if}
+
 	{#if notice}
 		<div
 			class={notice.kind === 'done'
@@ -339,11 +343,11 @@
 		{/each}
 	</div>
 
-	{#if customer.plan}
-		{@const p = customer.plan}
-		<h2 class="mb-1 mt-10 text-sm font-semibold uppercase tracking-wide text-muted-foreground">Plan and limits</h2>
+	<!-- Plan and limits: drawn under the account's summary, near the top. -->
+	{#snippet planSection(p: AccountPlan)}
+		<h2 class="mb-1 text-sm font-semibold uppercase tracking-wide text-muted-foreground">Plan and limits</h2>
 		<p class="mb-3 text-sm text-muted-foreground">{planSource(p)}</p>
-		<section class="rounded-lg border bg-card" aria-label="Plan and limits" data-testid="console-plan">
+		<section class="mb-8 rounded-lg border bg-card" aria-label="Plan and limits" data-testid="console-plan">
 			<dl class="grid gap-x-6 gap-y-3 border-b p-4 text-sm sm:grid-cols-3">
 				<div>
 					<dt class="text-xs text-muted-foreground">Plan now</dt>
@@ -405,7 +409,7 @@
 				</form>
 			{/if}
 		</section>
-	{/if}
+	{/snippet}
 
 	{#if customer.account}
 		<h2 class="mb-1 mt-10 text-sm font-semibold uppercase tracking-wide text-muted-foreground">Features for the whole account</h2>

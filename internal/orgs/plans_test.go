@@ -47,7 +47,7 @@ func (w *world) activeLinks(org int64) int {
 	return n
 }
 
-const freeLinkWords = "the most the Free plan allows"
+const freeLinkWords = "the Free plan allows"
 
 // The first time plans are deployed, every account there already is becomes Pro, recorded;
 // one made afterwards is Free. It happens once.
@@ -152,6 +152,17 @@ func TestPlans_freeAccountsEleventhLink(t *testing.T) {
 	if n := w.activeLinks(two.id); n != 10 {
 		t.Fatalf("active after the refusal = %d; want 10", n)
 	}
+	// The AI app is told the sentence and nothing else.
+	_, out, _ := w.rpc(two.apiKey, "tools/call", map[string]any{"name": "create_personal_link", "arguments": map[string]any{
+		"guest_name": two.secret + " guest 11b", "event_type": two.slug,
+		"windows": []map[string]any{{"date": time.Now().UTC().AddDate(0, 0, 5).Format("2006-01-02"), "start": "10:00", "end": "12:00"}},
+	}})
+	result, _ := out["result"].(map[string]any)
+	content, _ := result["content"].([]any)
+	const sentence = "No link was made: you have 10 active personal links, the most the Free plan allows. Cancel one, or wait until one is booked or runs out, then try again."
+	if len(content) != 1 || content[0].(map[string]any)["text"] != sentence {
+		t.Errorf("the AI app was told %v; want exactly %q", content, sentence)
+	}
 	// Replacing one of the ten at the limit still works: it is not one more.
 	if res := w.tool(two.apiKey, "create_personal_link", map[string]any{
 		"guest_name": two.secret + " friend", "event_type": two.slug, "replaces_link_id": two.linkID,
@@ -173,8 +184,9 @@ func TestPlans_freeAccountsEleventhLink(t *testing.T) {
 	if rec := w.console("PUT", "/v1/console/customers/2/plan", map[string]any{"override": "free"}); rec.Code != http.StatusOK {
 		t.Fatalf("set Free = %d %s", rec.Code, rec.Body)
 	}
-	if res := w.newLink(two, 13); !res.isError || !strings.Contains(res.text, freeLinkWords) {
-		t.Errorf("Free again, 13th: %s; want refused", res.text)
+	// Told what it really has, not the limit.
+	if res := w.newLink(two, 13); !res.isError || !strings.Contains(res.text, "you have 12 active personal links, and the Free plan allows 10.") {
+		t.Errorf("Free again, 13th: %s; want refused, counting the 12 it has", res.text)
 	}
 	if n := w.activeLinks(two.id); n != 12 {
 		t.Errorf("active after going back to Free = %d; want all 12 kept", n)

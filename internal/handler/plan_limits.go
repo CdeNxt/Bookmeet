@@ -56,15 +56,28 @@ func (h *Handler) Usage(ctx context.Context) (PlanUsage, error) {
 // linkLimitWords is the plain sentence for a new link refused by the plan. It names no
 // price and no button: an AI app shows it as it is (ChatGPT may not sell inside the app),
 // and the web app adds its own Upgrade button next to it once payment exists.
+// It counts what the account really has: one moved down a plan can have more than it allows.
 func (h *Handler) linkLimitWords(ctx context.Context) string {
 	p := h.planNow(ctx)
-	return fmt.Sprintf("No link was made: you have %d active personal links, the most the %s plan allows. "+
-		"Cancel one, or wait until one is booked or runs out, then try again.", p.Limits.ActiveLinks, p.Plan.Label())
+	max := p.Limits.ActiveLinks
+	n, err := h.personalLinks().CountActive(ctx)
+	if err != nil || n <= max {
+		return fmt.Sprintf("No link was made: you have %d active personal links, the most the %s plan allows. "+
+			"Cancel one, or wait until one is booked or runs out, then try again.", max, p.Plan.Label())
+	}
+	return fmt.Sprintf("No link was made: you have %d active personal links, and the %s plan allows %d. "+
+		"Those keep working; a new one can be made once fewer than %d are active.", n, p.Plan.Label(), max, max)
 }
 
 // calendarLimitWords is the plain sentence for a calendar connection refused by the plan.
 func (h *Handler) calendarLimitWords(ctx context.Context) string {
 	p := h.planNow(ctx)
+	var n int
+	_ = h.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM calendar_connections`).Scan(&n)
+	if p.Limits.Calendars == 1 && n > 1 {
+		return fmt.Sprintf("The %s plan connects one calendar account, and %d are connected. "+
+			"They keep working; to connect another, disconnect until one is left.", p.Plan.Label(), n)
+	}
 	if p.Limits.Calendars == 1 {
 		return fmt.Sprintf("The %s plan connects one calendar account, and one is already connected. "+
 			"To use a different one, disconnect the current one first.", p.Plan.Label())

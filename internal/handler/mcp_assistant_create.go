@@ -639,7 +639,7 @@ func (h *Handler) mcpCreatePersonalLink(ctx context.Context, req *mcp.CallToolRe
 	switch {
 	case errors.Is(err, personallink.ErrLimit):
 		words := h.linkLimitWords(ctx)
-		return nil, createPersonalLinkOut{}, ownerRefusal(ctx, words, fmt.Errorf("%s Tell the owner exactly this; do not try again", words))
+		return nil, createPersonalLinkOut{}, ownerRefusal(ctx, words, errors.New(words)) // the sentence only (spec, step 1)
 	case errors.Is(err, personallink.ErrNotFound):
 		return nil, createPersonalLinkOut{}, fmt.Errorf("no personal link with id %q to replace. Call list_personal_links to find it", replaces)
 	case errors.Is(err, personallink.ErrNotBookable):
