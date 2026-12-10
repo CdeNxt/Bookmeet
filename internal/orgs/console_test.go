@@ -247,9 +247,10 @@ func TestConsole_isNotInTheCustomerApp(t *testing.T) {
 // ownInventory is every route the manager itself serves on the public listener, and what
 // its credential is. A route added to ownRoutes without a line here fails.
 var ownInventory = map[string]string{
-	"GET /join/{token}":  "an unused invitation's link",
-	"POST /join/{token}": "an unused invitation's link",
-	"GET /support/enter": "a one-time code the console made for a Sign in as session",
+	"GET /join/{token}":          "an unused invitation's link",
+	"POST /join/{token}":         "an unused invitation's link",
+	"GET /support/enter":         "a one-time code the console made for a Sign in as session",
+	"POST " + BillingWebhookPath: "Stripe's signature with BookMeet's webhook signing secret; acts only on BookMeet's prices",
 }
 
 func TestOwnRoutes_inventory(t *testing.T) {

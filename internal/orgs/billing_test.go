@@ -34,10 +34,14 @@ type fakeStripe struct {
 	subs     map[string]map[string]any
 	forms    []map[string]string
 	n        int
+	// checkoutBase is where Checkout's page is said to be (the proof lab serves its own).
+	checkoutBase string
+	success      map[string]string // session id -> its success_url
 }
 
 func newFakeStripe(t *testing.T) (*fakeStripe, *httptest.Server) {
-	f := &fakeStripe{sessions: map[string]map[string]any{}, subs: map[string]map[string]any{}}
+	f := &fakeStripe{sessions: map[string]map[string]any{}, subs: map[string]map[string]any{},
+		checkoutBase: "https://checkout.stripe.test/", success: map[string]string{}}
 	srv := httptest.NewServer(http.HandlerFunc(f.serve))
 	t.Cleanup(srv.Close)
 	return f, srv
@@ -57,7 +61,8 @@ func (f *fakeStripe) serve(w http.ResponseWriter, r *http.Request) {
 		f.forms = append(f.forms, form)
 		f.n++
 		id := fmt.Sprintf("cs_test_%d", f.n)
-		f.sessions[id] = map[string]any{"id": id, "mode": "subscription", "url": "https://checkout.stripe.test/" + id,
+		f.success[id] = form["success_url"]
+		f.sessions[id] = map[string]any{"id": id, "mode": "subscription", "url": f.checkoutBase + id,
 			"client_reference_id": form["client_reference_id"],
 			"metadata":            map[string]string{"app": form["metadata[app]"], "org_id": form["metadata[org_id]"]},
 			"price":               form["line_items[0][price]"]}

@@ -11,6 +11,19 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ## [Unreleased]
 
+## [Bookmeet 1.63.0] - 2026-12-10
+
+### Added
+- **Paying for Pro, in Stripe test mode.** Settings → Plan (hosted accounts, admins) shows the
+  plan and what the account uses, with Upgrade at $12 a month or $120 a year through Stripe
+  Checkout, and Manage billing through Stripe's portal. The calendar limit sentence gains an
+  Upgrade button. Back from Checkout, the server asks Stripe about the session, so Pro is
+  immediate; signed webhooks at `/v1/billing/stripe/webhook` keep it current after that.
+  Pro while the subscription is active, trialing or past due; Free otherwise. Cancelling
+  keeps Pro to the end of the paid period. The console's choice beats Stripe's. Only
+  BookMeet's prices and accounts are acted on, and each event once. A live key is refused.
+  Off until `BOOKMEET_BILLING_STRIPE_SECRET_KEY` and both price variables are set.
+
 ## [Bookmeet 1.62.0] - 2026-12-10
 
 ### Changed

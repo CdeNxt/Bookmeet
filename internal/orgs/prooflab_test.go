@@ -30,6 +30,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -71,8 +72,18 @@ func TestProofLab(t *testing.T) {
 	if port == 0 {
 		t.Skip("set PROOFLAB_PORT to run the proof lab")
 	}
+	// Billing on, against a stand-in Stripe whose Checkout page the lab serves (step 3).
+	t.Setenv("BOOKMEET_BILLING_STRIPE_SECRET_KEY", "sk_test_stand_in")
+	t.Setenv("BOOKMEET_BILLING_STRIPE_PRICE_PRO_MONTHLY", testPriceMonthly)
+	t.Setenv("BOOKMEET_BILLING_STRIPE_PRICE_PRO_YEARLY", testPriceYearly)
+	t.Setenv("BOOKMEET_BILLING_STRIPE_WEBHOOK_SECRET", testWebhookKey)
 	w, _, two := consoleWorld(t)
 	w.setPlan(two.id, "")
+	w.org(two.id).handler.SetHosted(true) // a customer on the shared service, as in production
+	stripeFake, stripeSrv := newFakeStripe(t)
+	w.m.bill.SetAPIBase(stripeSrv.URL)
+	stripeFake.checkoutBase = fmt.Sprintf("http://127.0.0.1:%d/prooflab/checkout/", port)
+	var lastSub string
 	for i := 2; i <= 10; i++ {
 		if res := w.newLink(two, i); res.isError {
 			t.Fatalf("link %d: %s", i, res.text)
@@ -84,9 +95,12 @@ func TestProofLab(t *testing.T) {
 	app := http.NewServeMux()
 	app.HandleFunc("/prooflab/plan", func(rw http.ResponseWriter, r *http.Request) {
 		to := r.URL.Query().Get("to")
-		if to != "free" && to != "pro" {
-			http.Error(rw, "to=free or to=pro", http.StatusBadRequest)
+		if to != "free" && to != "pro" && to != "none" {
+			http.Error(rw, "to=free, pro or none (follow payment)", http.StatusBadRequest)
 			return
+		}
+		if to == "none" {
+			to = ""
 		}
 		// Through the console, so it is recorded as a change made there would be.
 		rec := w.console("PUT", "/v1/console/customers/2/plan", map[string]any{"override": to, "note": "proof lab"})
@@ -113,6 +127,33 @@ func TestProofLab(t *testing.T) {
 		rw.Header().Set("Content-Type", "text/html; charset=utf-8")
 		fmt.Fprintf(rw, toolPage, html.EscapeString(fmt.Sprintf("create_personal_link for \"Guest %d\"", made)),
 			html.EscapeString(strings.Join(said, "\n\n")), html.EscapeString(string(raw)), w.activeLinks(two.id))
+	})
+	// The stand-in for Stripe's Checkout page: pay with a test card, then back to BookMeet.
+	app.HandleFunc("/prooflab/checkout/{id}", func(rw http.ResponseWriter, r *http.Request) {
+		id := r.PathValue("id")
+		if r.Method == "POST" {
+			lastSub = stripeFake.pay(id, "active")
+			back, _ := url.Parse(strings.Replace(stripeFake.success[id], "{CHECKOUT_SESSION_ID}", id, 1))
+			http.Redirect(rw, r, back.RequestURI(), http.StatusSeeOther) // to the lab's own address
+			return
+		}
+		rw.Header().Set("Content-Type", "text/html; charset=utf-8")
+		price := "$12.00 per month"
+		if stripeFake.sessions[id]["price"] == testPriceYearly {
+			price = "$120.00 per year"
+		}
+		fmt.Fprintf(rw, `<!doctype html><meta name="viewport" content="width=device-width"><body style="font-family:system-ui;margin:0;padding:24px;background:#f6f9fc"><p style="font-size:12px;color:#888;text-transform:uppercase">Stand-in for Stripe Checkout (test mode)</p><h1 style="font-size:20px">Subscribe to BookMeet Pro</h1><p style="font-size:28px;font-weight:600">%s</p><p>Card 4242 4242 4242 4242</p><form method="post"><button style="font-size:16px;padding:12px 20px;background:#635bff;color:#fff;border:0;border-radius:6px">Subscribe</button></form></body>`, html.EscapeString(price))
+	})
+	// Stripe moves the subscription and tells BookMeet with a signed webhook.
+	app.HandleFunc("/prooflab/stripe/state", func(rw http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		sub := stripeFake.set(lastSub, q.Get("status"), q.Get("cancel") == "1")
+		typ := "customer.subscription.updated"
+		if q.Get("status") == "canceled" {
+			typ = "customer.subscription.deleted"
+		}
+		code := w.webhook(fmt.Sprintf("evt_lab_%d", time.Now().UnixNano()), typ, sub)
+		fmt.Fprintf(rw, "webhook %s %s: %d; plan %s\n", typ, q.Get("status"), code, w.planName(two.id))
 	})
 	// Telegram for account 2 in one of the three states the pages show (spec step 4).
 	app.HandleFunc("/prooflab/telegram", func(rw http.ResponseWriter, r *http.Request) {
