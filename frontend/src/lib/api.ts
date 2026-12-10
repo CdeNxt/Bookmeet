@@ -211,6 +211,7 @@ export type CalendarStatus = {
 	providers?: string[]; // configured providers available to connect
 	connections?: CalendarConnection[]; // all connected calendars (many checked, one destination)
 	unconfigured_providers?: string[]; // providers Bookmeet supports but this instance has no credentials for
+	limit_reached?: string; // set when the account's plan has no room for another calendar account: the sentence to show
 };
 
 export type EmailSettings = {

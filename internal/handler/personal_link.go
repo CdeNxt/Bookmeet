@@ -28,7 +28,11 @@ var errOutsidePersonalLinkWindows = errors.New("that time is not one this link o
 // personalLinks returns the link store. It is built per call because the encryption key is
 // set after the handler is constructed; the service itself holds no state worth keeping.
 func (h *Handler) personalLinks() *personallink.Service {
-	return personallink.New(h.db, h.encKey)
+	s := personallink.New(h.db, h.encKey)
+	// The plan's limit on active links, asked by the store itself inside the transaction
+	// that would add one: every way of making a link goes through here.
+	s.SetLimit(func(ctx context.Context) int { return h.planNow(ctx).Limits.ActiveLinks })
+	return s
 }
 
 // personalLinkEventType returns the slug and length of the link's event type.
@@ -510,8 +514,10 @@ func (h *Handler) personalLinkTypes(ctx context.Context, l *personallink.Link) (
 	return out, rows.Err()
 }
 
-// personalLinksAllowed is the one entitlement check for personal links. In the beta every
-// account may make and use them; when plans exist, the plan is asked here and nowhere else.
+// personalLinksAllowed says whether an account may use personal links at all. Every plan
+// may: what a plan limits is how many are active at once, which the link store checks
+// when one would be added (personalLinks, plan_limits.go). A link already made keeps
+// working on any plan.
 func (h *Handler) personalLinksAllowed(_ context.Context, _ string) bool {
 	return true
 }
