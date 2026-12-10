@@ -176,7 +176,8 @@ func BuildHandler(ctx context.Context, cfg *config.Config, db *sql.DB, logger *s
 		if publicURL == "" {
 			publicURL = cfg.BaseURL
 		}
-		wrk := worker.New(db, whs, logger, worker.WithMailer(live), worker.WithPublicURL(publicURL))
+		wrk := worker.New(db, whs, logger, worker.WithMailer(live), worker.WithPublicURL(publicURL),
+			worker.WithLogoAllowed(h.LogoAllowed)) // own logo in reminders on Pro only
 		// Notetaker jobs live in the handler package (they need LLM/S3/encKey).
 		wrk.RegisterHandler("notetaker.transcribe", h.JobNotetakerTranscribe)
 		wrk.RegisterHandler("notetaker.summarize", h.JobNotetakerSummarize)

@@ -5,6 +5,35 @@ import (
 	"testing"
 )
 
+// The account's own logo shows to guests only on Pro. On Free it is kept, the owner still
+// sees it in settings, and it returns on upgrade.
+func TestPoweredBy_ownLogoOnlyOnPro(t *testing.T) {
+	w := newWorld(t)
+	two := w.tenants[2]
+	const logo = "/branding/logo?v=prooftest"
+	if _, err := w.org(two.id).db.Exec(`UPDATE server_settings SET logo_url = ? WHERE id = 1`, logo); err != nil {
+		t.Fatal(err)
+	}
+	shows := func() bool {
+		rec := w.do("GET", "/i/"+two.linkToken, nil, nil)
+		if rec.Code != 200 {
+			t.Fatalf("link page: %d", rec.Code)
+		}
+		return strings.Contains(rec.Body.String(), "v=prooftest")
+	}
+	w.setPlan(two.id, "free")
+	if shows() {
+		t.Error("Free: the account's own logo shows to guests")
+	}
+	if got := w.call(two, "GET", "/v1/settings/branding", nil)["logo_url"]; got == nil || !strings.Contains(got.(string), "v=prooftest") {
+		t.Errorf("Free: the owner's settings lost the logo: %v", got)
+	}
+	w.setPlan(two.id, "pro")
+	if !shows() {
+		t.Error("Pro: the account's own logo does not show")
+	}
+}
+
 // "Powered by BookMeet" (SPEC-settings-entitlements, step 2): on every guest page of a
 // hosted account, whatever hide_attribution says; pages under a secret address send no
 // Referer, and the link carries nothing of the page.
