@@ -85,6 +85,8 @@
 	let justConnected = $state(false);
 	// Google's page let them untick a Calendar permission, so nothing was connected.
 	let notAllowed = $state(false);
+	// Set when a connect attempt came back refused by the plan (?limit=calendars).
+	let limitRefused = $state(false);
 	let disconnectOpen = $state(false);
 	// The connection object, not its id: the id is recreated on every OAuth token refresh
 	// (which opening the calendar picker can trigger), so a stale one strands the request.
@@ -122,6 +124,7 @@
 		justConnected = $page.url.searchParams.get('connected') === 'true';
 		notAllowed = $page.url.searchParams.get('connected') === 'not_allowed';
 		zoomJustConnected = $page.url.searchParams.get('zoom') === 'connected';
+		limitRefused = $page.url.searchParams.get('limit') === 'calendars';
 		load();
 		loadZoom();
 	});
@@ -314,6 +317,11 @@
 {#if notAllowed}
 	<p class="mb-4 rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">Your Google Calendar wasn't connected, because one of the permissions on Google's screen was unticked. Bookmeet needs all three to check when you're free and to add your bookings. Connect again and leave them all ticked.</p>
 {/if}
+{#if limitRefused}
+	<p data-testid="calendar-limit" class="mb-4 max-w-2xl rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800 ring-1 ring-inset ring-amber-200 dark:bg-amber-950 dark:text-amber-200 dark:ring-amber-900">
+		{status?.limit_reached || 'Your plan connects one calendar account, and one is already connected. To use a different one, disconnect the current one first.'}
+	</p>
+{/if}
 {#if justConnected && status?.connected}
 	<p class="mb-4 rounded-md bg-green-50 px-3 py-2 text-sm text-green-700 dark:bg-green-950 dark:text-green-200">Calendar connected successfully.</p>
 {/if}
@@ -440,6 +448,9 @@
 		{:else}
 		<div class="space-y-2">
 			<p class="text-sm font-medium">{connections.length > 0 ? 'Connect another calendar' : 'Connect a calendar'}</p>
+			{#if status?.limit_reached && !limitRefused}
+				<p data-testid="calendar-limit-note" class="max-w-2xl text-xs text-muted-foreground">{status.limit_reached}</p>
+			{/if}
 			{#each providers as p}
 				{#if p === 'caldav'}
 					<div class="rounded-lg border bg-card p-4">

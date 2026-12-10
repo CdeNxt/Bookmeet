@@ -10,8 +10,28 @@ package connstore
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 )
+
+// ErrLimit is returned when saving a new calendar account would take the organisation
+// past its plan's limit. A reconnection of an account already there is never refused.
+var ErrLimit = errors.New("calendar: plan limit reached")
+
+type limitKey struct{}
+
+// WithLimit carries the plan's limit on calendar accounts (all of an organisation's people
+// together) to the save that would add one. 0 or less, or a context without it, is no
+// limit: a token refresh is never limited. Every provider's save runs ResolveFlags, so
+// this is the one gate for Google, Microsoft and CalDAV alike.
+func WithLimit(ctx context.Context, max int) context.Context {
+	return context.WithValue(ctx, limitKey{}, max)
+}
+
+func limitFrom(ctx context.Context) int {
+	max, _ := ctx.Value(limitKey{}).(int)
+	return max
+}
 
 // Execer is satisfied by both *sql.DB and *sql.Tx — ResolveFlags runs inside whichever
 // transaction the caller already opened for its own upsert.
@@ -41,7 +61,8 @@ func WhereClause(checkConflicts, isDestination int) (fragment string, args []any
 //   - If a row already exists for that account, its flags are PRESERVED (existing=true)
 //     — a token refresh must never change whether an account is conflict-checked or the
 //     destination.
-//   - Otherwise it's a new connection: check_conflicts defaults to 1, and is_destination
+//   - Otherwise it's a new connection, refused with ErrLimit when the plan's limit (see
+//     WithLimit) is already reached: check_conflicts defaults to 1, and is_destination
 //     is 1 only if the user has no destination connection yet — claimed here, inside the
 //     caller's transaction, so two concurrent first-connects can't both claim it.
 //
@@ -57,6 +78,15 @@ func ResolveFlags(ctx context.Context, tx Execer, userID, provider, accountEmail
 	case nil:
 		return ec, ed, true, nil
 	case sql.ErrNoRows:
+		if max := limitFrom(ctx); max > 0 {
+			var n int
+			if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM calendar_connections`).Scan(&n); err != nil {
+				return 0, 0, false, fmt.Errorf("connstore: count: %w", err)
+			}
+			if n >= max {
+				return 0, 0, false, ErrLimit
+			}
+		}
 		var destCount int
 		if err := tx.QueryRowContext(ctx,
 			`SELECT COUNT(*) FROM calendar_connections WHERE user_id = ? AND is_destination = 1`,

@@ -12,8 +12,29 @@ import (
 	"github.com/calnode/calnode/internal/caldav"
 	"github.com/calnode/calnode/internal/calendar"
 	"github.com/calnode/calnode/internal/calendar/microsoft"
+	"github.com/calnode/calnode/internal/connstore"
 	"github.com/calnode/calnode/internal/gcal"
 )
+
+// calendarConnectionExists reports whether id is one of this organisation's calendar
+// connections: a reconnection, which a plan's limit does not refuse.
+func (h *Handler) calendarConnectionExists(r *http.Request, id string) bool {
+	if id == "" {
+		return false
+	}
+	var n int
+	_ = h.db.QueryRowContext(r.Context(), `SELECT COUNT(*) FROM calendar_connections WHERE id = ?`, id).Scan(&n)
+	return n > 0
+}
+
+// calDAVAccountExists reports whether this person already has that CalDAV account.
+func (h *Handler) calDAVAccountExists(r *http.Request, userID, username string) bool {
+	var n int
+	_ = h.db.QueryRowContext(r.Context(),
+		`SELECT COUNT(*) FROM calendar_connections WHERE user_id = ? AND provider = 'caldav' AND account_email = ?`,
+		userID, strings.ToLower(strings.TrimSpace(username))).Scan(&n)
+	return n > 0
+}
 
 // stateSep separates the provider name from the userID inside the (encrypted)
 // OAuth state, so the shared callback can route to the right provider.
@@ -42,6 +63,18 @@ func (h *Handler) ConnectCalendar(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	user, _ := userFromContext(r.Context())
+	// The plan's limit is checked before the person is sent to Google or Microsoft, so
+	// nobody grants access only to be refused. A reconnection of an account already here
+	// (?reconnect=<its connection id>) may go on: if they pick another account there, the
+	// save refuses it (connstore.ResolveFlags).
+	if ok, err := h.calendarRoomForNew(r.Context()); err != nil {
+		h.logger.ErrorContext(r.Context(), "calendar connect: plan", "error", err)
+		h.writeError(w, http.StatusInternalServerError, "internal error")
+		return
+	} else if !ok && !h.calendarConnectionExists(r, r.URL.Query().Get("reconnect")) {
+		http.Redirect(w, r, h.baseURL+"/admin/calendar?limit=calendars", http.StatusFound)
+		return
+	}
 	// Encode the provider in the state so the shared callback routes correctly.
 	state, err := p.EncryptState(p.Name() + stateSep + user.ID)
 	if err != nil {
@@ -108,11 +141,16 @@ func (h *Handler) CalendarCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := p.Exchange(r.Context(), userID, code, "primary"); err != nil {
+	ctx := connstore.WithLimit(r.Context(), h.planNow(r.Context()).Limits.Calendars)
+	if err := p.Exchange(ctx, userID, code, "primary"); err != nil {
 		if errors.Is(err, gcal.ErrCalendarNotGranted) {
 			// A Calendar box was unticked on Google's page: nothing was saved; say so and
 			// ask them to connect again.
 			http.Redirect(w, r, h.baseURL+"/admin/calendar?connected=not_allowed", http.StatusFound)
+			return
+		}
+		if errors.Is(err, connstore.ErrLimit) {
+			http.Redirect(w, r, h.baseURL+"/admin/calendar?limit=calendars", http.StatusFound)
 			return
 		}
 		h.logger.ErrorContext(r.Context(), "calendar callback: exchange", "error", err, "user_id", userID)
@@ -144,11 +182,6 @@ func (h *Handler) ConnectCalDAV(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, http.StatusNotImplemented, "Calendar integration not configured")
 		return
 	}
-	cc, ok := svc.Provider("caldav").(*caldav.Client)
-	if !ok || cc == nil {
-		h.writeError(w, http.StatusNotImplemented, "CalDAV is not available")
-		return
-	}
 	r.Body = http.MaxBytesReader(w, r.Body, 8<<10)
 	var req struct {
 		Preset    string `json:"preset"`
@@ -158,6 +191,22 @@ func (h *Handler) ConnectCalDAV(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		h.writeError(w, http.StatusBadRequest, "invalid JSON")
+		return
+	}
+	user, _ := userFromContext(r.Context())
+	// The plan's limit, before anything else: nothing is sent to the server. The same
+	// username again is a reconnection and may go on.
+	if ok, err := h.calendarRoomForNew(r.Context()); err != nil {
+		h.logger.ErrorContext(r.Context(), "caldav connect: plan", "error", err)
+		h.writeError(w, http.StatusInternalServerError, "internal error")
+		return
+	} else if !ok && !h.calDAVAccountExists(r, user.ID, req.Username) {
+		h.writeJSON(w, http.StatusForbidden, map[string]string{"error": h.calendarLimitWords(r.Context()), "code": "plan_limit"})
+		return
+	}
+	cc, ok := svc.Provider("caldav").(*caldav.Client)
+	if !ok || cc == nil {
+		h.writeError(w, http.StatusNotImplemented, "CalDAV is not available")
 		return
 	}
 	server := strings.TrimSpace(req.ServerURL)
@@ -181,8 +230,12 @@ func (h *Handler) ConnectCalDAV(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	user, _ := userFromContext(r.Context())
-	email, _, err := cc.Connect(r.Context(), user.ID, server, req.Username, req.Password)
+	ctx := connstore.WithLimit(r.Context(), h.planNow(r.Context()).Limits.Calendars)
+	email, _, err := cc.Connect(ctx, user.ID, server, req.Username, req.Password)
+	if errors.Is(err, connstore.ErrLimit) {
+		h.writeJSON(w, http.StatusForbidden, map[string]string{"error": h.calendarLimitWords(r.Context()), "code": "plan_limit"})
+		return
+	}
 	if err != nil {
 		// Deliberately generic: connection-refused vs timeout vs TLS vs auth failure
 		// are distinguishable, and verbatim errors would turn this self-service form
@@ -246,6 +299,10 @@ func (h *Handler) CalendarStatus(w http.ResponseWriter, r *http.Request) {
 		"providers":              svc.ProviderNames(),
 		"connections":            conns,
 		"unconfigured_providers": unconfiguredProviders(svc),
+	}
+	// The plan's limit, so the page can say so before Connect rather than after.
+	if ok, err := h.calendarRoomForNew(r.Context()); err == nil && !ok {
+		resp["limit_reached"] = h.calendarLimitWords(r.Context())
 	}
 	if destProvider != "" {
 		resp["provider"] = destProvider

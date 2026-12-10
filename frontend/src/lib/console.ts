@@ -113,7 +113,8 @@ export const actionLabel: Record<string, string> = {
 	account_feature: 'Feature for an account',
 	password_reset: 'Password reset',
 	invitation: 'Invitation made',
-	invitation_withdrawn: 'Invitation withdrawn'
+	invitation_withdrawn: 'Invitation withdrawn',
+	account_plan: 'Plan and limits'
 };
 
 /** A person as "Name (address)", or the name alone for someone without contact details. */
@@ -125,7 +126,31 @@ export type Customer = Account & {
 	account?: FlagAccount;
 	log: LogEntry[];
 	actions: ConsoleAction[];
+	plan?: AccountPlan; // only for staff who may see plans
 };
+
+/** What a plan allows. 0 is no limit. */
+export type PlanLimits = { active_links: number; calendars: number };
+
+/** One account's plan as the console shows it. */
+export type AccountPlan = {
+	plan: 'free' | 'pro';
+	limits: PlanLimits; // what applies now, the account's own numbers included
+	source: 'operator' | 'console' | 'default';
+	override: '' | 'free' | 'pro';
+	own: { active_links: number | null; calendars: number | null }; // null: the plan's number
+	plans: Record<string, PlanLimits>;
+	usage: { active_links: number; calendars: number } | null;
+	note: string;
+	set_by: string;
+	set_at: string;
+};
+
+export const planLabel = (p: string) => (p === 'pro' ? 'Pro' : 'Free');
+
+/** "3 of 10", or "3 (no limit)". */
+export const usageOf = (used: number | undefined, limit: number) =>
+	limit > 0 ? `${used ?? '?'} of ${limit}` : `${used ?? '?'} (no limit)`;
 
 /** A time for the page in words ("Sat 5 Dec, 8:09 PM"), or "never". Every use sits beside a label saying what the time is. */
 export function when(v: string): string {
