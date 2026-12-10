@@ -221,6 +221,14 @@ func (h *Handler) PatchAssistantSettings(w http.ResponseWriter, r *http.Request)
 	}
 	ctx := r.Context()
 
+	// A hosted account runs on BookMeet's bot and BookMeet's switch (assistantEnabled): its
+	// admin may set only the exceptions switch. The whole request is refused, so nothing in
+	// it is half-saved.
+	if h.hostedAccount && (req.TelegramBotToken != nil || req.Enabled != nil) {
+		h.writeError(w, http.StatusForbidden, "this is set by BookMeet for every account")
+		return
+	}
+
 	if req.TelegramBotToken != nil {
 		token := strings.TrimSpace(*req.TelegramBotToken)
 		var err error

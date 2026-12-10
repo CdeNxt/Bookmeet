@@ -80,6 +80,41 @@ func TestHosted_platformRoutesAreRefused(t *testing.T) {
 	}
 }
 
+// A hosted account's assistant runs on BookMeet's bot and BookMeet's switch (spec step 5b):
+// its admin may not connect a bot of their own, remove one, or flip the switch, by session or
+// by API key. The exceptions switch stays theirs. The first organisation is unchanged.
+func TestHosted_assistantBotAndSwitchAreRefused(t *testing.T) {
+	w := newWorld(t)
+	one, two := w.tenants[1], w.tenants[2]
+	w.org(2).handler.SetHosted(true)
+	const botKey = "123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw" // the shape BotFather gives, not a real key
+
+	for who, h := range map[string]map[string]string{"session": asSession(two.session), "API key": asKey(two.apiKey)} {
+		for _, body := range []map[string]any{
+			{"telegram_bot_token": botKey}, {"telegram_bot_token": ""},
+			{"enabled": true}, {"enabled": false},
+			{"exceptions": true, "enabled": true},
+		} {
+			if rec := w.do("PATCH", "/v1/settings/assistant", body, h); rec.Code != http.StatusForbidden {
+				t.Errorf("hosted owner (%s): PATCH assistant %v = %d, want 403: %s", who, body, rec.Code, rec.Body)
+			}
+		}
+		if rec := w.do("PATCH", "/v1/settings/assistant", map[string]any{"exceptions": true}, h); rec.Code != http.StatusOK {
+			t.Errorf("hosted owner (%s): PATCH assistant exceptions = %d, want 200: %s", who, rec.Code, rec.Body)
+		}
+	}
+	var stored string
+	if err := w.org(2).db.QueryRow(`SELECT telegram_bot_token_enc FROM server_settings WHERE id = 1`).Scan(&stored); err != nil || stored != "" {
+		t.Errorf("hosted account has a stored bot key (%v)", err)
+	}
+
+	// The first organisation still runs its own bot and switch: reaching the handler is
+	// enough here (switching on without a bot is refused with 400, not 403).
+	if rec := w.do("PATCH", "/v1/settings/assistant", map[string]any{"enabled": false}, asSession(one.session)); rec.Code != http.StatusOK {
+		t.Errorf("first organisation: PATCH assistant enabled = %d, want 200: %s", rec.Code, rec.Body)
+	}
+}
+
 // Every organisation the manager loads, other than the first, is a hosted account: the
 // test world lifts that for the isolation suite, so check what the manager itself does.
 func TestHosted_isWhatTheManagerSets(t *testing.T) {
