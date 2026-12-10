@@ -83,6 +83,8 @@
 	let error = $state('');
 	let busy = $state(false);
 	let justConnected = $state(false);
+	// Google's page let them untick a Calendar permission, so nothing was connected.
+	let notAllowed = $state(false);
 	let disconnectOpen = $state(false);
 	// The connection object, not its id: the id is recreated on every OAuth token refresh
 	// (which opening the calendar picker can trigger), so a stale one strands the request.
@@ -118,6 +120,7 @@
 
 	onMount(() => {
 		justConnected = $page.url.searchParams.get('connected') === 'true';
+		notAllowed = $page.url.searchParams.get('connected') === 'not_allowed';
 		zoomJustConnected = $page.url.searchParams.get('zoom') === 'connected';
 		load();
 		loadZoom();
@@ -307,6 +310,9 @@
 
 {#if error}
 	<p class="mb-4 rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>
+{/if}
+{#if notAllowed}
+	<p class="mb-4 rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">Your Google Calendar wasn't connected, because one of the permissions on Google's screen was unticked. Bookmeet needs all three to check when you're free and to add your bookings. Connect again and leave them all ticked.</p>
 {/if}
 {#if justConnected && status?.connected}
 	<p class="mb-4 rounded-md bg-green-50 px-3 py-2 text-sm text-green-700 dark:bg-green-950 dark:text-green-200">Calendar connected successfully.</p>

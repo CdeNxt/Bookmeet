@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/calnode/calnode/internal/gcal"
 	"github.com/calnode/calnode/internal/handler"
 )
 
@@ -183,7 +184,9 @@ func TestPublicSite_privacy(t *testing.T) {
 	for _, want := range []string{
 		"BookMeet's use and transfer to any other app of information received from Google APIs will adhere to the Google API Services User Data Policy, including the Limited Use requirements.",
 		"Tokamak Labs", "support@bookmeet.date",
-		"Last updated: 8 December 2026",
+		"Last updated: 10 December 2026",
+		// The Google permissions the code asks for (gcal.CalendarScopes), by name.
+		"calendar.events", "calendar.freebusy", "calendar.calendarlist.readonly",
 	} {
 		if !strings.Contains(words, want) {
 			t.Errorf("privacy lacks %q", want)
@@ -202,6 +205,16 @@ func TestPublicSite_privacy(t *testing.T) {
 			t.Errorf("privacy lacks %q", want)
 		}
 	}
+	// The page names every Calendar permission the code asks Google for, so the two can't drift.
+	for _, s := range gcal.CalendarScopes {
+		if name := strings.TrimPrefix(s, "https://www.googleapis.com/auth/"); !strings.Contains(body, "<code>"+name+"</code>") {
+			t.Errorf("privacy does not name the Calendar permission %q that BookMeet asks for", name)
+		}
+	}
+	// Full Calendar access is no longer asked for, so the page must not name it (J, 2026-12-10).
+	if strings.Contains(body, "<code>calendar</code>") || strings.Contains(body, "auth/calendar<") {
+		t.Error("privacy still names full Calendar access (`calendar`)")
+	}
 }
 
 func TestPublicSite_terms(t *testing.T) {
@@ -210,7 +223,7 @@ func TestPublicSite_terms(t *testing.T) {
 	for _, want := range []string{
 		"Tokamak Labs", "support@bookmeet.date", "JAMS",
 		"BUT NOT MORE THAN US$100 AND NOT LESS THAN US$1. IF YOU PAID US NOTHING IN THOSE 12 MONTHS, INCLUDING AS A FREE USER OR A GUEST, IT IS LIMITED TO US$1.",
-		"Last updated: 8 December 2026",
+		"Last updated: 10 December 2026",
 	} {
 		if !strings.Contains(words, want) {
 			t.Errorf("terms lack %q", want)

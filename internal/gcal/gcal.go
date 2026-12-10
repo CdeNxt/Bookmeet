@@ -10,11 +10,12 @@ import (
 	"database/sql"
 	"encoding/base64"
 	"encoding/hex"
-	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"golang.org/x/oauth2"
@@ -36,6 +37,27 @@ func (c *Client) Name() string { return "google" }
 // InvitesGuests is true: Google emails guests its own invite (sendUpdates=all),
 // so Calnode must not also attach an .ics (it would duplicate).
 func (c *Client) InvitesGuests() bool { return true }
+
+// CalendarScopes are the only Calendar permissions BookMeet asks for, in place of full
+// Calendar access (`auth/calendar`):
+//   - calendar.events: add, move, cancel and read back booked meetings; list the events
+//     that block time (calendar card, personal link).
+//   - calendar.freebusy: busy times, so only free slots are offered.
+//   - calendar.calendarlist.readonly: the calendar picker (which calendars to check, which
+//     one gets the bookings, and whether each can be written to).
+//
+// The connected account's address comes from the sign-in `email` claim, so the connection
+// needs no permission to read calendar settings. All three must be allowed: Google lets a
+// person untick any of them, and a connection missing one would fail later and quietly.
+var CalendarScopes = []string{
+	"https://www.googleapis.com/auth/calendar.events",
+	"https://www.googleapis.com/auth/calendar.freebusy",
+	"https://www.googleapis.com/auth/calendar.calendarlist.readonly",
+}
+
+// ErrCalendarNotGranted: the person finished Google's page without allowing every
+// Calendar permission. Nothing is saved; they are asked to connect again.
+var ErrCalendarNotGranted = errors.New("gcal: not every calendar permission was allowed")
 
 // Client manages Google Calendar OAuth tokens and API access.
 type Client struct {
@@ -62,7 +84,7 @@ func New(db *sql.DB, clientID, clientSecret, redirectURL, encKeyHex string) (*Cl
 			ClientSecret: clientSecret,
 			Endpoint:     google.Endpoint,
 			RedirectURL:  redirectURL,
-			Scopes:       []string{"https://www.googleapis.com/auth/calendar"},
+			Scopes:       append(append([]string(nil), CalendarScopes...), "openid", "email"),
 		},
 		key:       key,
 		db:        db,
@@ -95,42 +117,46 @@ func (c *Client) DecryptState(state string) (string, error) {
 // Exchange converts an auth code into OAuth tokens and persists them for userID. Captures the
 // connected account's email so a user can connect several Google accounts (each a distinct
 // row); re-connecting the same account updates its row rather than duplicating it.
+// Returns ErrCalendarNotGranted, saving nothing, when a Calendar permission was unticked.
 func (c *Client) Exchange(ctx context.Context, userID, code, calendarID string) error {
 	tok, err := c.config.Exchange(ctx, code)
 	if err != nil {
 		return fmt.Errorf("gcal: token exchange: %w", err)
 	}
+	granted, _ := tok.Extra("scope").(string)
+	if !hasScopes(granted, CalendarScopes) {
+		return ErrCalendarNotGranted
+	}
 	if calendarID == "" {
 		calendarID = "primary"
 	}
-	email := c.fetchAccountEmail(ctx, tok) // best-effort; "" on failure
+	raw, _ := tok.Extra("id_token").(string)
+	email := emailFromIDToken(raw)
+	if email == "" {
+		// Without the address a second Google account would overwrite the first one's row.
+		return fmt.Errorf("gcal: Google did not say which account was connected")
+	}
 	return c.saveToken(ctx, userID, calendarID, email, tok)
 }
 
-// fetchAccountEmail returns the connected account's email — the primary calendar's id is the
-// account email. Best-effort: returns "" on any error (the connection still works; only
-// dedup/display degrade). Avoids needing extra OAuth scopes.
-func (c *Client) fetchAccountEmail(ctx context.Context, tok *oauth2.Token) string {
-	hc := oauth2.NewClient(ctx, c.config.TokenSource(ctx, tok))
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.apiBase+"/calendars/primary", nil)
-	if err != nil {
-		return ""
+// hasScopes reports whether the space-separated granted list holds every one of want.
+// Full Calendar access (`auth/calendar`) is not accepted in their place: BookMeet no longer
+// asks for it, so it cannot be what a fresh consent returns.
+func hasScopes(granted string, want []string) bool {
+	have := strings.Fields(granted)
+	for _, w := range want {
+		found := false
+		for _, h := range have {
+			if h == w {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return false
+		}
 	}
-	resp, err := hc.Do(req)
-	if err != nil {
-		return ""
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return ""
-	}
-	var out struct {
-		ID string `json:"id"`
-	}
-	if json.NewDecoder(resp.Body).Decode(&out) != nil {
-		return ""
-	}
-	return out.ID
+	return true
 }
 
 // Connected reports whether userID has an active Google Calendar connection.
