@@ -102,7 +102,7 @@ func OpenCentral(ctx context.Context, l Layout) (*sql.DB, error) {
 	if err != nil {
 		return nil, fmt.Errorf("orgs: open central database: %w", err)
 	}
-	if _, err := central.ExecContext(ctx, centralSchema+consoleSchema+flagsSchema+invitationSchema+staffSchema+plansSchema); err != nil {
+	if _, err := central.ExecContext(ctx, centralSchema+consoleSchema+flagsSchema+invitationSchema+staffSchema+plansSchema+billingSchema); err != nil {
 		_ = central.Close()
 		return nil, fmt.Errorf("orgs: central schema: %w", err)
 	}

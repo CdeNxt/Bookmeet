@@ -83,6 +83,9 @@ func (m *Manager) ownRoutes() *server.RouteMux {
 	mux.HandleFunc("POST /join/{token}", m.joinCreate)
 	// Where the console's "Sign in as" lands in the customer app (console_handoff.go).
 	mux.HandleFunc("GET "+handoffPath, m.handoffLimit(m.supportEnter))
+	// Stripe's events for BookMeet's own subscriptions (billing.go): the service's, not an
+	// organisation's; each event names its organisation and is signed.
+	mux.HandleFunc("POST "+BillingWebhookPath, m.billingWebhook)
 	return mux
 }
 

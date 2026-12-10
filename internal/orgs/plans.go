@@ -113,6 +113,7 @@ const plansFresh = 15 * time.Second
 
 type planRow struct {
 	override       plan.Name // "" when none
+	paid           bool      // a BookMeet subscription in a Pro state (billing.ProStatus)
 	links, cals    sql.NullInt64
 	note, by, when string
 }
@@ -155,6 +156,16 @@ func (m *Manager) planRows(ctx context.Context) (map[int64]planRow, bool) {
 		m.logger.WarnContext(ctx, "account plans: load failed, nothing is limited", "error", err)
 		return nil, false
 	}
+	paid, err := m.paidAccounts(ctx)
+	if err != nil {
+		m.logger.WarnContext(ctx, "account plans: load failed, nothing is limited", "error", err)
+		return nil, false
+	}
+	for id := range paid {
+		r := out[id]
+		r.paid = true
+		out[id] = r
+	}
 	p.mu.Lock()
 	p.rows, p.ok, p.loadedAt = out, true, time.Now()
 	p.mu.Unlock()
@@ -177,9 +188,13 @@ func (m *Manager) planOf(ctx context.Context, org int64) handler.PlanInfo {
 		return handler.PlanInfo{Plan: plan.Pro, Limits: plan.Unlimited}
 	}
 	r := rows[org]
+	// The console's choice, then Stripe's status, then Free (spec).
 	name := plan.Free
-	if plan.Known(r.override) {
+	switch {
+	case plan.Known(r.override):
 		name = r.override
+	case r.paid:
+		name = plan.Pro
 	}
 	limits := plan.For(name)
 	if r.links.Valid {
@@ -239,6 +254,8 @@ func (m *Manager) consolePlanOf(ctx context.Context, o *organisation) (*consoleP
 		out.Source = "operator"
 	case plan.Known(r.override):
 		out.Source = "console"
+	case r.paid:
+		out.Source = "paid"
 	default:
 		out.Source = "default"
 	}

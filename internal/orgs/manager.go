@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/calnode/calnode/internal/billing"
 	"github.com/calnode/calnode/internal/config"
 	"github.com/calnode/calnode/internal/featureflag"
 	"github.com/calnode/calnode/internal/handler"
@@ -46,8 +47,9 @@ type Manager struct {
 	loadMu sync.Mutex // one organisation is opened at a time
 	failed map[int64]bool
 
-	flags accountFlags // which features each organisation has (flags.go)
-	plans accountPlans // which plan each organisation is on (plans.go)
+	flags accountFlags    // which features each organisation has (flags.go)
+	plans accountPlans    // which plan each organisation is on (plans.go)
+	bill  *billing.Client // BookMeet's own subscription (billing.go); nil when not set up
 
 	router http.Handler
 	// OnChange runs after organisations are added (the backup follows them).
@@ -68,6 +70,7 @@ func Start(ctx context.Context, cfg *config.Config, secrets Secrets, central, de
 		failed:   map[int64]bool{},
 		onChange: onChange,
 	}
+	m.startBilling(ctx)
 	first := m.build(DefaultOrg, defaultDB, cfg, m.platformMail(), logger)
 	first.handler.SetOperator(operatorFromEnv()) // organisation 1 alone can hold the operator
 	logger.InfoContext(ctx, "operator console", "status", first.handler.OperatorStatus(ctx))
@@ -279,6 +282,8 @@ func (m *Manager) build(id int64, database *sql.DB, cfg *config.Config, platform
 		h.SetAccountFlags(func(ctx context.Context, k featureflag.Key) bool { return m.flagOn(ctx, id, k) })
 		// And its plan, which decides how many links and calendars it may have (plans.go).
 		h.SetAccountPlan(func(ctx context.Context) handler.PlanInfo { return m.planOf(ctx, id) })
+		// And paying for Pro (billing.go).
+		h.SetBilling(&orgBilling{m: m, org: id})
 	}
 	// Zoom's removal notice names a Zoom user, not an organisation, and one Zoom account
 	// may be connected in several: every loaded organisation is searched.

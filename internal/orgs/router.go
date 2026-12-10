@@ -93,6 +93,7 @@ func init() {
 		"GET /v1/settings/tracking", "PATCH /v1/settings/tracking",
 		"GET /v1/settings/llm", "PATCH /v1/settings/llm", "POST /v1/settings/llm/test",
 		"GET /v1/feature-flags", "PUT /v1/feature-flags/{key}",
+		"GET /v1/billing", "POST /v1/billing/checkout", "POST /v1/billing/confirm", "POST /v1/billing/portal",
 		"GET /v1/settings/assistant", "PATCH /v1/settings/assistant",
 		"POST /v1/settings/assistant/telegram/link", "DELETE /v1/settings/assistant/telegram/link",
 		"GET /v1/personal-links", "GET /v1/personal-links/{id}/url", "DELETE /v1/personal-links/{id}",

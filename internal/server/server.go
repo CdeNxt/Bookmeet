@@ -469,6 +469,11 @@ func Routes(h *handler.Handler, cfg *config.Config) *RouteMux {
 	// Feature flags: per-person switches for the major features (workspace owner only).
 	mux.HandleFunc("GET /v1/feature-flags", h.RequireAuth(h.GetFeatureFlags))
 	mux.HandleFunc("PUT /v1/feature-flags/{key}", settingsRL(h.RequireAuth(h.PutFeatureFlag)))
+	// Paying for Pro (handler/billing.go); a hosted account only, admins only.
+	mux.HandleFunc("GET /v1/billing", h.RequireAuth(h.GetBilling))
+	mux.HandleFunc("POST /v1/billing/checkout", settingsRL(h.RequireAuth(h.NotForSupport(h.StartCheckout))))
+	mux.HandleFunc("POST /v1/billing/confirm", settingsRL(h.RequireAuth(h.NotForSupport(h.ConfirmCheckout))))
+	mux.HandleFunc("POST /v1/billing/portal", settingsRL(h.RequireAuth(h.NotForSupport(h.OpenPortal))))
 	mux.HandleFunc("GET /v1/settings/assistant", h.RequireAuth(h.GetAssistantSettings))
 	mux.HandleFunc("PATCH /v1/settings/assistant", settingsRL(h.RequireAuth(h.NotForSupport(h.PatchAssistantSettings))))
 	mux.HandleFunc("POST /v1/settings/assistant/telegram/link", settingsRL(h.RequireAuth(h.NotForSupport(h.CreateTelegramLinkCode))))
