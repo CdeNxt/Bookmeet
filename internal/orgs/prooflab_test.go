@@ -77,8 +77,14 @@ func TestProofLab(t *testing.T) {
 	t.Setenv("BOOKMEET_BILLING_STRIPE_PRICE_PRO_MONTHLY", testPriceMonthly)
 	t.Setenv("BOOKMEET_BILLING_STRIPE_PRICE_PRO_YEARLY", testPriceYearly)
 	t.Setenv("BOOKMEET_BILLING_STRIPE_WEBHOOK_SECRET", testWebhookKey)
-	w, _, two := consoleWorld(t)
+	w, one, two := consoleWorld(t)
 	w.setPlan(two.id, "")
+	// Who the app is signed in as (step 5b walks the settings as each): account 2's owner (a
+	// hosted customer), the operator's owner, or a member of the operator's organisation.
+	member := &tenant{id: one.id, userID: "lab-member"}
+	w.exec(one.id, `INSERT INTO users (id, email, name, iana_timezone) VALUES (?, 'member@alpha.example', 'Alpha Member', 'UTC')`, member.userID)
+	member.session, _ = w.signIn(member)
+	as := two
 	w.org(two.id).handler.SetHosted(true) // a customer on the shared service, as in production
 	stripeFake, stripeSrv := newFakeStripe(t)
 	w.m.bill.SetAPIBase(stripeSrv.URL)
@@ -127,6 +133,26 @@ func TestProofLab(t *testing.T) {
 		rw.Header().Set("Content-Type", "text/html; charset=utf-8")
 		fmt.Fprintf(rw, toolPage, html.EscapeString(fmt.Sprintf("create_personal_link for \"Guest %d\"", made)),
 			html.EscapeString(strings.Join(said, "\n\n")), html.EscapeString(string(raw)), w.activeLinks(two.id))
+	})
+	app.HandleFunc("/prooflab/as", func(rw http.ResponseWriter, r *http.Request) {
+		switch r.URL.Query().Get("who") {
+		case "hosted":
+			as = two
+		case "operator":
+			as = one
+		case "member":
+			as = member
+		default:
+			http.Error(rw, "who=hosted, operator or member", http.StatusBadRequest)
+			return
+		}
+		fmt.Fprintf(rw, "signed in as %s\n", r.URL.Query().Get("who"))
+	})
+	// BookMeet's switch for account 2's assistant (a hosted account has none of its own).
+	app.HandleFunc("/prooflab/assistant", func(rw http.ResponseWriter, r *http.Request) {
+		on := r.URL.Query().Get("on") == "1"
+		rec := w.console("PUT", "/v1/console/flags", map[string]any{"organisation": two.id, "flag": "agent_assistant", "on": on})
+		fmt.Fprintf(rw, "assistant flag: %d, on %v\n", rec.Code, on)
 	})
 	// The stand-in for Stripe's Checkout page: pay with a test card, then back to BookMeet.
 	app.HandleFunc("/prooflab/checkout/{id}", func(rw http.ResponseWriter, r *http.Request) {
@@ -205,7 +231,7 @@ func TestProofLab(t *testing.T) {
 		}
 		// Signed in for the app; guest pages are seen as a guest sees them.
 		if strings.HasPrefix(r.URL.Path, "/admin") || strings.HasPrefix(r.URL.Path, "/v1/") && !strings.HasPrefix(r.URL.Path, "/v1/public") {
-			r.Header.Set("Cookie", asSession(two.session)["Cookie"])
+			r.Header.Set("Cookie", asSession(as.session)["Cookie"])
 		}
 		w.h.ServeHTTP(rw, r)
 	}))

@@ -11,6 +11,29 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ## [Unreleased]
 
+## [Bookmeet 1.64.0] - 2026-12-10
+
+### Changed
+- **Settings regrouped.** One list of sections (`frontend/src/lib/settings-sections.json`) feeds
+  the laptop's side column, the phone's list and a server test. Your account: Plan, Profile,
+  Notifications. Calendars and apps: Calendars (was `/calendar`), Connected apps (was
+  `/connections`, now also Zoom, Telegram and Send from my Gmail, each where it can be used).
+  Booking page (was Branding), Assistant, Tracking. Platform (operator only): Email, Google
+  OAuth, Zoom app, Storage, Payments, AI model, Feature flags. Each phone row shows its current
+  value. Old addresses forward with their query, so sign-in returns still land. Calendar and
+  Connected apps stay in the sidebar, pointing to the new addresses.
+- **Settings → Assistant.** The assistant's on switch and the exceptions switch move off the AI
+  page. A hosted account has no on switch (BookMeet's flag is its switch): its admin gets the
+  exceptions switch, and the row only while their assistant is active. Messages that named
+  "Settings → AI" for the exceptions switch now name "Settings → Assistant", and only to
+  someone whose menu has it.
+
+### Fixed
+- A hosted admin could set or remove a Telegram bot key, or flip the assistant's on switch,
+  through `PATCH /v1/settings/assistant`. Both are now refused (403); the exceptions switch
+  stays theirs.
+- The business name placeholder no longer says "Orchestratr".
+
 ## [Bookmeet 1.63.0] - 2026-12-10
 
 ### Added
