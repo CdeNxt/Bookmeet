@@ -109,6 +109,7 @@ type Subscription struct {
 	Status            string            `json:"status"`
 	CurrentPeriodEnd  int64             `json:"current_period_end"`
 	CancelAtPeriodEnd bool              `json:"cancel_at_period_end"`
+	CancelAt          int64             `json:"cancel_at"` // a portal cancel may set a date instead
 	Metadata          map[string]string `json:"metadata"`
 	Items             struct {
 		Data []struct {
@@ -128,8 +129,16 @@ func (s *Subscription) Price() string {
 	return s.Items.Data[0].Price.ID
 }
 
-// PeriodEnd is when the paid period ends (newer API versions keep it on the item).
+// Cancelling reports whether the subscription is set to end: at the period's end, or on a
+// date (cancel_at).
+func (s *Subscription) Cancelling() bool { return s.CancelAtPeriodEnd || s.CancelAt > 0 }
+
+// PeriodEnd is when Pro ends if nothing changes: the cancel date when one is set, else the
+// end of the paid period (newer API versions keep that on the item).
 func (s *Subscription) PeriodEnd() time.Time {
+	if s.CancelAt > 0 {
+		return time.Unix(s.CancelAt, 0).UTC()
+	}
 	end := s.CurrentPeriodEnd
 	if end == 0 && len(s.Items.Data) > 0 {
 		end = s.Items.Data[0].CurrentPeriodEnd

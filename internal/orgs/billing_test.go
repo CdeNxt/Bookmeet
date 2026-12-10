@@ -262,6 +262,80 @@ func TestBilling_cancelAtPeriodEndAndFailedPayment(t *testing.T) {
 	}
 }
 
+// Stripe does not deliver in order. A late customer.subscription.created, carrying the
+// "incomplete" snapshot from before payment, arrives after the success page made the
+// account Pro: it must not make a payer Free. (Maya, step 3 review round 1.)
+func TestBilling_aLateSnapshotDoesNotUndoPayment(t *testing.T) {
+	w, two, f := billingWorld(t)
+	id := w.checkout(two, "month")
+	sub := f.pay(id, "active")
+	w.call(two, "POST", "/v1/billing/confirm", map[string]any{"session_id": id})
+	if w.planName(two.id) != plan.Pro {
+		t.Fatal("not Pro after the success page")
+	}
+	late := subscription(sub, "cus_2", "incomplete", testPriceMonthly, strconv.FormatInt(two.id, 10), false)
+	if code := w.webhook("evt_late_created", "customer.subscription.created", late); code != 200 {
+		t.Fatalf("late created = %d", code)
+	}
+	if w.planName(two.id) != plan.Pro {
+		t.Error("a late, out-of-order snapshot (incomplete) made a paying account Free")
+	}
+}
+
+// An old, cancelled subscription (a late event, or a success link opened again) must not
+// replace the account's newer, active one. (Maya, step 3 review round 1.)
+func TestBilling_anOldSubscriptionDoesNotReplaceANewerOne(t *testing.T) {
+	w, two, f := billingWorld(t)
+	// First subscription, later cancelled.
+	oldSession := w.checkout(two, "month")
+	oldSub := f.pay(oldSession, "active")
+	w.call(two, "POST", "/v1/billing/confirm", map[string]any{"session_id": oldSession})
+	w.webhook("evt_old_gone", "customer.subscription.deleted", f.set(oldSub, "canceled", false))
+	if w.planName(two.id) != plan.Free {
+		t.Fatal("not Free after the first subscription ended")
+	}
+	// A new one, active.
+	newSession := w.checkout(two, "year")
+	f.pay(newSession, "active")
+	w.call(two, "POST", "/v1/billing/confirm", map[string]any{"session_id": newSession})
+	if w.planName(two.id) != plan.Pro {
+		t.Fatal("not Pro after the second subscription")
+	}
+	// The old one's events arrive late, and its success link is opened again.
+	if code := w.webhook("evt_old_late", "customer.subscription.updated", f.set(oldSub, "canceled", false)); code != 200 {
+		t.Fatalf("late event for the old subscription = %d", code)
+	}
+	if rec := w.do("POST", "/v1/billing/confirm", map[string]any{"session_id": oldSession}, asKey(two.apiKey)); rec.Code != 200 {
+		t.Fatalf("revisited old success link = %d %s", rec.Code, rec.Body)
+	}
+	if w.planName(two.id) != plan.Pro {
+		t.Error("an old, cancelled subscription replaced the newer active one")
+	}
+	// The newer one itself still moves the account as Stripe says.
+	if r, _ := w.m.billingRow(context.Background(), two.id); r.subscription != "sub_"+newSession {
+		t.Errorf("the account follows %q; want the newer subscription", r.subscription)
+	}
+}
+
+// A cancel from Stripe's portal may set cancel_at (a date) instead of cancel_at_period_end:
+// either way the page says Pro until then.
+func TestBilling_cancelAtIsShownLikeCancelAtPeriodEnd(t *testing.T) {
+	w, two, f := billingWorld(t)
+	id := w.checkout(two, "month")
+	sub := f.pay(id, "active")
+	w.call(two, "POST", "/v1/billing/confirm", map[string]any{"session_id": id})
+	at := time.Now().Add(10 * 24 * time.Hour).Unix()
+	f.mu.Lock()
+	f.subs[sub]["cancel_at"] = at
+	snap := f.subs[sub]
+	f.mu.Unlock()
+	w.webhook("evt_cancel_at", "customer.subscription.updated", snap)
+	st := w.call(two, "GET", "/v1/billing", nil)["billing"].(map[string]any)
+	if st["cancel_at_period_end"] != true || st["period_end"] != time.Unix(at, 0).UTC().Format(time.RFC3339) || w.planName(two.id) != plan.Pro {
+		t.Errorf("cancel_at: %v, plan %s; want cancelled, Pro until that date", st, w.planName(two.id))
+	}
+}
+
 // The same webhook twice changes nothing the second time.
 func TestBilling_theSameWebhookTwiceChangesNothing(t *testing.T) {
 	w, two, f := billingWorld(t)
@@ -271,11 +345,12 @@ func TestBilling_theSameWebhookTwiceChangesNothing(t *testing.T) {
 	if w.webhook("evt_a", "customer.subscription.updated", active) != 200 || w.planName(two.id) != plan.Pro {
 		t.Fatal("first event did not make it Pro")
 	}
-	cancelled := subscription(sub, "cus_2", "canceled", testPriceMonthly, strconv.FormatInt(two.id, 10), false)
-	if w.webhook("evt_b", "customer.subscription.deleted", cancelled) != 200 || w.planName(two.id) != plan.Free {
+	if w.webhook("evt_b", "customer.subscription.deleted", f.set(sub, "canceled", false)) != 200 || w.planName(two.id) != plan.Free {
 		t.Fatal("cancel did not make it Free")
 	}
-	// Stripe sends the first event again (it retries until it hears 200).
+	// Stripe sends the first event again (it retries until it hears 200). Even with Stripe
+	// briefly saying active again, an event already acted on is not acted on twice.
+	f.set(sub, "active", false)
 	if code := w.webhook("evt_a", "customer.subscription.updated", active); code != 200 {
 		t.Fatalf("a repeated event = %d; want 200", code)
 	}

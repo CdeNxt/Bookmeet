@@ -102,18 +102,32 @@ func (m *Manager) billingRow(ctx context.Context, org int64) (billingRow, error)
 	return r, err
 }
 
-// applySubscription records what Stripe says about one organisation's subscription. It is
-// a plain overwrite with Stripe's current state, so applying it again changes nothing.
+// applySubscription records what Stripe says about one organisation's subscription: its
+// current state, so applying it again changes nothing. One rule guards the account against
+// old news (step 3 review): a subscription that is not Pro never replaces a different one
+// that is. A late event for an old, cancelled subscription, or its success link opened
+// again, leaves the newer active one alone.
 func (m *Manager) applySubscription(ctx context.Context, org int64, sub *billing.Subscription) error {
 	if sub == nil || org <= 0 || org == DefaultOrg || !m.bill.Config().Ours(sub.Price()) {
 		return nil // not ours to act on
+	}
+	if !billing.ProStatus(sub.Status) {
+		cur, err := m.billingRow(ctx, org)
+		if err != nil {
+			return err
+		}
+		if cur.subscription != "" && cur.subscription != sub.ID && billing.ProStatus(cur.status) {
+			m.logger.InfoContext(ctx, "billing: kept the active subscription over an older one",
+				"organisation", org, "kept", cur.subscription, "ignored", sub.ID, "ignored_status", sub.Status)
+			return nil
+		}
 	}
 	end := ""
 	if t := sub.PeriodEnd(); !t.IsZero() {
 		end = t.Format(time.RFC3339)
 	}
 	cancel := 0
-	if sub.CancelAtPeriodEnd {
+	if sub.Cancelling() {
 		cancel = 1
 	}
 	if _, err := m.central.ExecContext(ctx, `
@@ -189,11 +203,22 @@ func (m *Manager) billingWebhook(w http.ResponseWriter, r *http.Request) {
 func (m *Manager) subscriptionFor(ctx context.Context, typ string, object json.RawMessage) (int64, *billing.Subscription, error) {
 	switch {
 	case strings.HasPrefix(typ, "customer.subscription."):
-		var sub billing.Subscription
-		if err := json.Unmarshal(object, &sub); err != nil {
+		// The snapshot in the event is only used to see whose it is. Stripe does not deliver
+		// in order, so what is applied is the subscription as Stripe has it now (step 3
+		// review): a late "created" (incomplete) must not undo a payment.
+		var snap billing.Subscription
+		if err := json.Unmarshal(object, &snap); err != nil || snap.ID == "" {
 			return 0, nil, nil
 		}
-		return orgOf(sub.Metadata, ""), &sub, nil
+		org := orgOf(snap.Metadata, "")
+		if org == 0 || !m.bill.Config().Ours(snap.Price()) {
+			return 0, nil, nil // not BookMeet's: Stripe is not asked
+		}
+		sub, err := m.bill.GetSubscription(ctx, snap.ID)
+		if err != nil {
+			return 0, nil, err
+		}
+		return org, sub, nil
 	case typ == "checkout.session.completed":
 		var s billing.Session
 		if err := json.Unmarshal(object, &s); err != nil || s.Mode != "subscription" {
