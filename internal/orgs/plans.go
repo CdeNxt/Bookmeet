@@ -78,13 +78,16 @@ func startPlans(ctx context.Context, central *sql.DB) error {
 	for rows.Next() {
 		var o org
 		if err := rows.Scan(&o.id, &o.name); err != nil {
-			rows.Close()
+			_ = rows.Close()
 			return err
 		}
 		all = append(all, o)
 	}
-	rows.Close()
 	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return err
+	}
+	if err := rows.Close(); err != nil {
 		return err
 	}
 	at := now()
