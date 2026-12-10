@@ -3,7 +3,8 @@
 	import { base } from '$app/paths';
 	import { pushState } from '$app/navigation';
 	import { page } from '$app/state';
-	import { api, type PersonalLink } from '$lib/api';
+	import { api, type PersonalLink, type AssistantSettings } from '$lib/api';
+	import { telegramState, howToMakeLinks, type TelegramState } from '$lib/telegram-state';
 	import { Button } from '$lib/components/ui/button';
 	import BookingReschedule from '$lib/components/bookings/BookingReschedule.svelte';
 	import BookingCancelDialog from '$lib/components/bookings/BookingCancelDialog.svelte';
@@ -66,7 +67,14 @@
 		view = cleanView(res.view);
 	}
 
+	// Telegram is named only where this person can use it (spec step 4).
+	let telegram = $state<TelegramState>('off');
+	const howTo = $derived(
+		howToMakeLinks({ linksChat: !!$currentUser?.links_chat, hosted: !!$currentUser?.hosted_account, telegram })
+	);
+
 	onMount(async () => {
+		api.get<AssistantSettings>('/v1/settings/assistant').then((a) => (telegram = telegramState(a))).catch(() => {});
 		try {
 			await load();
 		} catch (e: any) {
@@ -135,7 +143,7 @@
 	<p class="mt-1 text-sm text-muted-foreground">
 		Booking links your assistant made for one guest each. Copy one to send it again, or cancel it. To
 		make or change a link,
-		{#if $currentUser?.links_chat}ask here, or in your AI app or on Telegram.{:else if $currentUser?.hosted_account}ask in your AI app (Claude or ChatGPT) connected to BookMeet.{:else}message your assistant on Telegram.{/if}
+		{howTo}
 	</p>
 </div>
 
@@ -149,8 +157,8 @@
 	<div class="rounded-lg border bg-card p-8 text-center">
 		<p class="text-sm font-medium">No personal links yet</p>
 		<p class="mt-1 text-sm text-muted-foreground">
-			{#if $currentUser?.hosted_account}
-				Ask in your AI app (Claude or ChatGPT) to set up a meeting with someone and the link appears
+			{#if $currentUser?.hosted_account || telegram === 'off' || !$currentUser?.is_admin}
+				Ask in your AI app (Claude or ChatGPT){telegram === 'on' ? ' or on Telegram' : ''} to set up a meeting with someone and the link appears
 				here. Connect the app in
 				<a href="{base}/connections" class="font-medium text-primary underline underline-offset-2">Connected apps</a>.
 			{:else}

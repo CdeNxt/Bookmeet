@@ -35,7 +35,10 @@ type Worker struct {
 	httpClient *http.Client
 	publicURL  string                                         // booker-facing base URL for outbound email links/assets
 	handlers   map[string]func(context.Context, string) error // custom job types (e.g. notetaker)
-	done       chan struct{}
+	// logoAllowed says whether the account's own logo may show in its emails (Pro only).
+	// Nil: always.
+	logoAllowed func(context.Context) bool
+	done        chan struct{}
 }
 
 // RegisterHandler registers a processor for a custom job type whose logic lives outside this
@@ -48,6 +51,11 @@ func (w *Worker) RegisterHandler(typ string, fn func(context.Context, string) er
 // WithHTTPClient overrides the default SSRF-safe HTTP client. Intended for testing only.
 func WithHTTPClient(c *http.Client) func(*Worker) {
 	return func(w *Worker) { w.httpClient = c }
+}
+
+// WithLogoAllowed sets the plan check for the account's own logo in reminder emails.
+func WithLogoAllowed(f func(context.Context) bool) func(*Worker) {
+	return func(w *Worker) { w.logoAllowed = f }
 }
 
 // WithMailer configures the mailer used to send reminder emails.
@@ -365,7 +373,11 @@ func (w *Worker) sendReminder(ctx context.Context, payload string) error {
 	// skipped the relative→absolute URL step and never loaded the banner, so mail
 	// clients rendered a broken <img src="/branding/logo?..."> (#167). The shared
 	// branding package is now the only place that does this.
-	branding.Load(ctx, w.db).ApplyTo(&d, w.publicURL)
+	brand := branding.Load(ctx, w.db)
+	if w.logoAllowed != nil && !w.logoAllowed(ctx) {
+		brand.LogoURL = "" // kept, unseen, until the account is Pro
+	}
+	brand.ApplyTo(&d, w.publicURL)
 
 	if err := mailer.SendReminder(ctx, w.mailer, d); err != nil {
 		return fmt.Errorf("worker: reminder: send: %w", err)

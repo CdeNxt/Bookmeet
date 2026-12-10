@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/url"
 	"strconv"
+	"strings"
 	"text/template"
 	"time"
 
@@ -432,7 +433,8 @@ func render(t *template.Template, d BookingData) string {
 	if err := t.Execute(&buf, d); err != nil {
 		return fmt.Sprintf("(template render error: %v)", err)
 	}
-	return buf.String()
+	// "Powered by BookMeet", as in the HTML part (spec step 2).
+	return strings.TrimRight(buf.String(), "\n") + "\n\n--\n" + d.T("powered_by") + " BookMeet: https://bookmeet.date\n"
 }
 
 var confirmOrgTmpl = template.Must(template.New("confirm-org").Parse(

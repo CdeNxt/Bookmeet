@@ -35,8 +35,12 @@ func TestBookMeetExperiencePersistsAndRenders(t *testing.T) {
 	// Updating an unrelated field must preserve the experience settings.
 	patch(`{"business_name":"BookMeet"}`, 200)
 	body := page()
-	if !strings.Contains(body, `data-booked="unicorns" data-cancelled="off"`) || strings.Contains(body, `href="https://bookmeet.date"`) {
+	if !strings.Contains(body, `data-booked="unicorns" data-cancelled="off"`) {
 		t.Fatal("experience not persisted in rendered page")
+	}
+	// hide_attribution is ignored: "Powered by BookMeet" stays (spec step 2).
+	if !strings.Contains(body, `class="bm-powered" href="https://bookmeet.date"`) {
+		t.Fatal("hide_attribution=true removed the Powered by BookMeet link")
 	}
 	patch(`{"booking_effect":"<script>bad</script>"}`, 400)
 	patch(`{"cancel_effect":"unicorns"}`, 400)

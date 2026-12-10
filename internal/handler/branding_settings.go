@@ -21,6 +21,7 @@ import (
 	"github.com/calnode/calnode/internal/branding"
 	"github.com/calnode/calnode/internal/i18n"
 	"github.com/calnode/calnode/internal/mailer"
+	"github.com/calnode/calnode/internal/plan"
 	"github.com/disintegration/imaging"
 )
 
@@ -76,10 +77,19 @@ func (h *Handler) publicHeadHTML(glassTint int) template.HTML {
 // this alias keeps the handler's existing references unchanged.
 type brandingSettings = branding.Settings
 
-// loadBranding reads the brand identity from the singleton settings row.
+// loadBranding reads the brand identity guests see. The account's own logo shows only on
+// Pro (spec step 2); on Free it is kept, unseen, and returns on upgrade. The settings page
+// reads the stored row itself (branding.Load), so the owner still sees and keeps theirs.
 func (h *Handler) loadBranding(ctx context.Context) brandingSettings {
-	return branding.Load(ctx, h.db)
+	b := branding.Load(ctx, h.db)
+	if !h.LogoAllowed(ctx) {
+		b.LogoURL = ""
+	}
+	return b
 }
+
+// LogoAllowed reports whether the account's own logo may show to guests: Pro only.
+func (h *Handler) LogoAllowed(ctx context.Context) bool { return h.planNow(ctx).Plan == plan.Pro }
 
 // pageLogoHeight scales the email logo height up ~1.3× for the roomier public
 // booking/manage/directory page headers.
@@ -128,7 +138,7 @@ func (h *Handler) GetBranding(w http.ResponseWriter, r *http.Request) {
 	if _, ok := h.requireAdmin(w, r); !ok {
 		return
 	}
-	b := h.loadBranding(r.Context())
+	b := branding.Load(r.Context(), h.db) // the stored logo, whatever the plan
 	h.writeJSON(w, http.StatusOK, map[string]any{
 		"email_header":        b.EmailHeader,
 		"group_times":         b.GroupTimes,
@@ -138,8 +148,8 @@ func (h *Handler) GetBranding(w http.ResponseWriter, r *http.Request) {
 		"default_public_copy": branding.DefaultPublicCopy(),
 		"booking_effect":      b.BookingEffect,
 		"cancel_effect":       b.CancelEffect,
-		"hide_attribution":    b.HideAttribution,
 		"business_name":       b.BusinessName,
+		"logo_shown":          h.LogoAllowed(r.Context()), // false on Free: kept, not shown to guests
 		"logo_url":            b.LogoURL,
 		"logo_height":         b.LogoHeight,
 		"logo_opacity":        b.LogoOpacity,
@@ -160,21 +170,23 @@ func (h *Handler) PatchBranding(w http.ResponseWriter, r *http.Request) {
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 8<<10)
 	var req struct {
-		EmailHeader     *string            `json:"email_header"`
-		GroupTimes      *bool              `json:"group_times"`
-		PublicTheme     *string            `json:"public_theme"`
-		GlassTint       *int               `json:"glass_tint"`
-		PublicCopy      *map[string]string `json:"public_copy"`
-		BookingEffect   *string            `json:"booking_effect"`
-		CancelEffect    *string            `json:"cancel_effect"`
-		HideAttribution *bool              `json:"hide_attribution"`
-		BusinessName    string             `json:"business_name"`
-		LogoHeight      int                `json:"logo_height"`
-		LogoOpacity     int                `json:"logo_opacity"`
-		BannerOpacity   int                `json:"banner_opacity"`
-		PrivacyURL      string             `json:"privacy_url"`
-		TermsURL        string             `json:"terms_url"`
-		FallbackLocale  string             `json:"fallback_locale"`
+		EmailHeader   *string            `json:"email_header"`
+		GroupTimes    *bool              `json:"group_times"`
+		PublicTheme   *string            `json:"public_theme"`
+		GlassTint     *int               `json:"glass_tint"`
+		PublicCopy    *map[string]string `json:"public_copy"`
+		BookingEffect *string            `json:"booking_effect"`
+		CancelEffect  *string            `json:"cancel_effect"`
+		// Still accepted from older clients and stored, but nothing reads it: "Powered by
+		// BookMeet" shows on every guest page (spec step 2).
+		HideAttribution *bool  `json:"hide_attribution"`
+		BusinessName    string `json:"business_name"`
+		LogoHeight      int    `json:"logo_height"`
+		LogoOpacity     int    `json:"logo_opacity"`
+		BannerOpacity   int    `json:"banner_opacity"`
+		PrivacyURL      string `json:"privacy_url"`
+		TermsURL        string `json:"terms_url"`
+		FallbackLocale  string `json:"fallback_locale"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		h.writeError(w, http.StatusBadRequest, "invalid JSON")

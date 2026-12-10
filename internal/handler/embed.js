@@ -230,8 +230,8 @@
     '.card.step-cal .right-col{display:none;}' +
     '.card.step-right .cal-col{display:none;}' +
     '.card.step-right .info{display:none;}' +
-    '.powered{text-align:center;font-size:.6875rem;color:#9ca3af;padding:10px;}' +
-    '.powered a{color:#6b7280;text-decoration:none;font-weight:600;}' +
+    '.powered{text-align:center;font-size:.6875rem;color:#4b5563;padding:10px;}' +
+    '.powered a{color:#374151;text-decoration:none;font-weight:600;}' +
     '.powered a:hover{text-decoration:underline;}' +
     '.loading{padding:48px 24px;color:#6b7280;font-size:.875rem;text-align:center;}' +
     '.infotext{display:block;}' +
@@ -803,7 +803,7 @@
       var toggle = this.card.querySelector('.desc-toggle');
       if (toggle) toggle.addEventListener('click', function () { self.descExpanded = !self.descExpanded; self.syncDesc(); });
       this.wrap.appendChild(this.card);
-      this.wrap.appendChild(el('div', { class: 'powered', html: t(this.i18n, 'powered_by') + ' <a href="https://bookmeet.date" target="_blank" rel="noopener">Bookmeet</a>' }));
+      this.wrap.appendChild(el('div', { class: 'powered', html: t(this.i18n, 'powered_by') + ' <a href="https://bookmeet.date" target="_blank" rel="noopener noreferrer" translate="no">BookMeet</a>' }));
       this.applyStep();
       this.cw = this.wrap.getBoundingClientRect().width || this.cw;
       requestAnimationFrame(function () { self.syncDesc(); });
