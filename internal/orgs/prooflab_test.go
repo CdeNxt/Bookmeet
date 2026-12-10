@@ -142,6 +142,9 @@ func TestProofLab(t *testing.T) {
 	// Everything else is the customer app, as account 2's owner.
 	app.Handle("/", http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		r.Host = "example.test"
+		if r.Header.Get("Origin") != "" { // the browser's origin is the lab's own address
+			r.Header.Set("Origin", "http://example.test")
+		}
 		// Signed in for the app; guest pages are seen as a guest sees them.
 		if strings.HasPrefix(r.URL.Path, "/admin") || strings.HasPrefix(r.URL.Path, "/v1/") && !strings.HasPrefix(r.URL.Path, "/v1/public") {
 			r.Header.Set("Cookie", asSession(two.session)["Cookie"])

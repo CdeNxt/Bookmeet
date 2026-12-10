@@ -50,6 +50,38 @@ async function shoot(name, url, { full = true } = {}) {
 	console.log('saved', name);
 }
 
+// bookAndShoot books the first free time through the booking page, as a guest does, and
+// shoots the on-screen confirmation.
+async function bookAndShoot(name, url) {
+	let n = 0;
+	for (const [key, ctx] of Object.entries(contexts)) {
+		const page = await ctx.newPage();
+		await page.goto(url);
+		await page.waitForLoadState('networkidle').catch(() => {});
+		const days = page.locator('#cal button:not([disabled])');
+		await days.first().waitFor({ timeout: 10000 });
+		await days.nth(Math.min(n, (await days.count()) - 1)).click();
+		const slot = page.locator('.slot-btn:not(.taken)');
+		await slot.first().waitFor({ timeout: 10000 });
+		await slot.nth(n).click();
+		await page.fill('#f-name', 'Alex Guest');
+		await page.fill('#f-email', `alex${n}@example.com`);
+		if (await page.locator('#f-phone').count()) await page.fill('#f-phone', '+1 415 555 0100');
+		await page.click('#submit-btn');
+		try {
+			await page.locator('#confirm-view:not(.hidden)').waitFor({ timeout: 15000 });
+		} catch (e) {
+			await page.screenshot({ path: join(out, `_debug-${key}.png`), fullPage: true });
+			throw new Error(`no confirmation (${key}): ${await page.locator('#form-error').textContent()}`);
+		}
+		await page.waitForTimeout(6500); // the booked effect finishes within six seconds
+		await page.screenshot({ path: join(out, `${name}-${key}.png`), fullPage: true });
+		await page.close();
+		n++;
+	}
+	console.log('saved', name);
+}
+
 async function plan(to) {
 	console.log((await (await fetch(`${APP}/prooflab/plan?to=${to}`)).text()).trim());
 }
@@ -61,6 +93,7 @@ await shoot('01-free-booking-page', APP + paths.person);
 await shoot('02-free-personal-link-page', APP + paths.link);
 await shoot('03-free-manage-page', APP + paths.manage);
 await shoot('04-free-embed-widget', APP + '/prooflab/embed');
+await bookAndShoot('12-free-confirmation-after-booking', APP + paths.book);
 await shoot('05-email-confirmation', APP + '/prooflab/email');
 await shoot('06-email-confirmation-plain-text', APP + '/prooflab/email?part=text');
 await shoot('07-german-personal-link-page', APP + paths.link + '?lang=de');
