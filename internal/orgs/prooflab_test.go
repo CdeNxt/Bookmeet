@@ -114,6 +114,23 @@ func TestProofLab(t *testing.T) {
 		fmt.Fprintf(rw, toolPage, html.EscapeString(fmt.Sprintf("create_personal_link for \"Guest %d\"", made)),
 			html.EscapeString(strings.Join(said, "\n\n")), html.EscapeString(string(raw)), w.activeLinks(two.id))
 	})
+	// Telegram for account 2 in one of the three states the pages show (spec step 4).
+	app.HandleFunc("/prooflab/telegram", func(rw http.ResponseWriter, r *http.Request) {
+		state := r.URL.Query().Get("state")
+		db := w.org(two.id).db
+		token, on := "", false
+		switch state {
+		case "connect", "on":
+			token, on = "stand-in", true
+		}
+		_, _ = db.Exec(`UPDATE server_settings SET telegram_bot_token_enc = ?, telegram_bot_username = 'BookMeetBot' WHERE id = 1`, token)
+		w.console("PUT", "/v1/console/flags", map[string]any{"organisation": two.id, "flag": "telegram", "on": on})
+		_, _ = db.Exec(`DELETE FROM telegram_links WHERE user_id = ?`, two.userID)
+		if state == "on" {
+			_, _ = db.Exec(`INSERT INTO telegram_links (user_id, chat_id, telegram_name, linked_at) VALUES (?, 4242, 'Bravo', ?)`, two.userID, time.Now().UTC().Format(time.RFC3339))
+		}
+		fmt.Fprintf(rw, "telegram: %s\n", state)
+	})
 	// A guest email as rendered (confirmation), in the language asked for.
 	app.HandleFunc("/prooflab/email", func(rw http.ResponseWriter, r *http.Request) {
 		start := time.Now().UTC().AddDate(0, 0, 5).Truncate(time.Hour)

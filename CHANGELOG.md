@@ -11,6 +11,19 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ## [Unreleased]
 
+## [Bookmeet 1.61.0] - 2026-12-10
+
+### Changed
+- **At most one Telegram message per personal link.** "A link has no times left" is on by
+  default; "A link ran out without a booking" is off by default and is never sent after "no
+  times left" for the same link. Each has a switch in Settings → Notifications, and each
+  message ends by saying so. A message never names a settings page the person cannot open.
+- **Settings → Notifications is split into "To you" and "To your guests"**, each naming its
+  channel. The link switches appear only when Telegram is linked; otherwise the page offers
+  to connect it, or says it is not available yet. The seven booking email switches are
+  unchanged.
+- The Personal links page names only the ways this person really has to make a link.
+
 ## [Bookmeet 1.60.0] - 2026-12-10
 
 ### Changed
