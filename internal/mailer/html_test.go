@@ -6,7 +6,23 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/calnode/calnode/internal/i18n"
 )
+
+// "Powered by BookMeet" in another language: the words translate, the name does not, and
+// the plain-text part carries it too.
+func TestPoweredBy_inGerman(t *testing.T) {
+	d := sampleBookingData()
+	d.Locale = i18n.Get("de")
+	html := renderHTML(htmlConfirmOrg, d)
+	if !strings.Contains(html, `Bereitgestellt von <a href="https://bookmeet.date"`) || !strings.Contains(html, `translate="no">BookMeet</a>`) {
+		t.Errorf("German HTML email has no Bereitgestellt von BookMeet: %.300s", html)
+	}
+	if text := render(confirmOrgTmpl, d); !strings.HasSuffix(text, "Bereitgestellt von BookMeet: https://bookmeet.date\n") {
+		t.Errorf("German plain-text email ends: %q", text[max(0, len(text)-120):])
+	}
+}
 
 func sampleBookingData() BookingData {
 	start := time.Date(2026, 6, 22, 21, 0, 0, 0, time.UTC) // 9am NZST

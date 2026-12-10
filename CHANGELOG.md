@@ -11,6 +11,20 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ## [Unreleased]
 
+## [Bookmeet 1.60.0] - 2026-12-10
+
+### Changed
+- **"Powered by BookMeet" on every guest page and email, Free and Pro.** Booking, personal
+  link, confirmation, manage and directory pages, the embed widget, and booking emails (HTML
+  and plain text). The "Hide Bookmeet branding" setting is gone and a stored value is
+  ignored, so every existing page gains the link the day this ships. The link is the plain
+  address https://bookmeet.date; the words translate, the name does not.
+- **An account's own logo shows to guests on Pro only**, on pages and in emails. On Free it
+  is kept and still shown in Settings, and returns on upgrade.
+- **Pages under a secret address (`/i/`, `/manage/`, `/approve/`) send no Referer**
+  (`Referrer-Policy: no-referrer`).
+- The embed widget's footer meets 4.5:1 contrast.
+
 ## [Bookmeet 1.59.0] - 2026-12-10
 
 ### Added
