@@ -14,8 +14,8 @@ describe('which settings a person sees', () => {
 	it('a member sees only their own account', () => {
 		expect(visibleSettings(member).map((i) => i.path)).toEqual(['profile', 'notifications']);
 	});
-	it('the owner of their own install sees every section', () => {
-		expect(visibleSettings(owner)).toHaveLength(SETTINGS.length);
+	it('the owner of their own install sees every section but Plan (nothing to pay for)', () => {
+		expect(visibleSettings(owner).map((i) => i.path)).toEqual(SETTINGS.map((i) => i.path).filter((p) => p !== 'plan'));
 	});
 	it('an admin sees the workspace but not feature flags', () => {
 		const paths = visibleSettings(admin).map((i) => i.path);
@@ -23,7 +23,7 @@ describe('which settings a person sees', () => {
 		expect(paths).not.toContain('feature-flags');
 	});
 	it('a hosted account never sees what only the operator sets', () => {
-		expect(visibleSettings(hostedOwner).map((i) => i.path)).toEqual(['profile', 'notifications', 'branding', 'tracking']);
+		expect(visibleSettings(hostedOwner).map((i) => i.path)).toEqual(['profile', 'notifications', 'plan', 'branding', 'tracking']);
 	});
 });
 

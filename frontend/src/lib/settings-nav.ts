@@ -10,11 +10,13 @@ export type SettingsItem = {
 	adminOnly?: boolean;
 	ownerOnly?: boolean;
 	notHosted?: boolean;
+	hostedOnly?: boolean; // only an account on the shared service has a plan to pay for
 };
 
 export const SETTINGS: SettingsItem[] = [
 	{ section: 'Your account', path: 'profile', label: 'Profile', hint: 'Name, photo, time zone, booking page address' },
 	{ section: 'Your account', path: 'notifications', label: 'Notifications', hint: 'What you and your guests are told' },
+	{ section: 'Workspace', path: 'plan', label: 'Plan', hint: 'Free or Pro, and billing', adminOnly: true, hostedOnly: true },
 	{ section: 'Workspace', path: 'branding', label: 'Branding', hint: 'Logo, colours, booking page words', adminOnly: true },
 	{ section: 'Workspace', path: 'email', label: 'Email', hint: 'How BookMeet sends email', adminOnly: true, notHosted: true },
 	{ section: 'Workspace', path: 'google', label: 'Google OAuth', hint: 'Your own Google app', adminOnly: true, notHosted: true },
@@ -33,7 +35,7 @@ type Who = { is_admin?: boolean; is_owner?: boolean; hosted_account?: boolean } 
 /** The sections this person may open, in menu order. */
 export function visibleSettings(who: Who): SettingsItem[] {
 	return SETTINGS.filter(
-		(i) => (!i.adminOnly || !!who?.is_admin) && (!i.ownerOnly || !!who?.is_owner) && (!i.notHosted || !who?.hosted_account)
+		(i) => (!i.adminOnly || !!who?.is_admin) && (!i.ownerOnly || !!who?.is_owner) && (!i.notHosted || !who?.hosted_account) && (!i.hostedOnly || !!who?.hosted_account)
 	);
 }
 

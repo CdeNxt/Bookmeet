@@ -12,6 +12,8 @@
 	import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
 	import { ConfirmDialog } from '$lib/components/ui/confirm-dialog';
 	import { authStatus, currentUser } from '$lib/stores';
+	import { base } from '$app/paths';
+	import { type BillingView, canUpgrade } from '$lib/billing';
 
 	// Display names for known calendar providers.
 	const PROVIDER_LABELS: Record<string, string> = {
@@ -85,6 +87,7 @@
 	let justConnected = $state(false);
 	// Set when a connect attempt came back refused by the plan (?limit=calendars).
 	let limitRefused = $state(false);
+	let upgradable = $state(false);
 	let disconnectOpen = $state(false);
 	// The connection object, not its id: the id is recreated on every OAuth token refresh
 	// (which opening the calendar picker can trigger), so a stale one strands the request.
@@ -123,6 +126,8 @@
 		zoomJustConnected = $page.url.searchParams.get('zoom') === 'connected';
 		limitRefused = $page.url.searchParams.get('limit') === 'calendars';
 		load();
+		// The Upgrade button beside the limit sentence (spec step 3): only where upgrading is offered.
+		api.get<BillingView>('/v1/billing').then((v) => (upgradable = canUpgrade(v))).catch(() => {});
 		loadZoom();
 	});
 
@@ -314,6 +319,9 @@
 {#if limitRefused}
 	<p data-testid="calendar-limit" class="mb-4 max-w-2xl rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800 ring-1 ring-inset ring-amber-200 dark:bg-amber-950 dark:text-amber-200 dark:ring-amber-900">
 		{status?.limit_reached || 'Your plan connects one calendar account, and one is already connected. To use a different one, disconnect the current one first.'}
+		{#if upgradable}
+			<a href="{base}/settings/plan" data-testid="upgrade-button" class="ml-1 inline-flex items-center rounded-md bg-foreground px-2.5 py-1 text-xs font-medium text-background">Upgrade to Pro</a>
+		{/if}
 	</p>
 {/if}
 {#if justConnected && status?.connected}
@@ -443,7 +451,10 @@
 		<div class="space-y-2">
 			<p class="text-sm font-medium">{connections.length > 0 ? 'Connect another calendar' : 'Connect a calendar'}</p>
 			{#if status?.limit_reached && !limitRefused}
-				<p data-testid="calendar-limit-note" class="max-w-2xl text-xs text-muted-foreground">{status.limit_reached}</p>
+				<p data-testid="calendar-limit-note" class="max-w-2xl text-xs text-muted-foreground">
+					{status.limit_reached}
+					{#if upgradable}<a href="{base}/settings/plan" data-testid="upgrade-link" class="ml-1 font-medium text-primary underline underline-offset-2">Upgrade to Pro</a>{/if}
+				</p>
 			{/if}
 			{#each providers as p}
 				{#if p === 'caldav'}
