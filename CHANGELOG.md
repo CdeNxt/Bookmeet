@@ -11,6 +11,15 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ## [Unreleased]
 
+## [Bookmeet 1.62.0] - 2026-12-10
+
+### Changed
+- **Settings on a phone is a list.** `/settings` shows every section the person can use, each
+  with one line about it and one tap away. Each section is its own page with a "Settings" link
+  back, and the phone's Back returns to the list. The dropdown is gone. On a laptop nothing
+  changes: the side column stays and `/settings` still opens Profile. Every old settings
+  address still opens the same page.
+
 ## [Bookmeet 1.61.0] - 2026-12-10
 
 ### Changed
