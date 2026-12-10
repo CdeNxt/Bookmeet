@@ -2,70 +2,45 @@
 <script lang="ts">
 	import { page } from '$app/stores';
 	import { base } from '$app/paths';
-	import { goto } from '$app/navigation';
-	import * as Select from '$lib/components/ui/select';
+	import ChevronLeftIcon from '@lucide/svelte/icons/chevron-left';
 	import { currentUser } from '$lib/stores';
+	import { visibleSettings } from '$lib/settings-nav';
 	import type { Snippet } from 'svelte';
 
 	let { children }: { children: Snippet } = $props();
 
-	const navItems = [
-		{ section: 'Your account', href: `${base}/settings/profile`, label: 'Profile' },
-		{ section: 'Your account', href: `${base}/settings/notifications`, label: 'Notifications' },
-		{ section: 'Workspace', href: `${base}/settings/branding`, label: 'Branding', adminOnly: true },
-		{ section: 'Workspace', href: `${base}/settings/email`, label: 'Email', adminOnly: true, notHosted: true },
-		{ section: 'Workspace', href: `${base}/settings/google`, label: 'Google OAuth', adminOnly: true, notHosted: true },
-		{ section: 'Workspace', href: `${base}/settings/zoom`, label: 'Zoom', adminOnly: true, notHosted: true },
-		// No 'Video' entry: BookMeet's own video is not offered (docs/parked/built-in-video.md).
-		// The page is still at /settings/video and says so.
-		{ section: 'Workspace', href: `${base}/settings/storage`, label: 'Storage', adminOnly: true, notHosted: true },
-		{ section: 'Workspace', href: `${base}/settings/payments`, label: 'Payments', adminOnly: true, notHosted: true },
-		{ section: 'Workspace', href: `${base}/settings/ai`, label: 'AI', adminOnly: true, notHosted: true },
-		{ section: 'Workspace', href: `${base}/settings/tracking`, label: 'Tracking', adminOnly: true },
-		{ section: 'Workspace', href: `${base}/settings/feature-flags`, label: 'Feature flags', ownerOnly: true, notHosted: true },
-	];
-
-	const visibleNavItems = $derived(
-		navItems.filter(
-			(item) =>
-				(!item.adminOnly || $currentUser?.is_admin) &&
-				(!('ownerOnly' in item && item.ownerOnly) || $currentUser?.is_owner) &&
-				(!('notHosted' in item && item.notHosted) || !$currentUser?.hosted_account)
-		)
-	);
-	const sections = $derived([...new Set(visibleNavItems.map((item) => item.section))]);
-	const current = $derived(visibleNavItems.find((item) => $page.url.pathname.startsWith(item.href)));
+	const visibleNavItems = $derived(visibleSettings($currentUser));
+	const isActive = (path: string) => $page.url.pathname.startsWith(`${base}/settings/${path}`);
+	const current = $derived(visibleNavItems.find((item) => isActive(item.path)));
+	// The list itself: /settings with nothing after it.
+	const atList = $derived($page.url.pathname.replace(/\/+$/, '') === `${base}/settings`);
 </script>
 
-<svelte:head><title>Settings — Bookmeet</title></svelte:head>
+<svelte:head><title>{current ? `${current.label} — Settings` : 'Settings'} — Bookmeet</title></svelte:head>
+
+<!-- Phone (spec step 5a): /settings is the list of sections; each section is its own page
+     with a way back to the list. From `md` up the sections stay in the side column. -->
+{#if !atList}
+	<a
+		href="{base}/settings"
+		class="-ml-1 mb-3 inline-flex min-h-11 items-center gap-1 rounded-md px-1 text-sm font-medium text-muted-foreground hover:text-foreground md:hidden"
+		data-testid="settings-back"
+	>
+		<ChevronLeftIcon class="size-4" aria-hidden="true" />
+		Settings
+	</a>
+{/if}
 
 <div class="mb-5 md:mb-8">
-	<h1 class="text-2xl font-semibold tracking-tight">Settings</h1>
-	<p class="mt-1 text-sm text-muted-foreground">Manage your profile, preferences, and integrations.</p>
-</div>
-
-<!-- Phone: the sections are one full-width picker above the page, so the page keeps the
-     whole width. From `md` up they are the side column, as before. -->
-<div class="mb-5 md:hidden">
-	<Select.Root type="single" value={current?.href} onValueChange={(v) => { if (v && v !== current?.href) goto(v); }}>
-		<Select.Trigger class="h-11 w-full text-base font-medium" aria-label="Settings section">
-			{current?.label ?? 'Choose a section'}
-		</Select.Trigger>
-		<Select.Content class="w-(--bits-select-anchor-width) max-h-[min(70vh,var(--bits-select-content-available-height,100vh))]">
-			{#each sections as section}
-				<Select.Group>
-					<Select.GroupHeading>{section}</Select.GroupHeading>
-					{#each visibleNavItems.filter((item) => item.section === section) as item}
-						<Select.Item value={item.href} label={item.label} class="py-2.5 text-base">{item.label}</Select.Item>
-					{/each}
-				</Select.Group>
-			{/each}
-		</Select.Content>
-	</Select.Root>
+	<h1 class="text-2xl font-semibold tracking-tight">
+		<span class="md:hidden">{!atList && current ? current.label : 'Settings'}</span>
+		<span class="hidden md:inline">Settings</span>
+	</h1>
+	<p class="mt-1 hidden text-sm text-muted-foreground md:block">Manage your profile, preferences, and integrations.</p>
 </div>
 
 <div class="flex gap-8">
-	<nav class="hidden w-44 shrink-0 md:block">
+	<nav class="hidden w-44 shrink-0 md:block" aria-label="Settings sections">
 		<ul class="space-y-0.5">
 			{#each visibleNavItems as item, i}
 				{#if item.section !== visibleNavItems[i - 1]?.section}
@@ -73,10 +48,10 @@
 						{item.section}
 					</li>
 				{/if}
-				{@const active = $page.url.pathname.startsWith(item.href)}
+				{@const active = isActive(item.path)}
 				<li>
 					<a
-						href={item.href}
+						href="{base}/settings/{item.path}"
 						class="block rounded-md px-3 py-2 text-sm font-medium transition-colors
 							{active
 								? 'bg-accent text-accent-foreground'
