@@ -43,24 +43,29 @@ func TestPoweredBy_onGuestPagesWithNoReferrer(t *testing.T) {
 	w.call(two, "PATCH", "/v1/settings/branding", map[string]any{"hide_attribution": true})
 
 	const link = `<a class="bm-powered" href="https://bookmeet.date" target="_blank" rel="noopener noreferrer">`
-	for _, page := range []struct {
-		name, path string
-		secret     bool
-	}{
-		{"personal link", "/i/" + two.linkToken, true},
-		{"manage", "/manage/" + two.manageToken, true},
-	} {
-		rec := w.do("GET", page.path, nil, nil)
-		if rec.Code != 200 {
-			t.Errorf("%s: %d", page.name, rec.Code)
-			continue
-		}
-		body := rec.Body.String()
-		if !strings.Contains(body, link) || !strings.Contains(body, `<span translate="no">BookMeet</span>`) {
-			t.Errorf("%s: no Powered by BookMeet link with hide_attribution set", page.name)
-		}
-		if got := rec.Header().Get("Referrer-Policy"); page.secret && got != "no-referrer" {
-			t.Errorf("%s: Referrer-Policy %q; want no-referrer", page.name, got)
+	for _, p := range []string{"free", "pro"} {
+		w.setPlan(two.id, p)
+		for _, page := range []struct {
+			name, path string
+			secret     bool
+		}{
+			{"booking", "/book/" + two.slug, false},
+			{"directory", "/u/" + two.handle, false},
+			{"personal link", "/i/" + two.linkToken, true},
+			{"manage", "/manage/" + two.manageToken, true},
+		} {
+			rec := w.do("GET", page.path, nil, nil)
+			if rec.Code != 200 {
+				t.Errorf("%s, %s: %d", p, page.name, rec.Code)
+				continue
+			}
+			body := rec.Body.String()
+			if !strings.Contains(body, link) || !strings.Contains(body, `<span translate="no">BookMeet</span>`) {
+				t.Errorf("%s, %s: no Powered by BookMeet link with hide_attribution set", p, page.name)
+			}
+			if got := rec.Header().Get("Referrer-Policy"); page.secret && got != "no-referrer" {
+				t.Errorf("%s, %s: Referrer-Policy %q; want no-referrer", p, page.name, got)
+			}
 		}
 	}
 }
