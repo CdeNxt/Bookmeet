@@ -126,6 +126,9 @@ func TestHosted_connectsGoogleCalendarThroughThePlatformsApp(t *testing.T) {
 	})
 	two := w.tenants[2]
 	w.org(2).handler.SetHosted(true)
+	// Pro: the fixture already has a calendar, and the plan's limit is not what this tries
+	// (plans_test.go).
+	w.setPlan(two.id, "pro")
 
 	if rec := w.do("GET", "/v1/settings/google", nil, asSession(two.session)); rec.Code != http.StatusForbidden {
 		t.Fatalf("hosted owner reads the Google app's settings: %d", rec.Code)

@@ -155,6 +155,8 @@ func (m *Manager) tailnetRoutes() *consoleMux {
 	// seeing customers, and a screen that answers with itself needs seeing that screen.
 	mux.route("PUT /v1/console/customers/{id}/people/{user}/flags", m.consoleSetPersonFlag,
 		permCustomersView, permFeaturesView, permFeaturesEdit)
+	mux.route("PUT /v1/console/customers/{id}/plan", m.consoleSetPlan,
+		permCustomersView, permPlansView, permPlansEdit)
 	mux.route("POST /v1/console/customers/{id}/people/{user}/reset", m.consoleSendReset,
 		permCustomersView, permResetsSend)
 	mux.route("POST /v1/console/customers/{id}/people/{user}/support", m.consoleSignInAs,

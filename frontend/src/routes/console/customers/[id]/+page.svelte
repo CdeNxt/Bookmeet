@@ -11,7 +11,7 @@
 	import { Switch } from '$lib/components/ui/switch';
 	import { toast } from 'svelte-sonner';
 	import { consoleDoor } from '$lib/console-door';
-	import { type Customer, type Flags, type Person, consoleMe, can, nameAndAddress, actionLabel, when, mailLabel, logEnding } from '$lib/console';
+	import { type Customer, type Flags, type Person, type AccountPlan, consoleMe, can, nameAndAddress, actionLabel, when, mailLabel, logEnding, planLabel, usageOf } from '$lib/console';
 
 	// One customer: the account, its people, what each has connected (by kind only), their
 	// feature switches, and what was done from the console. Only on the console's own
@@ -136,6 +136,57 @@
 			await reload().catch(() => {});
 		}
 	}
+
+	// The plan form. Blank limit boxes mean "the plan's own number"; 0 means no limit.
+	let planChoice = $state<'' | 'free' | 'pro'>('');
+	let planLinks = $state('');
+	let planCals = $state('');
+	let planNote = $state('');
+	let planErr = $state('');
+	function fillPlan(p: AccountPlan | undefined) {
+		if (!p) return;
+		planChoice = p.override;
+		planLinks = p.own.active_links == null ? '' : String(p.own.active_links);
+		planCals = p.own.calendars == null ? '' : String(p.own.calendars);
+		planNote = p.note;
+	}
+	$effect(() => fillPlan(customer?.plan));
+
+	function limitIn(s: string): number | null | undefined {
+		const t = s.trim();
+		if (t === '') return null;
+		if (!/^\d+$/.test(t)) return undefined;
+		return Number(t);
+	}
+
+	async function savePlan(e: SubmitEvent) {
+		e.preventDefault();
+		if (!customer?.plan) return;
+		const links = limitIn(planLinks);
+		const calendars = limitIn(planCals);
+		if (links === undefined || calendars === undefined) {
+			planErr = 'A limit is a whole number. Leave it blank to use the plan’s own number, or 0 for no limit.';
+			return;
+		}
+		planErr = '';
+		saving = 'plan';
+		try {
+			const p = await api.put<AccountPlan>(`${url}/plan`, { override: planChoice, links, calendars, note: planNote.trim() });
+			toast.success(`${customer.name} is now on ${planLabel(p.plan)}`);
+		} catch (e: any) {
+			planErr = e.message ?? 'Could not change the plan';
+		} finally {
+			await reload().catch(() => {});
+			saving = '';
+		}
+	}
+
+	const planSource = (p: AccountPlan) =>
+		p.source === 'operator'
+			? 'Your own account is always Pro.'
+			: p.source === 'console'
+				? `Set from the console${p.set_by ? ` by ${p.set_by}` : ''}${p.set_at ? `, ${when(p.set_at)}` : ''}.`
+				: 'Nothing chosen: Free until they pay.';
 
 	function actionText(detail: string): string {
 		// "telegram: on" reads better with the feature's own name.
@@ -287,6 +338,74 @@
 			</section>
 		{/each}
 	</div>
+
+	{#if customer.plan}
+		{@const p = customer.plan}
+		<h2 class="mb-1 mt-10 text-sm font-semibold uppercase tracking-wide text-muted-foreground">Plan and limits</h2>
+		<p class="mb-3 text-sm text-muted-foreground">{planSource(p)}</p>
+		<section class="rounded-lg border bg-card" aria-label="Plan and limits" data-testid="console-plan">
+			<dl class="grid gap-x-6 gap-y-3 border-b p-4 text-sm sm:grid-cols-3">
+				<div>
+					<dt class="text-xs text-muted-foreground">Plan now</dt>
+					<dd class="font-medium">{planLabel(p.plan)}</dd>
+				</div>
+				<div>
+					<dt class="text-xs text-muted-foreground">Active personal links</dt>
+					<dd>{usageOf(p.usage?.active_links, p.limits.active_links)}</dd>
+				</div>
+				<div>
+					<dt class="text-xs text-muted-foreground">Calendar accounts</dt>
+					<dd>{usageOf(p.usage?.calendars, p.limits.calendars)}</dd>
+				</div>
+			</dl>
+			{#if p.source !== 'operator'}
+				<form class="space-y-4 p-4" onsubmit={savePlan}>
+					<fieldset class="space-y-2" disabled={saving !== '' || !has('plans.edit')}>
+						<legend class="text-sm font-medium">Plan</legend>
+						<div class="flex flex-wrap gap-2" role="radiogroup" aria-label="Plan">
+							{#each [['', 'Not chosen (Free)'], ['free', 'Free'], ['pro', 'Pro']] as [v, text]}
+								<Button
+									type="button"
+									variant="outline"
+									size="sm"
+									role="radio"
+									aria-checked={planChoice === v}
+									class={planChoice === v ? 'border-foreground font-semibold ring-1 ring-foreground' : 'text-muted-foreground'}
+									onclick={() => (planChoice = v as '' | 'free' | 'pro')}>{text}</Button
+								>
+							{/each}
+						</div>
+					</fieldset>
+					<fieldset class="grid gap-3 sm:grid-cols-2" disabled={saving !== '' || !has('plans.edit')}>
+						<legend class="mb-1 text-sm font-medium sm:col-span-2">One-off limits for this account</legend>
+						<div class="space-y-1.5">
+							<Label for="plan-links">Active personal links</Label>
+							<Input id="plan-links" inputmode="numeric" bind:value={planLinks} placeholder={`Plan's own (${p.plans[planChoice || 'free']?.active_links || 'no limit'})`} />
+						</div>
+						<div class="space-y-1.5">
+							<Label for="plan-cals">Calendar accounts</Label>
+							<Input id="plan-cals" inputmode="numeric" bind:value={planCals} placeholder={`Plan's own (${p.plans[planChoice || 'free']?.calendars || 'no limit'})`} />
+						</div>
+						<p class="text-xs text-muted-foreground sm:col-span-2">Blank uses the plan's own number. 0 means no limit. Lowering a limit never removes anything already there; it only stops new ones.</p>
+					</fieldset>
+					<div class="space-y-1.5">
+						<Label for="plan-note">Note (goes in the log)</Label>
+						<Input id="plan-note" bind:value={planNote} maxlength={300} autocomplete="off" disabled={saving !== '' || !has('plans.edit')} />
+					</div>
+					{#if planErr}
+						<p class="text-sm text-destructive">{planErr}</p>
+					{/if}
+					{#if has('plans.edit')}
+						<div class="flex justify-end">
+							<Button type="submit" disabled={saving !== ''}>{saving === 'plan' ? 'Saving…' : 'Save plan'}</Button>
+						</div>
+					{:else}
+						<p class="text-xs text-muted-foreground">You can see plans but not change them.</p>
+					{/if}
+				</form>
+			{/if}
+		</section>
+	{/if}
 
 	{#if customer.account}
 		<h2 class="mb-1 mt-10 text-sm font-semibold uppercase tracking-wide text-muted-foreground">Features for the whole account</h2>

@@ -270,6 +270,9 @@ func (h *Handler) approveLinkNow(ctx context.Context, o *mcpOwner, a *ownerAppro
 		l, token, err = links.Create(ctx, p)
 	}
 	switch {
+	case errors.Is(err, personallink.ErrLimit):
+		words := h.linkLimitWords(ctx)
+		return nil, ownerApproveOut{}, ownerRefusal(ctx, words, errors.New(words))
 	case errors.Is(err, personallink.ErrNotBookable):
 		return nil, ownerApproveOut{}, errors.New("the link being changed is closed, so nothing was changed")
 	case errors.Is(err, personallink.ErrInvalid):
