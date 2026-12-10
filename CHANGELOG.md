@@ -11,6 +11,22 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ## [Unreleased]
 
+## [Bookmeet 1.59.0] - 2026-12-10
+
+### Added
+- **Plans and their limits.** Each hosted account is Free (10 active personal links, 1
+  calendar account) or Pro (no limit). The link limit is checked inside the link store, so
+  the web app, the API, Claude and ChatGPT, Telegram and Links chat all meet it; the calendar
+  limit is checked where every provider saves a connection. A refusal is one plain sentence,
+  and an AI app is told that sentence and nothing else. Nothing is ever removed: an account
+  over its limit keeps everything and is only refused new ones. Every account that existed
+  when plans began is Pro, recorded in the console's log. The operator's own account is
+  always Pro.
+- **Console: Plan and limits** on each account, behind its own staff permission ("Plans and
+  limits": view, edit): the plan, the account's use of it, one-off limits and a note. Every
+  change is recorded with what it was before.
+- The calendar page says when the plan has no room for another calendar account.
+
 ## [Bookmeet 1.58.0] - 2026-12-08
 
 ### Added
