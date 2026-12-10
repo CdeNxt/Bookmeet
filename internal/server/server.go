@@ -552,7 +552,16 @@ func Routes(h *handler.Handler, cfg *config.Config) *RouteMux {
 	mux.HandleFunc("DELETE /v1/event-types/{slug}/questions/{id}", h.RequireAuth(h.DeleteQuestion))
 
 	bookingRL := RateLimit(20, time.Minute)
-	manageRL := RateLimit(30, time.Minute)
+	manageLimit := RateLimit(30, time.Minute)
+	// Every route under a secret address (/i/, /manage/, /approve/): rate limited, and its
+	// pages tell the browser to send no Referer anywhere, so the address (the secret)
+	// never leaves with a click on "Powered by BookMeet" or any other link.
+	manageRL := func(next http.HandlerFunc) http.HandlerFunc {
+		return manageLimit(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Referrer-Policy", "no-referrer")
+			next(w, r)
+		})
+	}
 
 	// Bookings — public create is CORS-enabled for the widget; the JSON body makes it
 	// a non-simple request, so the OPTIONS preflight is handled too.
