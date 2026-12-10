@@ -50,6 +50,10 @@ func TestRenderHTML_allTemplates(t *testing.T) {
 		if !strings.Contains(out, "20-minute call") {
 			t.Errorf("%s: missing event name", name)
 		}
+		// "Powered by BookMeet" in every email, to a plain address (spec step 2).
+		if !strings.Contains(out, `<a href="https://bookmeet.date" style="color:#52525b;font-weight:600;text-decoration:none;" translate="no">BookMeet</a>`) {
+			t.Errorf("%s: no Powered by BookMeet link", name)
+		}
 		// No logo set → no logo header bar, and no repeated brand wordmark in body.
 		if strings.Contains(out, "<img") {
 			t.Errorf("%s: rendered a logo <img> with no LogoURL set", name)

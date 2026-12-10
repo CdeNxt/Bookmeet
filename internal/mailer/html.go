@@ -29,6 +29,7 @@ const htmlLayout = `{{define "layout"}}<!doctype html>
 {{template "content" .}}
 </td></tr>
 </table>
+<p style="margin:14px 0 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;color:#71717a;">{{.T "powered_by"}} <a href="https://bookmeet.date" style="color:#52525b;font-weight:600;text-decoration:none;" translate="no">BookMeet</a></p>
 </td></tr></table>
 </body></html>{{end}}
 
