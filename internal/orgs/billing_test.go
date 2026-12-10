@@ -88,6 +88,12 @@ func (f *fakeStripe) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		_ = json.NewEncoder(w).Encode(s)
+	case r.Method == "POST" && r.URL.Path == "/v1/test_helpers/test_clocks":
+		f.forms = append(f.forms, form)
+		_ = json.NewEncoder(w).Encode(map[string]string{"id": "clock_1"})
+	case r.Method == "POST" && r.URL.Path == "/v1/customers":
+		f.forms = append(f.forms, form)
+		_ = json.NewEncoder(w).Encode(map[string]string{"id": "cus_clocked"})
 	case r.Method == "POST" && r.URL.Path == "/v1/billing_portal/sessions":
 		f.forms = append(f.forms, form)
 		_ = json.NewEncoder(w).Encode(map[string]string{"url": "https://billing.stripe.test/p/" + form["customer"]})
@@ -333,6 +339,32 @@ func TestBilling_cancelAtIsShownLikeCancelAtPeriodEnd(t *testing.T) {
 	st := w.call(two, "GET", "/v1/billing", nil)["billing"].(map[string]any)
 	if st["cancel_at_period_end"] != true || st["period_end"] != time.Unix(at, 0).UTC().Format(time.RFC3339) || w.planName(two.id) != plan.Pro {
 		t.Errorf("cancel_at: %v, plan %s; want cancelled, Pro until that date", st, w.planName(two.id))
+	}
+}
+
+// Test clocks (test mode): the first Checkout makes a customer on its own clock and uses
+// it, so cancel and failed payment can be fast-forwarded in Stripe.
+func TestBilling_testClocksPutTheCustomerOnAClock(t *testing.T) {
+	t.Setenv("BOOKMEET_BILLING_TEST_CLOCKS", "yes")
+	w, two, f := billingWorld(t)
+	w.checkout(two, "month")
+	var clock, customer, checkout map[string]string
+	for _, form := range f.forms {
+		switch {
+		case form["frozen_time"] != "":
+			clock = form
+		case form["test_clock"] != "":
+			customer = form
+		case form["mode"] == "subscription":
+			checkout = form
+		}
+	}
+	if clock == nil || customer["test_clock"] != "clock_1" || checkout["customer"] != "cus_clocked" || checkout["customer_email"] != "" {
+		t.Fatalf("clock %v, customer %v, checkout %v", clock, customer, checkout)
+	}
+	// Off unless asked, and never with a live key.
+	if (billing.Config{SecretKey: "sk_live_x"}).TestClocks {
+		t.Error("test clocks on with a live key")
 	}
 }
 

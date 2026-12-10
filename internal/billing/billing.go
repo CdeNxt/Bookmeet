@@ -27,6 +27,10 @@ type Config struct {
 	PriceYearly   string // BOOKMEET_BILLING_STRIPE_PRICE_PRO_YEARLY
 	WebhookSecret string // BOOKMEET_BILLING_STRIPE_WEBHOOK_SECRET
 	AllowLive     bool   // BOOKMEET_BILLING_ALLOW_LIVE=yes; nothing sets it yet
+	// TestClocks (BOOKMEET_BILLING_TEST_CLOCKS=yes, test keys only): an account's first
+	// Checkout gets a new Stripe customer on its own test clock, so cancel and failed
+	// payment can be fast-forwarded. Checkout cannot put the customer it makes on a clock.
+	TestClocks bool
 }
 
 // ErrLiveKey refuses a live key where live payments are not allowed (staging, and
@@ -43,6 +47,7 @@ func FromEnv() (Config, error) {
 		WebhookSecret: strings.TrimSpace(os.Getenv("BOOKMEET_BILLING_STRIPE_WEBHOOK_SECRET")),
 		AllowLive:     os.Getenv("BOOKMEET_BILLING_ALLOW_LIVE") == "yes",
 	}
+	c.TestClocks = os.Getenv("BOOKMEET_BILLING_TEST_CLOCKS") == "yes" && strings.HasPrefix(c.SecretKey, "sk_test_")
 	if err := c.Check(); err != nil {
 		return Config{}, err
 	}
@@ -212,6 +217,37 @@ func (c *Client) Checkout(ctx context.Context, p CheckoutParams) (*Session, erro
 		return nil, err
 	}
 	return &s, nil
+}
+
+// ClockedCustomer makes a test clock frozen at now and a customer on it (test mode only).
+func (c *Client) ClockedCustomer(ctx context.Context, orgID int64, email string, now time.Time) (string, error) {
+	if !c.cfg.TestClocks {
+		return "", errors.New("billing: test clocks are off")
+	}
+	org := strconv.FormatInt(orgID, 10)
+	f := url.Values{}
+	f.Set("frozen_time", strconv.FormatInt(now.Unix(), 10))
+	f.Set("name", "BookMeet account "+org)
+	var clock struct {
+		ID string `json:"id"`
+	}
+	if err := c.do(ctx, http.MethodPost, "/v1/test_helpers/test_clocks", f, &clock); err != nil {
+		return "", err
+	}
+	f = url.Values{}
+	f.Set("test_clock", clock.ID)
+	f.Set("metadata[app]", "bookmeet")
+	f.Set("metadata[org_id]", org)
+	if email != "" {
+		f.Set("email", email)
+	}
+	var cus struct {
+		ID string `json:"id"`
+	}
+	if err := c.do(ctx, http.MethodPost, "/v1/customers", f, &cus); err != nil {
+		return "", err
+	}
+	return cus.ID, nil
 }
 
 // GetSession reads a Checkout Session with its subscription.

@@ -307,6 +307,18 @@ func (b *orgBilling) Checkout(ctx context.Context, interval, email, base string)
 	if billing.ProStatus(r.status) {
 		return "", handler.ErrAlreadyPaid
 	}
+	if r.customer == "" && b.m.bill.Config().TestClocks {
+		// Test mode: the account's customer lives on its own test clock (see billing.Config).
+		if r.customer, err = b.m.bill.ClockedCustomer(ctx, b.org, email, time.Now()); err != nil {
+			return "", err
+		}
+		if _, err := b.m.central.ExecContext(ctx, `
+			INSERT INTO billing_accounts (org_id, customer_id, updated_at) VALUES (?, ?, ?)
+			ON CONFLICT (org_id) DO UPDATE SET customer_id = excluded.customer_id, updated_at = excluded.updated_at`,
+			b.org, r.customer, now()); err != nil {
+			return "", err
+		}
+	}
 	s, err := b.m.bill.Checkout(ctx, billing.CheckoutParams{
 		OrgID: b.org, Price: price, Customer: r.customer, Email: email,
 		SuccessURL: base + "/admin/settings/plan?session_id={CHECKOUT_SESSION_ID}",
