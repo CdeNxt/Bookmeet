@@ -197,8 +197,8 @@ func (h *Handler) tellLinkEmpty(ctx context.Context, l *personallink.Link) {
 		text += fmt.Sprintf("\n\nEverything it offered is now busy or past. %s hasn't seen that yet.", first)
 	}
 	if settingHides {
-		if h.canOpenSettingsAI(ctx, l.UserID) {
-			text += "\nTurn on \"Allow exceptions to my availability\" in Settings → AI and this link offers its times again, or tap below to offer new ones."
+		if h.canOpenSettingsAssistant(ctx, l.UserID) {
+			text += "\nTurn on \"Allow exceptions to my availability\" in Settings → Assistant and this link offers its times again, or tap below to offer new ones."
 		} else {
 			// A page this person cannot open is never named (spec step 4).
 			text += "\nTap below to offer new times."
@@ -237,17 +237,18 @@ func (h *Handler) linkNoticeOn(ctx context.Context, userID, which string) bool {
 	return on != 0
 }
 
-// canOpenSettingsAI reports whether this person sees Settings → AI: admins of their own
-// install only. A hosted account's menu leaves it out.
-func (h *Handler) canOpenSettingsAI(ctx context.Context, userID string) bool {
-	if h.hostedAccount {
-		return false
-	}
+// canOpenSettingsAssistant reports whether this person sees Settings → Assistant, where the
+// exceptions switch is. The same rule as the menu (frontend/src/lib/settings-nav.ts): admins;
+// on a hosted account only while BookMeet's assistant is ready for it.
+func (h *Handler) canOpenSettingsAssistant(ctx context.Context, userID string) bool {
 	var admin, owner int
 	if err := h.db.QueryRowContext(ctx, `SELECT is_admin, is_owner FROM users WHERE id = ?`, userID).Scan(&admin, &owner); err != nil {
 		return false
 	}
-	return admin != 0 || owner != 0
+	if admin == 0 && owner == 0 {
+		return false
+	}
+	return !h.hostedAccount || h.assistantReady(ctx)
 }
 
 // tapNewLink starts a new link for the guest of one that ran out or has nothing left to

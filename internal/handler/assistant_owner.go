@@ -201,7 +201,7 @@ type ownerSession struct {
 	types  []ownerEventType
 	now    time.Time
 	// exceptions: the owner lets the assistant make exceptions to their availability
-	// (Settings → AI). It still asks each time.
+	// (Settings → Assistant). It still asks each time.
 	exceptions bool
 }
 
@@ -1171,7 +1171,7 @@ func (s *ownerSession) usualWeek(ctx context.Context, etID string) string {
 // exceptionsOffHint tells the owner the one switch that lets a link offer times outside their
 // usual availability. It is said wherever that switch is what stops a meeting being booked,
 // so the owner learns it before a guest meets a link with nothing on it.
-const exceptionsOffHint = "These times are not offered while exceptions are off. To offer them, turn on \"Allow exceptions to my availability\" in Settings → AI, then tap the button again. Links you have already sent pick it up too."
+const exceptionsOffHint = "These times are not offered while exceptions are off. To offer them, turn on \"Allow exceptions to my availability\" in Settings → Assistant, then tap the button again. Links you have already sent pick it up too."
 
 // allowRow is the "Allow outside my hours" button: shown only when something on the
 // panel is outside it, and only when the owner has exceptions switched on.

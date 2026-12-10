@@ -1,6 +1,7 @@
 <!-- Modified by BookMeet, a fork of Calnode (Apache-2.0). See MODIFICATIONS.md. -->
 <script lang="ts">
-	import { onMount, onDestroy } from 'svelte';
+	import { onMount } from 'svelte';
+	import { base } from '$app/paths';
 	import { api, type User, type AssistantSettings } from '$lib/api';
 	import { currentUser } from '$lib/stores';
 	import { Button } from '$lib/components/ui/button';
@@ -9,30 +10,9 @@
 	import { toast } from 'svelte-sonner';
 	import { saveOnCmdS } from '$lib/save-shortcut';
 	import { createAsyncFlag } from '$lib/async-action.svelte';
-	import { ConfirmDialog } from '$lib/components/ui/confirm-dialog';
-	import { page } from '$app/stores';
 
-	// Send from my Gmail: shown only where the feature is switched on for this person.
-	type Gmail = { available: boolean; connected: boolean; email: string; needs_reconnect: boolean };
-	let gmail = $state<Gmail | null>(null);
-	let disconnectOpen = $state(false);
-
-	async function loadGmail() {
-		try {
-			gmail = await api.get<Gmail>('/v1/gmail/status');
-		} catch {
-			gmail = null;
-		}
-	}
-	async function disconnectGmail() {
-		try {
-			await api.del('/v1/gmail/connection');
-			toast.success('Gmail disconnected. Guest emails go from BookMeet again.');
-		} catch (e: any) {
-			toast.error(e.message ?? 'Could not disconnect');
-		}
-		await loadGmail();
-	}
+	// Send from my Gmail moved to Connected apps (spec step 5b); this page says where it is.
+	let gmailAvailable = $state(false);
 
 	const loadingFlag = createAsyncFlag(true);
 	const savingFlag = createAsyncFlag();
@@ -58,9 +38,6 @@
 				? 'on'
 				: 'connect'
 	);
-	let connectUrl = $state('');
-	let linkPoll: ReturnType<typeof setInterval> | undefined;
-	onDestroy(() => linkPoll && clearInterval(linkPoll));
 
 	async function loadAssistant() {
 		try {
@@ -70,36 +47,8 @@
 		}
 	}
 
-	// The same one-time link as the assistant settings: open it in Telegram and press Start.
-	async function connectTelegram() {
-		try {
-			const res = await api.post<{ url: string; expires_minutes: number }>('/v1/settings/assistant/telegram/link');
-			connectUrl = res.url;
-			if (linkPoll) clearInterval(linkPoll);
-			let checks = 0;
-			linkPoll = setInterval(async () => {
-				checks += 1;
-				await loadAssistant();
-				if (assistant?.link.linked || checks >= res.expires_minutes * 20) {
-					clearInterval(linkPoll);
-					linkPoll = undefined;
-					if (assistant?.link.linked) {
-						connectUrl = '';
-						toast.success('Telegram connected');
-					}
-				}
-			}, 3000);
-		} catch (e: any) {
-			toast.error(e.message ?? 'Could not make a connect link');
-		}
-	}
-
 	onMount(() => {
-		loadGmail();
-		const result = $page.url.searchParams.get('gmail');
-		if (result === 'connected') toast.success('Gmail connected. Guest emails now go from your address.');
-		else if (result === 'not_allowed') toast.error('Google did not get permission to send. Connect again and allow sending.');
-		else if (result === 'failed') toast.error('Could not connect Gmail. Try again.');
+		api.get<{ available: boolean }>('/v1/gmail/status').then((g) => (gmailAvailable = !!g.available)).catch(() => {});
 	});
 
 	onMount(() => loadingFlag.run(async () => {
@@ -173,15 +122,10 @@
 							</div>
 						</div>
 					{:else if telegramState === 'connect'}
+						<!-- 'connect' means a bot is connected and Telegram is on for this person: the
+						     same rule that shows the Telegram card in Connected apps. -->
 						<p class="text-sm">Connect Telegram to get these.</p>
-						{#if connectUrl}
-							<p class="mt-2 text-xs text-muted-foreground">
-								<a href={connectUrl} target="_blank" rel="noopener noreferrer" class="font-medium text-primary underline underline-offset-2">Open in Telegram</a>
-								and press Start. The link works once and runs out soon; don't share it.
-							</p>
-						{:else}
-							<Button class="mt-2" size="sm" variant="outline" onclick={connectTelegram}>Connect my Telegram</Button>
-						{/if}
+						<a href="{base}/settings/apps" data-testid="connect-telegram" class="mt-2 inline-flex min-h-9 items-center rounded-md border px-3 text-sm font-medium hover:bg-accent">Connect in Connected apps</a>
 					{:else}
 						<p class="text-sm text-muted-foreground">Not available yet.</p>
 					{/if}
@@ -196,6 +140,9 @@
 			<div class="space-y-5">
 				<div>
 					<p class="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">By email</p>
+					{#if gmailAvailable}
+						<p class="-mt-2 mb-3 text-xs text-muted-foreground">To send these from your own Gmail, see <a href="{base}/settings/apps" class="font-medium text-foreground underline underline-offset-2">Connected apps</a>.</p>
+					{/if}
 					<div class="space-y-3">
 						<div class="flex items-center justify-between gap-4">
 							<Label for="nc" class="cursor-pointer font-normal">Booking confirmation</Label>
@@ -223,43 +170,5 @@
 			{savingFlag.active ? 'Saving…' : 'Save'}
 		</Button>
 
-		{#if gmail?.available}
-			<div class="rounded-lg border bg-card p-4 sm:p-6">
-				<h2 class="mb-1 text-sm font-semibold">Send from my Gmail</h2>
-				<p class="mb-4 text-xs text-muted-foreground">
-					Confirmations, reschedules and cancellations reach your guests from your own Gmail address.
-					BookMeet only gets permission to send; it cannot read your mail. If Gmail is not available,
-					the email goes from BookMeet instead.
-				</p>
-				{#if gmail.connected}
-					<div class="flex flex-wrap items-center justify-between gap-3">
-						<div class="min-w-0">
-							<p class="truncate text-sm font-medium">{gmail.email}</p>
-							{#if gmail.needs_reconnect}
-								<p class="text-xs text-destructive">Google's permission has ended. Connect again to keep sending from this address.</p>
-							{:else}
-								<p class="text-xs text-muted-foreground">Guest emails go from this address.</p>
-							{/if}
-						</div>
-						<div class="flex shrink-0 gap-2">
-							{#if gmail.needs_reconnect}
-								<Button size="sm" onclick={() => (window.location.href = '/v1/gmail/connect')}>Connect again</Button>
-							{/if}
-							<Button variant="outline" size="sm" onclick={() => (disconnectOpen = true)}>Disconnect</Button>
-						</div>
-					</div>
-				{:else}
-					<Button variant="outline" onclick={() => (window.location.href = '/v1/gmail/connect')}>Connect Gmail</Button>
-				{/if}
-			</div>
-		{/if}
 	</div>
 {/if}
-
-<ConfirmDialog
-	bind:open={disconnectOpen}
-	title="Disconnect Gmail?"
-	description="Guest emails will go from BookMeet instead of your address."
-	confirmText="Disconnect"
-	onConfirm={disconnectGmail}
-/>

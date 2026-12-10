@@ -241,7 +241,7 @@ func (h *Handler) mcpOwnerApprove(ctx context.Context, req *mcp.CallToolRequest,
 	}
 	// The owner's setting is read again: switched off since the card was drawn, no exception.
 	if !h.assistantExceptions(ctx) {
-		return nil, ownerApproveOut{}, errors.New(`"Allow exceptions to my availability" is off in BookMeet, Settings → AI, so this cannot be approved`)
+		return nil, ownerApproveOut{}, errors.New(`"Allow exceptions to my availability" is off in BookMeet, Settings → Assistant, so this cannot be approved`)
 	}
 	switch a.Kind {
 	case approveLink:

@@ -160,11 +160,11 @@
 			{#if $currentUser?.hosted_account || telegram === 'off' || !$currentUser?.is_admin}
 				Ask in your AI app (Claude or ChatGPT){telegram === 'on' ? ' or on Telegram' : ''} to set up a meeting with someone and the link appears
 				here. Connect the app in
-				<a href="{base}/connections" class="font-medium text-primary underline underline-offset-2">Connected apps</a>.
+				<a href="{base}/settings/apps" class="font-medium text-primary underline underline-offset-2">Connected apps</a>.
 			{:else}
 				Ask your assistant on Telegram to set up a meeting with someone and the link appears here. The
 				assistant is switched on in
-				<a href="{base}/settings/ai" class="font-medium text-primary underline underline-offset-2">Settings → AI</a>.
+				<a href="{base}/settings/assistant" class="font-medium text-primary underline underline-offset-2">Settings → Assistant</a>.
 			{/if}
 		</p>
 	</div>

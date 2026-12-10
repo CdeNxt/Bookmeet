@@ -4,12 +4,19 @@
 	import { base } from '$app/paths';
 	import ChevronLeftIcon from '@lucide/svelte/icons/chevron-left';
 	import { currentUser } from '$lib/stores';
-	import { visibleSettings } from '$lib/settings-nav';
-	import type { Snippet } from 'svelte';
+	import { visibleSettings, type SettingsState } from '$lib/settings-nav';
+	import { loadAssistant, stateFrom } from '$lib/settings-values';
+	import { onMount, type Snippet } from 'svelte';
 
 	let { children }: { children: Snippet } = $props();
 
-	const visibleNavItems = $derived(visibleSettings($currentUser));
+	// Whether a hosted admin has Assistant in their menu depends on their assistant (5b).
+	let navState = $state<SettingsState>({});
+	onMount(async () => {
+		if ($currentUser?.is_admin && $currentUser?.hosted_account) navState = stateFrom(await loadAssistant());
+	});
+
+	const visibleNavItems = $derived(visibleSettings($currentUser, navState));
 	const isActive = (path: string) => $page.url.pathname.startsWith(`${base}/settings/${path}`);
 	const current = $derived(visibleNavItems.find((item) => isActive(item.path)));
 	// The list itself: /settings with nothing after it.

@@ -282,7 +282,7 @@ func (h *Handler) ApprovalPage(w http.ResponseWriter, r *http.Request) {
 	h.renderApprovalPage(w, http.StatusOK, h.describeApproval(r.Context(), a, o))
 }
 
-const exceptionsOffPage = `"Allow exceptions to my availability" is off in BookMeet, Settings → AI, so this cannot be approved.`
+const exceptionsOffPage = `"Allow exceptions to my availability" is off in BookMeet, Settings → Assistant, so this cannot be approved.`
 
 // describeApproval draws a pending decision as it stands now.
 func (h *Handler) describeApproval(ctx context.Context, a *pendingApproval, o *mcpOwner) approvalPage {

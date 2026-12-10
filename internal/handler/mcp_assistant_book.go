@@ -102,13 +102,13 @@ func (h *Handler) mcpBookForGuest(ctx context.Context, req *mcp.CallToolRequest,
 		advice := "Ask for another time, or offer a few with create_personal_link"
 		switch {
 		case !exceptions:
-			advice = "Their setting \"Allow exceptions to my availability\" (BookMeet, Settings → AI) is off, so it cannot be booked even with their approval"
+			advice = "Their setting \"Allow exceptions to my availability\" (BookMeet, Settings → Assistant) is off, so it cannot be booked even with their approval"
 		case !mcpDrawsCards(req):
 			advice = "Only the owner can book it anyway: if they want to, call again with ask_owner set to true and they get the details, on Telegram or by email, to approve with their own tap"
 		}
 		owner := "Nothing was booked. " + strings.Join(v.ownerReasons(), " ")
 		if !exceptions {
-			owner += " \"Allow exceptions to my availability\" is off (Settings → AI), so it can't be booked anyway."
+			owner += " \"Allow exceptions to my availability\" is off (Settings → Assistant), so it can't be booked anyway."
 		}
 		return nil, bookForGuestOut{}, ownerRefusal(ctx, owner, fmt.Errorf("nothing was booked: %s. %s", v.agentReason(o.when(start)), advice))
 	}
@@ -232,7 +232,7 @@ func (h *Handler) ownerTelegramSession(ctx context.Context, userID string) *owne
 // message for the agent.
 func (h *Handler) askOwnerToBookDirect(ctx context.Context, o *mcpOwner, et *ownerEventType, name, email, date string, minute int, start time.Time) string {
 	if !h.assistantExceptions(ctx) {
-		return fmt.Sprintf("nothing was booked: %s does not book as things stand, and their setting \"Allow exceptions to my availability\" (BookMeet, Settings → AI) is off, so it cannot be booked even with their approval", o.when(start))
+		return fmt.Sprintf("nothing was booked: %s does not book as things stand, and their setting \"Allow exceptions to my availability\" (BookMeet, Settings → Assistant) is off, so it cannot be booked even with their approval", o.when(start))
 	}
 	if h.ownerTelegramSession(ctx, o.UserID) == nil {
 		return h.emailDirectApproval(ctx, o, et, name, email, start)

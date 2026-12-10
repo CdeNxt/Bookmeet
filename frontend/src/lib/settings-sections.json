@@ -1,0 +1,23 @@
+{
+	"_about": "The settings sections, in menu order (spec step 5b). The laptop's side column, the phone's list, the browser test and the server test (internal/orgs/settings_sections_test.go) all read this file. who: everyone | admin | owner. hosted: any | only | never. api: what the page needs from the server; for a section a person cannot see, the server must refuse it to them. plan: free, or partly-pro where some settings on the page are Pro (marked on the page, step 2b).",
+	"sections": [
+		{ "path": "plan", "section": "Your account", "label": "Plan", "hint": "Free or Pro, and billing", "who": "admin", "hosted": "only", "plan": "free", "api": ["GET /v1/billing"] },
+		{ "path": "profile", "section": "Your account", "label": "Profile", "hint": "Name, photo, time zone, page address", "who": "everyone", "hosted": "any", "plan": "free", "api": ["GET /v1/users/me"] },
+		{ "path": "notifications", "section": "Your account", "label": "Notifications", "hint": "What you and your guests are told", "who": "everyone", "hosted": "any", "plan": "free", "api": ["GET /v1/users/me", "GET /v1/settings/assistant"] },
+
+		{ "path": "calendars", "section": "Calendars and apps", "label": "Calendars", "hint": "Calendars checked for conflicts", "who": "everyone", "hosted": "any", "plan": "free", "api": ["GET /v1/calendar/status"] },
+		{ "path": "apps", "section": "Calendars and apps", "label": "Connected apps", "hint": "Claude, ChatGPT, Zoom, Telegram, Gmail", "who": "everyone", "hosted": "any", "plan": "free", "api": ["GET /v1/oauth/connections", "GET /v1/zoom/status", "GET /v1/settings/assistant", "GET /v1/gmail/status"] },
+
+		{ "path": "booking-page", "section": "Booking page", "label": "Booking page", "hint": "Your name, look and words on your pages", "who": "admin", "hosted": "any", "plan": "partly-pro", "api": ["GET /v1/settings/branding"] },
+		{ "path": "assistant", "section": "Booking page", "label": "Assistant", "hint": "Your booking assistant", "who": "admin", "hosted": "any", "plan": "free", "when": "assistant-switch", "api": ["PATCH /v1/settings/assistant"] },
+		{ "path": "tracking", "section": "Booking page", "label": "Tracking", "hint": "Analytics on your booking pages", "who": "admin", "hosted": "any", "plan": "free", "api": ["GET /v1/settings/tracking"] },
+
+		{ "path": "email", "section": "Platform", "label": "Email", "hint": "How BookMeet sends email", "who": "admin", "hosted": "never", "plan": "free", "api": ["GET /v1/settings/email", "PATCH /v1/settings/email"] },
+		{ "path": "google", "section": "Platform", "label": "Google OAuth", "hint": "Your own Google app", "who": "admin", "hosted": "never", "plan": "free", "api": ["GET /v1/settings/google", "PATCH /v1/settings/google"] },
+		{ "path": "zoom", "section": "Platform", "label": "Zoom app", "hint": "Zoom app for meeting links", "who": "admin", "hosted": "never", "plan": "free", "api": ["GET /v1/settings/zoom", "PATCH /v1/settings/zoom"] },
+		{ "path": "storage", "section": "Platform", "label": "Storage", "hint": "Where recordings are kept", "who": "admin", "hosted": "never", "plan": "free", "api": ["GET /v1/settings/storage", "PATCH /v1/settings/storage"] },
+		{ "path": "payments", "section": "Platform", "label": "Payments", "hint": "Take payment when someone books", "who": "admin", "hosted": "never", "plan": "free", "api": ["GET /v1/settings/stripe", "PATCH /v1/settings/stripe"] },
+		{ "path": "ai", "section": "Platform", "label": "AI model", "hint": "AI model, Telegram bot, instructions", "who": "admin", "hosted": "never", "plan": "free", "api": ["GET /v1/settings/llm", "PATCH /v1/settings/llm"] },
+		{ "path": "feature-flags", "section": "Platform", "label": "Feature flags", "hint": "Turn features on or off", "who": "owner", "hosted": "never", "plan": "free", "api": ["GET /v1/feature-flags"] }
+	]
+}

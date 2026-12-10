@@ -71,7 +71,7 @@ func (h *Handler) ConnectCalendar(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, http.StatusInternalServerError, "internal error")
 		return
 	} else if !ok && !h.calendarConnectionExists(r, r.URL.Query().Get("reconnect")) {
-		http.Redirect(w, r, h.baseURL+"/admin/calendar?limit=calendars", http.StatusFound)
+		http.Redirect(w, r, h.baseURL+"/admin/settings/calendars?limit=calendars", http.StatusFound)
 		return
 	}
 	// Encode the provider in the state so the shared callback routes correctly.
@@ -143,7 +143,7 @@ func (h *Handler) CalendarCallback(w http.ResponseWriter, r *http.Request) {
 	ctx := connstore.WithLimit(r.Context(), h.planNow(r.Context()).Limits.Calendars)
 	if err := p.Exchange(ctx, userID, code, "primary"); err != nil {
 		if errors.Is(err, connstore.ErrLimit) {
-			http.Redirect(w, r, h.baseURL+"/admin/calendar?limit=calendars", http.StatusFound)
+			http.Redirect(w, r, h.baseURL+"/admin/settings/calendars?limit=calendars", http.StatusFound)
 			return
 		}
 		h.logger.ErrorContext(r.Context(), "calendar callback: exchange", "error", err, "user_id", userID)
@@ -157,7 +157,7 @@ func (h *Handler) CalendarCallback(w http.ResponseWriter, r *http.Request) {
 	// Multi-calendar: connecting is additive. The first connection becomes the destination
 	// (handled in the provider's saveToken); subsequent ones are conflict-check only.
 
-	http.Redirect(w, r, h.baseURL+"/admin/calendar?connected=true", http.StatusFound)
+	http.Redirect(w, r, h.baseURL+"/admin/settings/calendars?connected=true", http.StatusFound)
 }
 
 // ConnectCalDAV handles POST /v1/calendar/caldav/connect (auth required). CalDAV is

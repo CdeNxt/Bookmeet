@@ -248,7 +248,7 @@ func TestOwnerAssistant_withExceptionsOffItOnlyReports(t *testing.T) {
 	f.closeDay(t, 3)
 	panel := f.askFor(t, 3, "09:00", "11:00")
 	// The owner learns, before any guest could, which switch would let these times be offered.
-	if !strings.Contains(panel, `turn on "Allow exceptions to my availability" in Settings → AI`) {
+	if !strings.Contains(panel, `turn on "Allow exceptions to my availability" in Settings → Assistant`) {
 		t.Fatalf("the panel does not say which setting to turn on:\n%s", panel)
 	}
 	if _, ok := f.buttons()["Allow outside my hours"]; ok {
@@ -258,7 +258,7 @@ func TestOwnerAssistant_withExceptionsOffItOnlyReports(t *testing.T) {
 	if n := len(f.links(t)); n != 0 {
 		t.Fatalf("%d links created with exceptions off", n)
 	}
-	if !f.anyText(`Nothing was made: those times are outside your availability`) || !f.anyText("Settings → AI") {
+	if !f.anyText(`Nothing was made: those times are outside your availability`) || !f.anyText("Settings → Assistant") {
 		t.Errorf("the refusal did not name the setting: %v", f.texts())
 	}
 }
@@ -281,7 +281,7 @@ func TestPersonalLink_turningExceptionsOnFixesALinkAlreadySent(t *testing.T) {
 	before := f.ownerMessages()
 	f.h.sweepEmptyLinks(context.Background())
 	told := f.tg.sent(ownerChat)
-	if len(told) != before+1 || !strings.Contains(told[len(told)-1], `Turn on "Allow exceptions to my availability" in Settings → AI`) {
+	if len(told) != before+1 || !strings.Contains(told[len(told)-1], `Turn on "Allow exceptions to my availability" in Settings → Assistant`) {
 		t.Fatalf("the owner was not told about the setting: %v", told[before:])
 	}
 	if rec := f.patch(t, `{"exceptions":true}`); rec.Code != http.StatusOK {

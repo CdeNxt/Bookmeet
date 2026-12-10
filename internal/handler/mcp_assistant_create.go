@@ -414,8 +414,8 @@ func (h *Handler) checkOffer(ctx context.Context, o *mcpOwner, in mcpOfferIn) (*
 	if !exceptions {
 		for _, c := range out.Windows {
 			if c.Verdict == "outside_hours" || c.Verdict == "beyond_booking_horizon" {
-				hint = " The owner keeps links to their usual hours (\"Allow exceptions to my availability\" is off in BookMeet, Settings → AI), so times outside them are not offered; only the owner can change that."
-				ownerHint = " Times outside your usual hours aren't offered because \"Allow exceptions to my availability\" is off (Settings → AI)."
+				hint = " The owner keeps links to their usual hours (\"Allow exceptions to my availability\" is off in BookMeet, Settings → Assistant), so times outside them are not offered; only the owner can change that."
+				ownerHint = " Times outside your usual hours aren't offered because \"Allow exceptions to my availability\" is off (Settings → Assistant)."
 				break
 			}
 		}
@@ -523,7 +523,11 @@ func (h *Handler) mcpCreatePersonalLink(ctx context.Context, req *mcp.CallToolRe
 		return nil, createPersonalLinkOut{}, err
 	}
 	if !h.assistantEnabled(ctx) {
-		return nil, createPersonalLinkOut{}, fmt.Errorf("personal links are switched off, so a new link would not open. The owner can switch the booking assistant on in BookMeet, Settings → AI")
+		if h.hostedAccount {
+			// No switch of their own (assistantEnabled): never send them to a page they lack.
+			return nil, createPersonalLinkOut{}, fmt.Errorf("personal links are not switched on for this BookMeet account yet, so a new link would not open")
+		}
+		return nil, createPersonalLinkOut{}, fmt.Errorf("personal links are switched off, so a new link would not open. The owner can switch the booking assistant on in BookMeet, Settings → Assistant")
 	}
 	name := strings.TrimSpace(in.GuestName)
 	if len(name) > 200 {

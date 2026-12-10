@@ -224,7 +224,7 @@ func TestPlans_freeAccountsSecondCalendar(t *testing.T) {
 		}
 		return to
 	}
-	if to := connect(""); to.Path != "/admin/calendar" || to.Query().Get("limit") != "calendars" {
+	if to := connect(""); to.Path != "/admin/settings/calendars" || to.Query().Get("limit") != "calendars" {
 		t.Errorf("second calendar went to %s; want back to the calendar page with the limit", to)
 	}
 	if to := connect("?reconnect=" + two.connectionID); to.Query().Get("state") == "" {

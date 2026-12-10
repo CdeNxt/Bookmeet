@@ -56,7 +56,7 @@ func (h *Handler) ZoomCallback(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, http.StatusInternalServerError, "internal error")
 		return
 	}
-	http.Redirect(w, r, h.baseURL+"/admin/calendar?zoom=connected", http.StatusFound)
+	http.Redirect(w, r, h.baseURL+"/admin/settings/apps?zoom=connected", http.StatusFound)
 }
 
 // ZoomStatus handles GET /v1/zoom/status (auth required) — whether Zoom is configured for

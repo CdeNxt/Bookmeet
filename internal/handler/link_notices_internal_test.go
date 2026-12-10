@@ -101,7 +101,8 @@ func TestLinkNotices_noTimesLeftOffSendsNothing(t *testing.T) {
 	}
 }
 
-// A hosted account's menu has no Settings → AI, so a notice never names it there.
+// A hosted account's menu has no Settings → AI, and Settings → Assistant only while
+// BookMeet's assistant is ready for it, so a notice never names a page it lacks.
 func TestLinkNotices_neverNameAPageTheAccountCannotOpen(t *testing.T) {
 	f := newChatFixture(t)
 	f.h.hostedAccount = true
@@ -118,7 +119,11 @@ func TestLinkNotices_neverNameAPageTheAccountCannotOpen(t *testing.T) {
 	if len(told) != before+1 {
 		t.Fatalf("%d messages; want 1", len(told)-before)
 	}
-	for _, page := range []string{"Settings → AI", "Settings > AI", "Feature flags", "Settings → Email"} {
+	pages := []string{"Settings → AI", "Settings > AI", "Feature flags", "Settings → Email"}
+	if !f.h.assistantReady(context.Background()) {
+		pages = append(pages, "Settings → Assistant")
+	}
+	for _, page := range pages {
 		if strings.Contains(told[len(told)-1], page) {
 			t.Errorf("a hosted account was pointed at %q, which its menu does not have: %q", page, told[len(told)-1])
 		}

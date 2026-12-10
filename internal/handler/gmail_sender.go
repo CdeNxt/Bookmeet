@@ -117,7 +117,7 @@ func (h *Handler) ConnectGmail(w http.ResponseWriter, r *http.Request) {
 
 // gmailCallback finishes ConnectGmail, from the shared Google callback.
 func (h *Handler) gmailCallback(w http.ResponseWriter, r *http.Request, userID string) {
-	back := h.baseURL + "/admin/settings/notifications?gmail="
+	back := h.baseURL + "/admin/settings/apps?gmail="
 	if !h.sameBrowser(w, r, userID) {
 		return
 	}

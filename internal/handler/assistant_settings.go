@@ -136,6 +136,13 @@ func (h *Handler) assistantActive(ctx context.Context) bool {
 	return bot != nil && h.getLLM() != nil && h.assistantEnabled(ctx)
 }
 
+// assistantReady reports whether the assistant is on and can work, with some way to ask the
+// owner. It is what the page calls active, and what puts Settings → Assistant in a hosted
+// admin's menu (spec step 5b).
+func (h *Handler) assistantReady(ctx context.Context) bool {
+	return h.assistantEnabled(ctx) && h.getLLM() != nil && h.canAskOwner()
+}
+
 // canAskOwner reports whether there is a way to ask the owner for a decision outside their
 // AI app: a Telegram bot, or email for the approval email.
 func (h *Handler) canAskOwner() bool {
@@ -179,7 +186,7 @@ func (h *Handler) GetAssistantSettings(w http.ResponseWriter, r *http.Request) {
 		"enabled":    enabled != 0,
 		"exceptions": h.assistantExceptions(r.Context()),
 		// active: the assistant can work, with some way to ask the owner.
-		"active":      h.assistantEnabled(r.Context()) && h.getLLM() != nil && h.canAskOwner(),
+		"active":      h.assistantReady(r.Context()),
 		"email_ready": h.isEmailEnabled(),
 		"ai_active":   h.getLLM() != nil,
 		"telegram": map[string]any{
@@ -519,7 +526,7 @@ func (h *Handler) TelegramWebhook(w http.ResponseWriter, r *http.Request) {
 			case err == nil:
 				say("Connected to " + name + "'s Bookmeet. This chat is now private to that account.")
 			case errors.Is(err, errTelegramLinkCode):
-				say("That link has expired or was already used. Open Settings → AI in Bookmeet and connect again.")
+				say("That link has expired or was already used. Open Settings → Connected apps in BookMeet and connect again.")
 			default:
 				h.logger.ErrorContext(ctx, "telegram: redeem link code", "error", err)
 			}

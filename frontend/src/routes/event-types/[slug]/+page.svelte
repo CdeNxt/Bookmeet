@@ -772,7 +772,7 @@
 					</Select.Root>
 					{#if locNeedsConnecting && !editingForOwner}
 						<p class="text-xs text-muted-foreground" data-location-connect>
-							Greyed choices need connecting first, on the <a href="{base}/calendar" class="underline">Calendar page</a>.
+							Greyed choices need connecting first, on the <a href="{base}/settings/calendars" class="underline">Calendars settings</a>.
 						</p>
 					{/if}
 				</div>
@@ -790,7 +790,7 @@
 							</p>
 						{:else if form.location_type === 'google_meet' && !calStatus?.connected}
 							<p class="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200" data-connect-google-for-meet>
-								<a href="{base}/calendar" class="font-medium underline">Connect Google Calendar to add Meet links</a>.
+								<a href="{base}/settings/calendars" class="font-medium underline">Connect Google Calendar to add Meet links</a>.
 								Or paste one link below and every booking uses it.
 							</p>
 						{:else}
