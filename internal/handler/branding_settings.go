@@ -138,7 +138,6 @@ func (h *Handler) GetBranding(w http.ResponseWriter, r *http.Request) {
 		"default_public_copy": branding.DefaultPublicCopy(),
 		"booking_effect":      b.BookingEffect,
 		"cancel_effect":       b.CancelEffect,
-		"hide_attribution":    b.HideAttribution,
 		"business_name":       b.BusinessName,
 		"logo_url":            b.LogoURL,
 		"logo_height":         b.LogoHeight,
@@ -167,6 +166,8 @@ func (h *Handler) PatchBranding(w http.ResponseWriter, r *http.Request) {
 		PublicCopy      *map[string]string `json:"public_copy"`
 		BookingEffect   *string            `json:"booking_effect"`
 		CancelEffect    *string            `json:"cancel_effect"`
+		// Still accepted from older clients and stored, but nothing reads it: "Powered by
+		// BookMeet" shows on every guest page (spec step 2).
 		HideAttribution *bool              `json:"hide_attribution"`
 		BusinessName    string             `json:"business_name"`
 		LogoHeight      int                `json:"logo_height"`

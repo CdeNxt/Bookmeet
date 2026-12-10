@@ -24,7 +24,6 @@
         default_public_copy: Record<string,string>;
         booking_effect: string;
         cancel_effect: string;
-        hide_attribution: boolean;
         business_name: string;
 		logo_url: string;
 		logo_height: number;
@@ -58,7 +57,6 @@
     ];
     let bookingEffect = $state('both');
     let cancelEffect = $state('sad');
-    let hideAttribution = $state(true);
     let businessName = $state('');
 	let logoUrl = $state('');
 	let logoHeight = $state(28);
@@ -109,7 +107,6 @@
         defaultPublicCopy = b.default_public_copy ?? {};
         bookingEffect = b.booking_effect ?? 'both';
         cancelEffect = b.cancel_effect ?? 'sad';
-        hideAttribution = b.hide_attribution ?? true;
         businessName = b.business_name ?? '';
 		logoUrl = b.logo_url ?? '';
 		logoHeight = b.logo_height || 28;
@@ -204,7 +201,6 @@
                 public_copy: publicCopy,
                 booking_effect: bookingEffect,
                 cancel_effect: cancelEffect,
-                hide_attribution: hideAttribution,
                 business_name: businessName,
 				logo_height: logoHeight,
 				logo_opacity: logoOpacity,
@@ -221,7 +217,6 @@
         defaultPublicCopy = b.default_public_copy ?? {};
         bookingEffect = b.booking_effect ?? 'both';
         cancelEffect = b.cancel_effect ?? 'sad';
-        hideAttribution = b.hide_attribution ?? true;
         businessName = b.business_name ?? '';
 			logoHeight = b.logo_height || 28;
 			logoOpacity = b.logo_opacity || 100;
@@ -438,14 +433,6 @@
                 <Button type="button" variant="outline" size="sm" onclick={() => (window as any).BookMeetEffects?.(cancelEffect)}>Preview cancellation effect</Button>
             </div>
             <p class="mt-4 text-xs text-muted-foreground">Preview uses your current selection. Save to apply it for everyone. Animations are silent and finish within six seconds; email stays static.</p>
-        </div>
-        <div class="rounded-lg border bg-card p-4 sm:p-6">
-            <h2 class="text-sm font-semibold">Public attribution</h2>
-            <label class="mt-4 flex items-center gap-3 text-sm" for="hide-attribution">
-                <input id="hide-attribution" type="checkbox" bind:checked={hideAttribution} />
-                Hide Bookmeet branding and links on public booking pages
-            </label>
-            <p class="mt-2 text-xs text-muted-foreground">Keeps your own legal links, language selector, and cookie controls available.</p>
         </div>
 		<div class="rounded-lg border bg-card p-4 sm:p-6">
 			<h2 class="text-sm font-semibold">Legal links</h2>

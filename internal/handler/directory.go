@@ -39,7 +39,6 @@ type directoryPageData struct {
 	PublicSkinHTML  template.HTML
 	BookingEffect   string
 	CancelEffect    string
-	HideAttribution bool
 	ExperienceJS    template.JS
 
 	Locale    string
@@ -116,7 +115,6 @@ func (h *Handler) renderDirectory(w http.ResponseWriter, r *http.Request, data d
 	data.GA4MeasurementID = track.GA4MeasurementID
 	data.BookingEffect = brand.BookingEffect
 	data.CancelEffect = brand.CancelEffect
-	data.HideAttribution = brand.HideAttribution
 	data.ExperienceJS = template.JS(bookmeetEffectsJS) // #nosec G203 -- our own bundled JS source constant, not user input
 	data.PublicTheme = brand.PublicTheme
 	data.PublicCopyJSON = brand.PublicCopyJSON()

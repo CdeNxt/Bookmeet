@@ -163,7 +163,10 @@
   });
   </script>
   {{end}}
-  {{if not .HideAttribution}}<a href="https://bookmeet.date" target="_blank" rel="noopener noreferrer">Bookmeet</a>{{end}}
+  {{/* "Powered by BookMeet": on every guest page, Free and Pro, with no switch (J,
+       2026-12-10). The stored hide_attribution value is ignored. A plain address: no
+       token, no page, nothing about the guest. */}}
+  <a class="bm-powered" href="https://bookmeet.date" target="_blank" rel="noopener noreferrer">{{call .T "powered_by"}} <span translate="no">BookMeet</span></a>
 </footer>
 <script id="bm-experience" data-booked="{{.BookingEffect}}" data-cancelled="{{.CancelEffect}}">{{.ExperienceJS}}</script>
 {{end}}
