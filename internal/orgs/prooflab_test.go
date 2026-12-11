@@ -37,9 +37,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/calnode/calnode/internal/branding"
 	"github.com/calnode/calnode/internal/config"
 	"github.com/calnode/calnode/internal/i18n"
 	"github.com/calnode/calnode/internal/mailer"
+	"github.com/calnode/calnode/internal/plan"
 )
 
 // proofLogo uploads a plain stand-in logo for account 2, the way the branding page does.
@@ -221,6 +223,13 @@ func TestProofLab(t *testing.T) {
 			OrganizerTimezone: "America/Los_Angeles", StartAt: start, EndAt: start.Add(30 * time.Minute),
 			ManageURL: "https://example.test/manage/proof", BaseURL: "https://example.test", BrandName: "Bravo",
 			Locale: i18n.Get(r.URL.Query().Get("lang"))}
+		// The account's branding as its guests' emails get it: BookMeet's looks on Free (2b).
+		brand := branding.Load(r.Context(), w.org(two.id).db)
+		if w.planName(two.id) != plan.Pro {
+			brand = brand.FreeLooks()
+		}
+		brand.ApplyTo(&d, "http://127.0.0.1:"+strconv.Itoa(port))
+		d.BaseURL = "http://127.0.0.1:" + strconv.Itoa(port)
 		_, text, page, _ := mailer.RenderBody("confirmation", d)
 		rw.Header().Set("Content-Type", "text/html; charset=utf-8")
 		if r.URL.Query().Get("part") == "text" {

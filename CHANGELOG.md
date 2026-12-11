@@ -11,6 +11,18 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ## [Unreleased]
 
+## [Bookmeet 1.65.0] - 2026-12-10
+
+### Changed
+- **"Powered by BookMeet" in two sizes.** On guest pages, the embed and guest emails, a Free
+  account shows a bigger line with the BookMeet mark; Pro a very small line with no mark.
+  Neither can be turned off.
+- **Your own looks are Pro.** On Free, guests see BookMeet's own look: no own logo or
+  banner, BookMeet's email header, auto theme, default glass and effects. The server
+  refuses changing them (403); the Booking page marks them Pro with Upgrade. Business name,
+  legal links, language, time grouping and page wording stay on Free. What was set before is
+  kept and returns on upgrade.
+
 ## [Bookmeet 1.64.0] - 2026-12-10
 
 ### Changed

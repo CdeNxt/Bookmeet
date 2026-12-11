@@ -171,16 +171,16 @@ func (h *Handler) GetBranding(w http.ResponseWriter, r *http.Request) {
 		"logo_shown":          h.LogoAllowed(r.Context()), // false on Free: kept, not shown to guests
 		// pro_looks: the account may change its own logo, banner and look (spec step 2b).
 		// On Free the page marks them Pro with Upgrade; the values below are what is stored.
-		"pro_looks": h.ProLooks(r.Context()),
-		"logo_url":            b.LogoURL,
-		"logo_height":         b.LogoHeight,
-		"logo_opacity":        b.LogoOpacity,
-		"banner_url":          b.BannerURL,
-		"banner_opacity":      b.BannerOpacity,
-		"privacy_url":         b.PrivacyURL,
-		"terms_url":           b.TermsURL,
-		"fallback_locale":     b.FallbackLocale,
-		"supported_locales":   i18n.SupportedLocales(),
+		"pro_looks":         h.ProLooks(r.Context()),
+		"logo_url":          b.LogoURL,
+		"logo_height":       b.LogoHeight,
+		"logo_opacity":      b.LogoOpacity,
+		"banner_url":        b.BannerURL,
+		"banner_opacity":    b.BannerOpacity,
+		"privacy_url":       b.PrivacyURL,
+		"terms_url":         b.TermsURL,
+		"fallback_locale":   b.FallbackLocale,
+		"supported_locales": i18n.SupportedLocales(),
 	})
 }
 

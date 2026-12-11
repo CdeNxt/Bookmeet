@@ -14,6 +14,8 @@
 	import { saveOnCmdS } from '$lib/save-shortcut';
 	import { createAsyncFlag } from '$lib/async-action.svelte';
 	import type CropperType from 'cropperjs';
+	import ProNote from '$lib/components/settings/ProNote.svelte';
+	import { type BillingView, canUpgrade } from '$lib/billing';
 
 	type Branding = {
 		group_times: boolean;
@@ -27,6 +29,7 @@
         business_name: string;
 		logo_url: string;
 		logo_shown?: boolean;
+		pro_looks?: boolean;
 		logo_height: number;
 		logo_opacity: number;
 		banner_url: string;
@@ -61,6 +64,11 @@
     let businessName = $state('');
 	let logoUrl = $state('');
 	let logoShown = $state(true); // false on Free: the logo is kept, not shown to guests
+	// Spec step 2b: on Free the account's own logo, banner, email header, theme, glass and
+	// effects are shown marked Pro and can't be changed (the server refuses them too).
+	let proLooks = $state(true);
+	let upgradable = $state(false);
+	const proText = 'Part of Pro. What you set before is kept, and shows again on Pro.';
 	let logoHeight = $state(28);
 	let logoOpacity = $state(100);
 	let bannerUrl = $state('');
@@ -111,6 +119,8 @@
         cancelEffect = b.cancel_effect ?? 'sad';
         businessName = b.business_name ?? '';
 		logoShown = b.logo_shown ?? true;
+		proLooks = b.pro_looks ?? true;
+		if (!proLooks) api.get<BillingView>('/v1/billing').then((v) => (upgradable = canUpgrade(v))).catch(() => {});
 		logoUrl = b.logo_url ?? '';
 		logoHeight = b.logo_height || 28;
 		logoOpacity = b.logo_opacity || 100;
@@ -253,7 +263,12 @@
 				<p class="text-xs text-muted-foreground">Used where there's no logo. Falls back to “Bookmeet” if left blank.</p>
 			</div>
 
-			<div class="mt-5 space-y-3">
+			<div class="mt-6 border-t pt-5">
+			{#if !proLooks}
+				<ProNote text={'Your own logo, banner and email header. ' + proText} {upgradable} />
+			{/if}
+			<fieldset disabled={!proLooks} data-testid="pro-looks" class="disabled:opacity-60">
+			<div class="space-y-3">
 				<Label>Logo</Label>
 				<input bind:this={fileInput} type="file" accept="image/jpeg,image/png,image/gif,image/webp" class="hidden" onchange={() => onFileChange('logo')} />
 				<button
@@ -287,9 +302,6 @@
 						</div>
 						<Button type="button" variant="ghost" size="sm" onclick={removeLogo} class="text-destructive hover:text-destructive">Remove logo</Button>
 					</div>
-					{#if !logoShown}
-						<p data-testid="logo-pro-only" class="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-800 ring-1 ring-inset ring-amber-200 dark:bg-amber-950 dark:text-amber-200 dark:ring-amber-900">Your own logo shows to guests on the Pro plan. On Free it is kept here, and guests see your business name instead.</p>
-					{/if}
 				{/if}
 
 				<p class="text-xs text-muted-foreground">
@@ -352,10 +364,14 @@
 					WebP, max 5 MB; it is re-encoded as a PNG.
 				</p>
 			</div>
+			</fieldset>
+			</div>
 		</div>
 
         <div class="rounded-lg border bg-card p-4 sm:p-6">
             <h2 class="text-sm font-semibold">Public page appearance</h2>
+            {#if !proLooks}<div class="mt-3"><ProNote text={'Light, dark and Liquid Glass. ' + proText} {upgradable} /></div>{/if}
+            <fieldset disabled={!proLooks} class="disabled:opacity-60">
             <p class="mt-1 text-xs text-muted-foreground">The same interactive skin in a dark or light palette. Auto follows the visitor's device. Visitors can also change Appearance in the page header; their choice stays on that browser.</p>
             <div class="mt-4 space-y-2">
                 <Label for="public-theme">Default appearance</Label>
@@ -389,6 +405,7 @@
                 </div>
             </div>
             <p class="mt-3 text-xs text-muted-foreground">How see-through the panels on your booking, manage and directory pages are. Clear lets the moving background show through; Tinted makes the panels more solid and easier to read. Save to apply.</p>
+            </fieldset>
         </div>
         <div class="rounded-lg border bg-card p-4 sm:p-6">
             <h2 class="text-sm font-semibold">Available times</h2>
@@ -419,6 +436,8 @@
         </div>
         <div class="rounded-lg border bg-card p-4 sm:p-6">
             <h2 class="text-sm font-semibold">A little whimsy</h2>
+            {#if !proLooks}<div class="mt-3"><ProNote text={'Booking and cancellation effects. ' + proText} {upgradable} /></div>{/if}
+            <fieldset disabled={!proLooks} class="disabled:opacity-60">
             <p class="mt-1 text-xs text-muted-foreground">A brief celebration after a successful booking, and a little farewell after cancellation. Effects appear on public pages, keep every button usable, and respect reduced motion.</p>
             <div class="mt-5 space-y-2">
                 <Label for="booking-effect">Booking celebration</Label>
@@ -439,6 +458,7 @@
                 <Button type="button" variant="outline" size="sm" onclick={() => (window as any).BookMeetEffects?.(cancelEffect)}>Preview cancellation effect</Button>
             </div>
             <p class="mt-4 text-xs text-muted-foreground">Preview uses your current selection. Save to apply it for everyone. Animations are silent and finish within six seconds; email stays static.</p>
+            </fieldset>
         </div>
 		<div class="rounded-lg border bg-card p-4 sm:p-6">
 			<h2 class="text-sm font-semibold">Legal links</h2>

@@ -474,7 +474,7 @@ func (h *Handler) PublicEventType(w http.ResponseWriter, r *http.Request) {
 		// BookMeet" with the mark; Pro gets a very small line (spec step 2b).
 		"powered_big": brand.Free,
 		"locale":      loc.Code,
-		"i18n":               json.RawMessage(i18nJSON),
+		"i18n":        json.RawMessage(i18nJSON),
 	})
 }
 
