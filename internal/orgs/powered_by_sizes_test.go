@@ -45,6 +45,10 @@ func TestPoweredBy_twoSizes(t *testing.T) {
 			big := strings.Contains(body, `data-powered="big"`)
 			small := strings.Contains(body, `data-powered="small"`)
 			mark := strings.Contains(body, `class="bm-mark"`)
+			// The words are one flex item, so the link's gap can't split them (2b round 1).
+			if !strings.Contains(body, `<span>Powered by <span translate="no">BookMeet</span></span></a>`) {
+				t.Errorf("%s, %s: \"Powered by BookMeet\" is not one span", round, p.name)
+			}
 			switch round {
 			case "free":
 				if !big || small || !mark {

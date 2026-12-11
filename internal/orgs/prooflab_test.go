@@ -80,9 +80,13 @@ func TestProofLab(t *testing.T) {
 	t.Setenv("BOOKMEET_BILLING_STRIPE_PRICE_PRO_MONTHLY", testPriceMonthly)
 	t.Setenv("BOOKMEET_BILLING_STRIPE_PRICE_PRO_YEARLY", testPriceYearly)
 	t.Setenv("BOOKMEET_BILLING_STRIPE_WEBHOOK_SECRET", testWebhookKey)
-	// BookMeet's own Google and Zoom apps, so Connected apps can show Zoom and Gmail (5b).
+	// BookMeet's own Zoom app, so Connected apps can show Zoom (5b). Its Google app only with
+	// PROOFLAB_GOOGLE=1 (for the Gmail card): with it, the fixture's stand-in calendar is
+	// checked against the real Google and booking fails, so shots of a booking go without.
 	w := newWorldWith(t, func(c *config.Config) {
-		c.GoogleClientID, c.GoogleClientSecret = "lab-google-client", "lab-google-secret"
+		if os.Getenv("PROOFLAB_GOOGLE") == "1" {
+			c.GoogleClientID, c.GoogleClientSecret = "lab-google-client", "lab-google-secret"
+		}
 		c.ZoomClientID, c.ZoomClientSecret = "lab-zoom-client", "lab-zoom-secret"
 	})
 	w.openConsole()

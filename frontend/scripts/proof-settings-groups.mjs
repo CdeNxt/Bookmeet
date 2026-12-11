@@ -1,7 +1,7 @@
 // Step 5b (settings regrouping): a real-browser walk of every listed section as Free, Pro,
 // the operator and a member, then the proof screenshots. Fails loudly if any check fails.
 //
-//   PROOFLAB_PORT=3091 go test -tags prooflab -run TestProofLab -timeout 0 ./internal/orgs/
+//   PROOFLAB_PORT=3091 PROOFLAB_GOOGLE=1 go test -tags prooflab -run TestProofLab -timeout 0 ./internal/orgs/
 //   node frontend/scripts/proof-settings-groups.mjs <output folder>
 //
 // Checks (spec): the list and the side column show exactly the sections from

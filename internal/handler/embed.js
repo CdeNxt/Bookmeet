@@ -232,7 +232,9 @@
     '.card.step-cal .right-col{display:none;}' +
     '.card.step-right .cal-col{display:none;}' +
     '.card.step-right .info{display:none;}' +
-    '.powered{text-align:center;font-size:.6875rem;color:#4b5563;padding:10px;}' +
+    // As wide as the card (booking.css .card max-width), so the line centres under the
+    // widget, not under the host page.
+    '.powered{text-align:center;font-size:.6875rem;color:#4b5563;padding:10px;max-width:860px;box-sizing:border-box;}' +
     '.powered a{color:#374151;text-decoration:none;font-weight:600;}' +
     '.powered a:hover{text-decoration:underline;}' +
     // A Free account's widget (spec step 2b): the bigger line with the BookMeet mark.
@@ -811,7 +813,7 @@
       this.wrap.appendChild(this.card);
       // "Powered by BookMeet": the bigger line with the mark on Free, a very small one on Pro.
       if (this.info.powered_big) {
-        this.wrap.appendChild(el('div', { class: 'powered big', html: '<a href="https://bookmeet.date" target="_blank" rel="noopener noreferrer">' + BM_MARK + esc(t(this.i18n, 'powered_by')) + ' <span translate="no">BookMeet</span></a>' }));
+        this.wrap.appendChild(el('div', { class: 'powered big', html: '<a href="https://bookmeet.date" target="_blank" rel="noopener noreferrer">' + BM_MARK + '<span>' + esc(t(this.i18n, 'powered_by')) + ' <span translate="no">BookMeet</span></span></a>' }));
       } else {
         this.wrap.appendChild(el('div', { class: 'powered', html: t(this.i18n, 'powered_by') + ' <a href="https://bookmeet.date" target="_blank" rel="noopener noreferrer" translate="no">BookMeet</a>' }));
       }

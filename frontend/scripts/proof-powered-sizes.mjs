@@ -166,6 +166,100 @@ for (const theme of ['light', 'dark']) {
 		await ctx.close();
 	}
 }
+// 4. The confirmation screen after a real booking, page and embed, Free and Pro, phone and
+// laptop. Each booking takes a different time so none collide.
+let booked = 0;
+const RUN = Date.now().toString(36); // a fresh guest per run: one person may hold only so many bookings
+async function bookOnPage(page) {
+	await page.goto(APP + paths.book);
+	await settle(page);
+	const days = page.locator('#cal button:not([disabled])');
+	await days.first().waitFor({ timeout: 10000 });
+	await days.nth(booked % (await days.count())).click();
+	const slot = page.locator('.slot-btn:not(.taken)');
+	await slot.first().waitFor({ timeout: 10000 });
+	await slot.nth(Math.floor(booked / 4) % (await slot.count())).click();
+	await page.fill('#f-name', 'Alex Guest');
+	await page.fill('#f-email', `alex${RUN}-${booked}@example.com`);
+	if (await page.locator('#f-phone').count()) await page.fill('#f-phone', '+1 415 555 0100');
+	await page.click('#submit-btn');
+	try {
+		await page.locator('#confirm-view:not(.hidden)').waitFor({ timeout: 15000 });
+	} catch (e) {
+		await page.screenshot({ path: join(out, `_debug-booking-${booked}.png`), fullPage: true });
+		throw new Error(`no confirmation: ${await page.locator('#form-error').textContent().catch(() => '?')}`);
+	}
+	booked++;
+}
+async function bookInEmbed(page) {
+	await page.goto(APP + '/prooflab/embed');
+	const w = page.locator('calnode-booking');
+	const days = w.locator('.cd.available');
+	await days.first().waitFor({ timeout: 10000 });
+	await days.nth(booked % (await days.count())).click();
+	const slot = w.locator('.slot-btn:not(.taken)');
+	await slot.first().waitFor({ timeout: 10000 });
+	await slot.nth(Math.floor(booked / 4) % (await slot.count())).click();
+	await w.locator('input[autocomplete="name"]').fill('Alex Guest');
+	await w.locator('input[type="email"]').fill(`alex${RUN}-${booked}@example.com`);
+	if (await w.locator('#phone-call-number').count()) await w.locator('#phone-call-number').fill('+1 415 555 0100');
+	await w.locator('form button[type="submit"], form .submit-btn').first().click();
+	await w.locator('.confirm-view').waitFor({ timeout: 15000 });
+	booked++;
+}
+for (const plan of ['free', 'pro']) {
+	await lab(`/prooflab/plan?to=${plan}`);
+	for (const [size, opts] of [['phone', phone], ['laptop', laptop]]) {
+		const ctx = await browser.newContext({ ...opts, colorScheme: 'light' });
+		if (plan === 'pro') await ctx.addInitScript(() => { try { localStorage.setItem('bookmeet-appearance', 'light'); } catch {} });
+		const page = await ctx.newPage();
+		await bookOnPage(page);
+		const want = plan === 'free' ? 'big' : 'small';
+		check((await page.locator(`[data-powered="${want}"]`).count()) === 1, `${plan}, ${size}: the confirmation screen has the ${want} line`);
+		await page.waitForTimeout(6500); // the booked effect (Free: BookMeet's) finishes within six seconds
+		await page.screenshot({ path: join(out, `${plan}-confirmation-page-${size}-light.png`), fullPage: true });
+		await bookInEmbed(page);
+		const embedBig = await page.evaluate(() => !!document.querySelector('calnode-booking')?.shadowRoot?.querySelector('.powered.big'));
+		check(embedBig === (plan === 'free'), `${plan}, ${size}: the embed's confirmation has the ${want} line`);
+		await page.screenshot({ path: join(out, `${plan}-confirmation-embed-${size}-light.png`), fullPage: true });
+		await ctx.close();
+	}
+}
+
+// 5. The words sit together, with one space: "Powered by BookMeet", in both sizes.
+for (const plan of ['free', 'pro']) {
+	await lab(`/prooflab/plan?to=${plan}`);
+	const ctx = await browser.newContext(laptop);
+	const page = await ctx.newPage();
+	await page.goto(APP + paths.book);
+	await settle(page);
+	const words = page.locator('[data-powered] > span').first();
+	const box = await words.boundingBox();
+	const gap = await words.evaluate((s) => {
+		const r = document.createRange();
+		r.selectNodeContents(s);
+		const rects = [...r.getClientRects()].filter((x) => x.width > 0);
+		let widest = 0;
+		for (let i = 1; i < rects.length; i++) if (Math.abs(rects[i].top - rects[i - 1].top) < 4) widest = Math.max(widest, rects[i].left - rects[i - 1].right);
+		return widest;
+	});
+	check(!!box && gap < 6, `${plan}: "Powered by" and "BookMeet" sit one space apart (widest gap ${gap.toFixed(1)}px)`);
+	await page.goto(APP + '/prooflab/embed');
+	await page.waitForTimeout(1500);
+	const centred = await page.evaluate(() => {
+		const root = document.querySelector('calnode-booking')?.shadowRoot;
+		const card = root?.querySelector('.card')?.getBoundingClientRect();
+		// The whole line's text (on Pro only "BookMeet" is the link), not just the link.
+		const line = root?.querySelector('.powered');
+		const r = document.createRange();
+		if (line) r.selectNodeContents(line);
+		const a = line ? r.getBoundingClientRect() : null;
+		return card && a ? Math.abs((a.left + a.right) / 2 - (card.left + card.right) / 2) : 999;
+	});
+	check(centred < 4, `${plan}, laptop embed: the line centres under the widget (off by ${centred.toFixed(1)}px)`);
+	await ctx.close();
+}
+
 console.log('saved screenshots');
 await browser.close();
 if (failed) {
