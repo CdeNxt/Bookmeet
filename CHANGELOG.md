@@ -22,7 +22,8 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
   (an account for that address; a calendar connected) and can't be set back past what BookMeet
   sees. Set a stage by hand, keep a short note, or **Delete** them from the list: their unused
   invitation stops working and an account is never touched. An expired or withdrawn link shows
-  on the row with **New link**.
+  on the row with **New link**. While a link is still waiting, New link is a quiet button that
+  asks first, because the link already sent stops working.
 - Permissions **Beta signups: edit** and **Beta signups: delete**. Inviting also needs
   Invitations: create; everything still needs Customer contact details: view.
 - The CSV gains stage, when it changed, and the note.

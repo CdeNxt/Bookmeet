@@ -3,6 +3,7 @@
 	import { api } from '$lib/api';
 	import { Button, buttonVariants } from '$lib/components/ui/button';
 	import { ConfirmDialog } from '$lib/components/ui/confirm-dialog';
+	import BetaInviteButton from '$lib/components/beta-invite-button.svelte';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { Input } from '$lib/components/ui/input';
 	import { Label } from '$lib/components/ui/label';
@@ -294,9 +295,12 @@
 					{#if mayEdit || mayDelete}
 						<div class="mt-3 flex flex-wrap items-center gap-2">
 							{#if mayInvite && !s.seen && rank(s.stage) < 2}
-								<Button size="sm" disabled={busy === s.id} onclick={() => invite(s)}>
-									{s.invitation ? 'New link' : 'Invite'}
-								</Button>
+								<BetaInviteButton
+									name={s.name}
+									invitation={s.invitation}
+									busy={busy === s.id}
+									oninvite={() => invite(s)}
+								/>
 							{/if}
 							{#if mayEdit}
 								<label class="sr-only" for="stage-{s.id}">Stage for {s.name}</label>
