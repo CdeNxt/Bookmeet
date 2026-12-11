@@ -47,6 +47,32 @@ type Settings struct {
 	// FallbackLocale is what a visitor sees when their browser doesn't ask for any
 	// locale Calnode supports — defaults to "en". See i18n.ResolveWithFallback.
 	FallbackLocale string
+	// Free is set by FreeLooks: guests get BookMeet's own look and the bigger
+	// "Powered by BookMeet" with the BookMeet mark (spec step 2b).
+	Free bool
+}
+
+// The looks a Free account's guests get, whatever is stored (spec step 2b, J 3A).
+const (
+	FreeEmailHeader   = "artwork" // BookMeet's own header
+	FreePublicTheme   = "auto"
+	FreeBookingEffect = "both"
+	FreeCancelEffect  = "sad"
+)
+
+// FreeLooks returns s as a Free account's guests see it: no own logo or banner, BookMeet's
+// email header, theme, glass and effects. Business name, legal links, language, time
+// grouping and the page wording stay the account's. Nothing stored changes, so the
+// account's own looks return on upgrade.
+func (s Settings) FreeLooks() Settings {
+	s.LogoURL, s.BannerURL = "", ""
+	s.LogoHeight, s.LogoOpacity, s.BannerOpacity = 28, 100, 100
+	s.EmailHeader = FreeEmailHeader
+	s.PublicTheme = FreePublicTheme
+	s.GlassTint = DefaultGlassTint
+	s.BookingEffect, s.CancelEffect = FreeBookingEffect, FreeCancelEffect
+	s.Free = true
+	return s
 }
 
 // Load reads the brand identity from the singleton settings row.
@@ -95,6 +121,7 @@ func Load(ctx context.Context, db *sql.DB) Settings {
 // because the two resolve it from different config sources.
 func (s Settings) ApplyTo(d *mailer.BookingData, baseURL string) {
 	d.BrandName = s.BusinessName
+	d.PoweredBig = s.Free
 	d.LogoHeight = s.LogoHeight
 	d.LogoOpacity = s.LogoOpacity
 	d.LogoURL = absoluteAssetURL(s.LogoURL, baseURL)

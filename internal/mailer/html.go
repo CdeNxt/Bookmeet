@@ -29,7 +29,7 @@ const htmlLayout = `{{define "layout"}}<!doctype html>
 {{template "content" .}}
 </td></tr>
 </table>
-<p style="margin:14px 0 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;color:#52525b;">{{.T "powered_by"}} <a href="https://bookmeet.date" style="color:#3f3f46;font-weight:600;text-decoration:none;" translate="no">BookMeet</a></p>
+{{if .PoweredBig}}<table role="presentation" cellpadding="0" cellspacing="0" style="margin:18px auto 0;" data-powered="big"><tr><td style="padding:9px 16px;border:1px solid #d4d4d8;border-radius:999px;background:#ffffff;"><a href="https://bookmeet.date" style="text-decoration:none;color:#18181b;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;font-weight:600;line-height:22px;">{{if .BaseURL}}<img src="{{.BaseURL}}/branding/bookmeet-mark.png" alt="" width="22" height="18" style="width:22px;height:18px;vertical-align:middle;border:0;margin-right:8px;">{{end}}{{.T "powered_by"}} <span translate="no">BookMeet</span></a></td></tr></table>{{else}}<p data-powered="small" style="margin:14px 0 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:11px;color:#52525b;">{{.T "powered_by"}} <a href="https://bookmeet.date" style="color:#3f3f46;font-weight:500;text-decoration:none;" translate="no">BookMeet</a></p>{{end}}
 </td></tr></table>
 </body></html>{{end}}
 

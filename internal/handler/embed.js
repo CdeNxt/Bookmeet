@@ -82,6 +82,8 @@
   var SVG_CARD = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>';
   var SVG_PREV = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>';
   var SVG_NEXT = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>';
+  // The BookMeet mark (three arcs), drawn in the text colour.
+  var BM_MARK = '<svg viewBox="20 52 114 82" aria-hidden="true"><path d="M28 60Q77 92 126 60M28 85Q77 117 126 85M28 110Q77 142 126 110" fill="none" stroke="currentColor" stroke-width="8"/></svg>';
   var SVG_BACK = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>';
   var SVG_CHECK = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#16a34a" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
   var SVG_X = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>';
@@ -233,6 +235,10 @@
     '.powered{text-align:center;font-size:.6875rem;color:#4b5563;padding:10px;}' +
     '.powered a{color:#374151;text-decoration:none;font-weight:600;}' +
     '.powered a:hover{text-decoration:underline;}' +
+    // A Free account's widget (spec step 2b): the bigger line with the BookMeet mark.
+    '.powered.big{font-size:.9375rem;padding:14px 10px;}' +
+    '.powered.big a{display:inline-flex;align-items:center;gap:8px;color:#111827;border:1px solid #d1d5db;border-radius:999px;padding:7px 14px;background:#fff;}' +
+    '.powered.big svg{width:20px;height:16px;flex:none;}' +
     '.loading{padding:48px 24px;color:#6b7280;font-size:.875rem;text-align:center;}' +
     '.infotext{display:block;}' +
     '@media (max-width:560px){:host([data-modal]) .card{min-height:100dvh;border-radius:0;}}';
@@ -803,7 +809,12 @@
       var toggle = this.card.querySelector('.desc-toggle');
       if (toggle) toggle.addEventListener('click', function () { self.descExpanded = !self.descExpanded; self.syncDesc(); });
       this.wrap.appendChild(this.card);
-      this.wrap.appendChild(el('div', { class: 'powered', html: t(this.i18n, 'powered_by') + ' <a href="https://bookmeet.date" target="_blank" rel="noopener noreferrer" translate="no">BookMeet</a>' }));
+      // "Powered by BookMeet": the bigger line with the mark on Free, a very small one on Pro.
+      if (this.info.powered_big) {
+        this.wrap.appendChild(el('div', { class: 'powered big', html: '<a href="https://bookmeet.date" target="_blank" rel="noopener noreferrer">' + BM_MARK + esc(t(this.i18n, 'powered_by')) + ' <span translate="no">BookMeet</span></a>' }));
+      } else {
+        this.wrap.appendChild(el('div', { class: 'powered', html: t(this.i18n, 'powered_by') + ' <a href="https://bookmeet.date" target="_blank" rel="noopener noreferrer" translate="no">BookMeet</a>' }));
+      }
       this.applyStep();
       this.cw = this.wrap.getBoundingClientRect().width || this.cw;
       requestAnimationFrame(function () { self.syncDesc(); });

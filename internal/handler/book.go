@@ -55,6 +55,7 @@ type bookPageData struct {
 	PublicSkinHTML template.HTML
 	BookingEffect  string
 	CancelEffect   string
+	PoweredBig     bool // a Free account: the bigger "Powered by BookMeet" with the mark (step 2b)
 	ExperienceJS   template.JS
 
 	PhoneChoice      bool
@@ -469,7 +470,10 @@ func (h *Handler) PublicEventType(w http.ResponseWriter, r *http.Request) {
 		"business_name":      brand.BusinessName,
 		"logo_url":           abs(brand.LogoURL),
 		"banner_url":         abs(brand.BannerURL),
-		"locale":             loc.Code,
+		// powered_big: a Free account, so the widget shows the bigger "Powered by
+		// BookMeet" with the mark; Pro gets a very small line (spec step 2b).
+		"powered_big": brand.Free,
+		"locale":      loc.Code,
 		"i18n":               json.RawMessage(i18nJSON),
 	})
 }
@@ -589,7 +593,7 @@ func (h *Handler) renderBookPage(w http.ResponseWriter, r *http.Request, slug st
 
 	data := bookPageData{
 		GroupTimes: brand.GroupTimes, PublicTheme: brand.PublicTheme, PublicCopyJSON: brand.PublicCopyJSON(), PublicSkinHTML: h.publicHeadHTML(brand.GlassTint),
-		BookingEffect: brand.BookingEffect, CancelEffect: brand.CancelEffect, ExperienceJS: template.JS(bookmeetEffectsJS), // #nosec G203 -- our own bundled JS source constant, not user input
+		BookingEffect: brand.BookingEffect, CancelEffect: brand.CancelEffect, PoweredBig: brand.Free, ExperienceJS: template.JS(bookmeetEffectsJS), // #nosec G203 -- our own bundled JS source constant, not user input
 		InPersonChoice:      allowInPerson,
 		PlacesSearch:        allowInPerson && strings.TrimSpace(os.Getenv("BOOKMEET_GOOGLE_PLACES_KEY")) != "",
 		DirectoryURL:        bookingDirectoryURL(r, ownerHandle),

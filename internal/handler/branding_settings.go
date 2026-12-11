@@ -41,6 +41,18 @@ func (h *Handler) ServeBookmeetEmailHeader(w http.ResponseWriter, r *http.Reques
 	http.ServeContent(w, r, "bookmeet-email-header.png", time.Time{}, bytes.NewReader(bookmeetEmailHeader))
 }
 
+// The BookMeet mark beside a Free account's "Powered by BookMeet" in guest emails (spec
+// step 2b). Email clients don't show SVG, so this one is a PNG.
+//
+//go:embed assets/bookmeet-mark.png
+var bookmeetMark []byte
+
+func (h *Handler) ServeBookmeetMark(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "image/png")
+	w.Header().Set("Cache-Control", "public, max-age=86400")
+	http.ServeContent(w, r, "bookmeet-mark.png", time.Time{}, bytes.NewReader(bookmeetMark))
+}
+
 // The image a link preview shows (Messages, Slack, social cards): the white wordmark on the
 // dark dot field, 1200x630.
 //
@@ -80,16 +92,23 @@ type brandingSettings = branding.Settings
 // loadBranding reads the brand identity guests see. The account's own logo shows only on
 // Pro (spec step 2); on Free it is kept, unseen, and returns on upgrade. The settings page
 // reads the stored row itself (branding.Load), so the owner still sees and keeps theirs.
+//
+// Step 2b widens that to every Pro look (branding.FreeLooks): banner, email header, theme,
+// glass and effects too, and a Free account's guests get the bigger "Powered by BookMeet".
 func (h *Handler) loadBranding(ctx context.Context) brandingSettings {
 	b := branding.Load(ctx, h.db)
-	if !h.LogoAllowed(ctx) {
-		b.LogoURL = ""
+	if !h.ProLooks(ctx) {
+		b = b.FreeLooks()
 	}
 	return b
 }
 
-// LogoAllowed reports whether the account's own logo may show to guests: Pro only.
-func (h *Handler) LogoAllowed(ctx context.Context) bool { return h.planNow(ctx).Plan == plan.Pro }
+// ProLooks reports whether the account's own looks show to guests and may be changed: Pro
+// only. The operator's own organisation is always Pro (plans.go).
+func (h *Handler) ProLooks(ctx context.Context) bool { return h.planNow(ctx).Plan == plan.Pro }
+
+// LogoAllowed is ProLooks under its step 2 name; the worker is handed it for reminders.
+func (h *Handler) LogoAllowed(ctx context.Context) bool { return h.ProLooks(ctx) }
 
 // pageLogoHeight scales the email logo height up ~1.3× for the roomier public
 // booking/manage/directory page headers.
@@ -150,6 +169,9 @@ func (h *Handler) GetBranding(w http.ResponseWriter, r *http.Request) {
 		"cancel_effect":       b.CancelEffect,
 		"business_name":       b.BusinessName,
 		"logo_shown":          h.LogoAllowed(r.Context()), // false on Free: kept, not shown to guests
+		// pro_looks: the account may change its own logo, banner and look (spec step 2b).
+		// On Free the page marks them Pro with Upgrade; the values below are what is stored.
+		"pro_looks": h.ProLooks(r.Context()),
 		"logo_url":            b.LogoURL,
 		"logo_height":         b.LogoHeight,
 		"logo_opacity":        b.LogoOpacity,
@@ -191,6 +213,22 @@ func (h *Handler) PatchBranding(w http.ResponseWriter, r *http.Request) {
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		h.writeError(w, http.StatusBadRequest, "invalid JSON")
 		return
+	}
+	// A Free account keeps what it has stored but may not change a Pro look (spec step 2b).
+	// Sizes and opacities are plain numbers, so an older client that leaves them out sends
+	// 0: on Free that means "as stored", so a save of the business name alone still works.
+	pro := h.ProLooks(r.Context())
+	stored := branding.Load(r.Context(), h.db)
+	if !pro {
+		if req.LogoHeight == 0 {
+			req.LogoHeight = stored.LogoHeight
+		}
+		if req.LogoOpacity == 0 {
+			req.LogoOpacity = stored.LogoOpacity
+		}
+		if req.BannerOpacity == 0 {
+			req.BannerOpacity = stored.BannerOpacity
+		}
 	}
 	if req.EmailHeader != nil {
 		switch *req.EmailHeader {
@@ -288,6 +326,13 @@ func (h *Handler) PatchBranding(w http.ResponseWriter, r *http.Request) {
 	if req.BannerOpacity > 100 {
 		req.BannerOpacity = 100
 	}
+	if !pro {
+		if field := changedProLook(stored, req.EmailHeader, req.PublicTheme, req.GlassTint, req.BookingEffect, req.CancelEffect,
+			req.LogoHeight, req.LogoOpacity, req.BannerOpacity); field != "" {
+			h.writeJSON(w, http.StatusForbidden, map[string]any{"error": proLookRefusal, "pro_setting": field})
+			return
+		}
+	}
 	if _, err := h.db.ExecContext(r.Context(), `
 		UPDATE server_settings SET business_name = ?, logo_height = ?, logo_opacity = ?,
 		       banner_opacity = ?, privacy_url = ?, terms_url = ?, fallback_locale = ?, booking_effect = COALESCE(?, booking_effect), cancel_effect = COALESCE(?, cancel_effect), hide_attribution = COALESCE(?, hide_attribution), public_theme = COALESCE(?, public_theme), public_copy = COALESCE(?, public_copy), group_times = COALESCE(?, group_times), email_header = COALESCE(?, email_header), glass_tint = COALESCE(?, glass_tint), updated_at = datetime('now')
@@ -299,6 +344,34 @@ func (h *Handler) PatchBranding(w http.ResponseWriter, r *http.Request) {
 	h.GetBranding(w, r)
 }
 
+// proLookRefusal is what a Free account is told when it tries to change a Pro look.
+const proLookRefusal = "Your own logo, banner and look are part of Pro. Upgrade to change them; what you set before is kept."
+
+// changedProLook names the first Pro look a request would change from what is stored, or
+// "" when it changes none. Omitted fields (nil) change nothing.
+func changedProLook(stored branding.Settings, emailHeader, theme *string, glass *int, booked, cancelled *string,
+	logoHeight, logoOpacity, bannerOpacity int) string {
+	switch {
+	case emailHeader != nil && *emailHeader != stored.EmailHeader:
+		return "email_header"
+	case theme != nil && *theme != stored.PublicTheme:
+		return "public_theme"
+	case glass != nil && *glass != stored.GlassTint:
+		return "glass_tint"
+	case booked != nil && *booked != stored.BookingEffect:
+		return "booking_effect"
+	case cancelled != nil && *cancelled != stored.CancelEffect:
+		return "cancel_effect"
+	case logoHeight != stored.LogoHeight:
+		return "logo_height"
+	case logoOpacity != stored.LogoOpacity:
+		return "logo_opacity"
+	case bannerOpacity != stored.BannerOpacity:
+		return "banner_opacity"
+	}
+	return ""
+}
+
 func (h *Handler) brandingDir() string { return filepath.Join(h.dataDir, "branding") }
 
 // UploadBrandingLogo handles POST /v1/settings/branding/logo (admin).
@@ -307,6 +380,10 @@ func (h *Handler) brandingDir() string { return filepath.Join(h.dataDir, "brandi
 // transparency), and stored on the data volume.
 func (h *Handler) UploadBrandingLogo(w http.ResponseWriter, r *http.Request) {
 	if _, ok := h.requireAdmin(w, r); !ok {
+		return
+	}
+	if !h.ProLooks(r.Context()) { // spec step 2b: a new logo or banner is Pro; one stored before is kept
+		h.writeJSON(w, http.StatusForbidden, map[string]any{"error": proLookRefusal, "pro_setting": "logo"})
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 5<<20+1024)
@@ -438,6 +515,10 @@ func (h *Handler) ServeBrandingLogo(w http.ResponseWriter, r *http.Request) {
 // width, so it's resized larger to stay sharp at full-container width.
 func (h *Handler) UploadBrandingBanner(w http.ResponseWriter, r *http.Request) {
 	if _, ok := h.requireAdmin(w, r); !ok {
+		return
+	}
+	if !h.ProLooks(r.Context()) { // spec step 2b: a new logo or banner is Pro; one stored before is kept
+		h.writeJSON(w, http.StatusForbidden, map[string]any{"error": proLookRefusal, "pro_setting": "banner"})
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 5<<20+1024)

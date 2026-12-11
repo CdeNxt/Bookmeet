@@ -438,6 +438,7 @@ func Routes(h *handler.Handler, cfg *config.Config) *RouteMux {
 	mux.HandleFunc("GET /branding/logo", h.ServeBrandingLogo)
 	mux.HandleFunc("GET /branding/banner", h.ServeBrandingBanner)
 	mux.HandleFunc("GET /branding/bookmeet-email-header.png", h.ServeBookmeetEmailHeader)
+	mux.HandleFunc("GET /branding/bookmeet-mark.png", h.ServeBookmeetMark)
 	mux.HandleFunc("GET /branding/bookmeet-share.png", h.ServeBookmeetShareImage)
 
 	// Server settings — email (SMTP) and Google OAuth

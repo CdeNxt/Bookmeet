@@ -39,7 +39,7 @@ func TestBookMeetExperiencePersistsAndRenders(t *testing.T) {
 		t.Fatal("experience not persisted in rendered page")
 	}
 	// hide_attribution is ignored: "Powered by BookMeet" stays (spec step 2).
-	if !strings.Contains(body, `class="bm-powered" href="https://bookmeet.date"`) {
+	if !strings.Contains(body, `class="bm-powered bm-powered-`) || !strings.Contains(body, `href="https://bookmeet.date"`) {
 		t.Fatal("hide_attribution=true removed the Powered by BookMeet link")
 	}
 	patch(`{"booking_effect":"<script>bad</script>"}`, 400)

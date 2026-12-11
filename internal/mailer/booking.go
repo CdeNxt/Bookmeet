@@ -66,6 +66,9 @@ type BookingData struct {
 	BannerURL     string
 	BannerAlt     string
 	BannerOpacity int // 20–100; CSS opacity for the banner. 0/unset = 100 (opaque)
+	// PoweredBig: a Free account's email, with the bigger "Powered by BookMeet" and the
+	// BookMeet mark (spec step 2b). Pro gets a very small line with no mark.
+	PoweredBig bool
 	// HideManageLink suppresses the "reschedule or cancel" footer link in HTML
 	// emails. Set for host notifications — the manage token is the attendee's
 	// self-serve link, not something the host should action from email.

@@ -375,7 +375,7 @@ func (w *Worker) sendReminder(ctx context.Context, payload string) error {
 	// branding package is now the only place that does this.
 	brand := branding.Load(ctx, w.db)
 	if w.logoAllowed != nil && !w.logoAllowed(ctx) {
-		brand.LogoURL = "" // kept, unseen, until the account is Pro
+		brand = brand.FreeLooks() // kept, unseen, until the account is Pro (spec step 2b)
 	}
 	brand.ApplyTo(&d, w.publicURL)
 

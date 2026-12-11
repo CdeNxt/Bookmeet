@@ -67,7 +67,8 @@ func TestRenderHTML_allTemplates(t *testing.T) {
 			t.Errorf("%s: missing event name", name)
 		}
 		// "Powered by BookMeet" in every email, to a plain address (spec step 2).
-		if !strings.Contains(out, `<a href="https://bookmeet.date" style="color:#3f3f46;font-weight:600;text-decoration:none;" translate="no">BookMeet</a>`) {
+		// Pro (PoweredBig unset) gets the very small line (step 2b).
+		if !strings.Contains(out, `data-powered="small"`) || !strings.Contains(out, `<a href="https://bookmeet.date" style="color:#3f3f46;font-weight:500;text-decoration:none;" translate="no">BookMeet</a>`) {
 			t.Errorf("%s: no Powered by BookMeet link", name)
 		}
 		// No logo set → no logo header bar, and no repeated brand wordmark in body.

@@ -45,7 +45,10 @@ func TestPoweredBy_guestPageContrast(t *testing.T) {
 		find(`data-bm-theme="light"\] body\.bm-scene \.powered-by select\{color:(#[0-9a-f]{6})\}`),
 		find(`data-bm-theme="light"\] body\.bm-scene\{background:(#[0-9a-f]{6})`),
 	}
-	for name, c := range map[string][2]string{"dark": dark, "light": light} {
+	// The bigger Free line (step 2b) has its own colours.
+	bigDark := [2]string{find(`\.bm-scene \.powered-by a\.bm-powered-big\{color:(#[0-9a-f]{6});`), dark[1]}
+	bigLight := [2]string{find(`data-bm-theme="light"\] body\.bm-scene \.powered-by a\.bm-powered-big\{color:(#[0-9a-f]{6});`), light[1]}
+	for name, c := range map[string][2]string{"dark": dark, "light": light, "big, dark": bigDark, "big, light": bigLight} {
 		if r := wcagContrast(c[0], c[1]); r < 4.5 {
 			t.Errorf("%s: %s on %s = %.2f:1; want at least 4.5", name, c[0], c[1], r)
 		}

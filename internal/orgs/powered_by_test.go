@@ -42,7 +42,8 @@ func TestPoweredBy_onGuestPagesWithNoReferrer(t *testing.T) {
 	two := w.tenants[2]
 	w.call(two, "PATCH", "/v1/settings/branding", map[string]any{"hide_attribution": true})
 
-	const link = `<a class="bm-powered" href="https://bookmeet.date" target="_blank" rel="noopener noreferrer">`
+	// Either size (step 2b): the same plain address either way.
+	const link = `href="https://bookmeet.date" target="_blank" rel="noopener noreferrer">`
 	for _, p := range []string{"free", "pro"} {
 		w.setPlan(two.id, p)
 		for _, page := range []struct {
@@ -60,7 +61,7 @@ func TestPoweredBy_onGuestPagesWithNoReferrer(t *testing.T) {
 				continue
 			}
 			body := rec.Body.String()
-			if !strings.Contains(body, link) || !strings.Contains(body, `<span translate="no">BookMeet</span>`) {
+			if !strings.Contains(body, `<a class="bm-powered bm-powered-`) || !strings.Contains(body, link) || !strings.Contains(body, `<span translate="no">BookMeet</span>`) {
 				t.Errorf("%s, %s: no Powered by BookMeet link with hide_attribution set", p, page.name)
 			}
 			if got := rec.Header().Get("Referrer-Policy"); page.secret && got != "no-referrer" {

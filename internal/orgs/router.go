@@ -64,7 +64,7 @@ func init() {
 		"GET /favicon.svg", "GET /favicon.ico", "GET /admin", "/admin/",
 		// BookMeet's own pages: public, and they read no organisation's data.
 		"GET /{$}", "GET /privacy", "GET /terms", "GET /privacy/{$}", "GET /terms/{$}",
-		"GET /branding/bookmeet-email-header.png", "GET /branding/bookmeet-share.png",
+		"GET /branding/bookmeet-email-header.png", "GET /branding/bookmeet-share.png", "GET /branding/bookmeet-mark.png",
 		"OPTIONS /v1/bookings", "OPTIONS /v1/event-types/{slug}/assistant",
 	)
 
