@@ -24,6 +24,8 @@ export type User = {
 	notify_host_booking: boolean;
 	notify_host_cancel: boolean;
 	notify_host_reschedule: boolean;
+	notify_link_empty?: boolean; // Telegram: a personal link has no times left (default on)
+	notify_link_ran_out?: boolean; // Telegram: a personal link ran out without a booking (default off)
 	/** Set while the service operator is signed in as this person ("Sign in as"). */
 	support?: { by: string; organisation: string };
 	/** True for an account on the shared service: what only the BookMeet operator sets is left out. */
@@ -211,6 +213,7 @@ export type CalendarStatus = {
 	providers?: string[]; // configured providers available to connect
 	connections?: CalendarConnection[]; // all connected calendars (many checked, one destination)
 	unconfigured_providers?: string[]; // providers Bookmeet supports but this instance has no credentials for
+	limit_reached?: string; // set when the account's plan has no room for another calendar account: the sentence to show
 };
 
 export type EmailSettings = {

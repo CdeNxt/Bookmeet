@@ -1538,6 +1538,8 @@ func (s *ownerSession) createLink(ctx context.Context, d *ownerDraft) string {
 		l, token, err = links.Create(ctx, params)
 	}
 	switch {
+	case errors.Is(err, personallink.ErrLimit):
+		return s.h.linkLimitWords(ctx)
 	case errors.Is(err, personallink.ErrNotBookable):
 		return "That link is closed, so it can't be changed."
 	case errors.Is(err, personallink.ErrInvalid):

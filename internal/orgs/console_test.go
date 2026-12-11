@@ -1172,6 +1172,7 @@ func TestConsole_changesNeedTheOperatorAndTheConsolePage(t *testing.T) {
 	sent := len(two.mail.messages())
 	bodies := map[string]any{
 		"PUT /v1/console/customers/{id}/people/{user}/flags":    map[string]any{"flag": "telegram", "state": "on"},
+		"PUT /v1/console/customers/{id}/plan":                   map[string]any{"override": "pro"}, // plans_test.go
 		"POST /v1/console/customers/{id}/people/{user}/reset":   nil,
 		"POST /v1/console/customers/{id}/people/{user}/support": nil,
 		"PUT /v1/console/flags":                                 map[string]any{"organisation": 2, "flag": "telegram", "on": true},

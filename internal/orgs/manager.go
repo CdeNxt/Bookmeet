@@ -47,6 +47,7 @@ type Manager struct {
 	failed map[int64]bool
 
 	flags accountFlags // which features each organisation has (flags.go)
+	plans accountPlans // which plan each organisation is on (plans.go)
 
 	router http.Handler
 	// OnChange runs after organisations are added (the backup follows them).
@@ -277,6 +278,8 @@ func (m *Manager) build(id int64, database *sql.DB, cfg *config.Config, platform
 		h.SetHosted(true)
 		// Every other organisation's features are the operator's to switch, not its owner's.
 		h.SetAccountFlags(func(ctx context.Context, k featureflag.Key) bool { return m.flagOn(ctx, id, k) })
+		// And its plan, which decides how many links and calendars it may have (plans.go).
+		h.SetAccountPlan(func(ctx context.Context) handler.PlanInfo { return m.planOf(ctx, id) })
 	}
 	// Zoom's removal notice names a Zoom user, not an organisation, and one Zoom account
 	// may be connected in several: every loaded organisation is searched.

@@ -72,6 +72,7 @@ var tailnetInventory = map[string]string{
 	"GET /v1/console/flags":                                 "/v1/console/flags",
 	"GET /v1/console/invitations":                           "/v1/console/invitations",
 	"PUT /v1/console/customers/{id}/people/{user}/flags":    "/v1/console/customers/2/people/x/flags",
+	"PUT /v1/console/customers/{id}/plan":                   "/v1/console/customers/2/plan",
 	"POST /v1/console/customers/{id}/people/{user}/reset":   "/v1/console/customers/2/people/x/reset",
 	"POST /v1/console/customers/{id}/people/{user}/support": "/v1/console/customers/2/people/x/support",
 	"PUT /v1/console/flags":                                 "/v1/console/flags",

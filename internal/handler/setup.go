@@ -111,24 +111,27 @@ func (h *Handler) GetMe(w http.ResponseWriter, r *http.Request) {
 	user, _ := userFromContext(r.Context())
 	var accent, homeAddress string
 	var handleOut sql.NullString
-	if err := h.db.QueryRowContext(r.Context(), `SELECT booking_accent, handle, home_address FROM users WHERE id = ?`, user.ID).Scan(&accent, &handleOut, &homeAddress); err != nil {
+	var linkEmpty, linkRanOut int
+	if err := h.db.QueryRowContext(r.Context(), `SELECT booking_accent, handle, home_address, notify_link_empty, notify_link_ran_out FROM users WHERE id = ?`, user.ID).Scan(&accent, &handleOut, &homeAddress, &linkEmpty, &linkRanOut); err != nil {
 		h.writeError(w, http.StatusInternalServerError, "could not load profile")
 		return
 	}
 	out := map[string]any{
-		"booking_accent": accent,
-		"home_address":   homeAddress,
-		"handle":         handleOut.String,
-		"id":             user.ID,
-		"email":          user.Email,
-		"name":           user.Name,
-		"timezone":       user.IANATZ,
-		"time_format":    user.TimeFormat,
-		"week_start":     user.WeekStart,
-		"date_format":    user.DateFormat,
-		"is_admin":       user.IsAdmin,
-		"is_owner":       user.IsOwner,
-		"role":           user.Role(),
+		"notify_link_empty":   linkEmpty != 0,
+		"notify_link_ran_out": linkRanOut != 0,
+		"booking_accent":      accent,
+		"home_address":        homeAddress,
+		"handle":              handleOut.String,
+		"id":                  user.ID,
+		"email":               user.Email,
+		"name":                user.Name,
+		"timezone":            user.IANATZ,
+		"time_format":         user.TimeFormat,
+		"week_start":          user.WeekStart,
+		"date_format":         user.DateFormat,
+		"is_admin":            user.IsAdmin,
+		"is_owner":            user.IsOwner,
+		"role":                user.Role(),
 		// Notification preferences
 		"notify_confirmation":    user.NotifyConfirmation,
 		"notify_cancellation":    user.NotifyCancellation,
@@ -177,6 +180,8 @@ func (h *Handler) PatchMe(w http.ResponseWriter, r *http.Request) {
 		NotifyHostBooking    *bool   `json:"notify_host_booking"`
 		NotifyHostCancel     *bool   `json:"notify_host_cancel"`
 		NotifyHostReschedule *bool   `json:"notify_host_reschedule"`
+		NotifyLinkEmpty      *bool   `json:"notify_link_empty"`
+		NotifyLinkRanOut     *bool   `json:"notify_link_ran_out"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		h.writeError(w, http.StatusBadRequest, "invalid JSON")
@@ -185,7 +190,8 @@ func (h *Handler) PatchMe(w http.ResponseWriter, r *http.Request) {
 
 	var accent, homeAddress string
 	var handle sql.NullString
-	if err := h.db.QueryRowContext(r.Context(), `SELECT booking_accent, handle, home_address FROM users WHERE id = ?`, user.ID).Scan(&accent, &handle, &homeAddress); err != nil {
+	var linkEmpty, linkRanOut int
+	if err := h.db.QueryRowContext(r.Context(), `SELECT booking_accent, handle, home_address, notify_link_empty, notify_link_ran_out FROM users WHERE id = ?`, user.ID).Scan(&accent, &handle, &homeAddress, &linkEmpty, &linkRanOut); err != nil {
 		h.writeError(w, http.StatusInternalServerError, "could not load profile")
 		return
 	}
@@ -328,18 +334,26 @@ func (h *Handler) PatchMe(w http.ResponseWriter, r *http.Request) {
 		}
 		return 0
 	}
+	if req.NotifyLinkEmpty != nil {
+		linkEmpty = boolToInt(*req.NotifyLinkEmpty)
+	}
+	if req.NotifyLinkRanOut != nil {
+		linkRanOut = boolToInt(*req.NotifyLinkRanOut)
+	}
 
 	if _, err := h.db.ExecContext(r.Context(), `
 		UPDATE users SET
 			booking_accent = ?, home_address = ?, handle = ?, name = ?, iana_timezone = ?, time_format = ?, week_start = ?, date_format = ?,
 			notify_confirmation = ?, notify_cancellation = ?, notify_reschedule = ?, notify_reminder = ?,
-			notify_host_booking = ?, notify_host_cancel = ?, notify_host_reschedule = ?
+			notify_host_booking = ?, notify_host_cancel = ?, notify_host_reschedule = ?,
+			notify_link_empty = ?, notify_link_ran_out = ?
 		WHERE id = ?`,
 		accent, homeAddress, handle, current.Name, current.Timezone, current.TimeFormat, current.WeekStart, current.DateFormat,
 		boolToInt(current.NotifyConfirmation), boolToInt(current.NotifyCancellation),
 		boolToInt(current.NotifyReschedule), boolToInt(current.NotifyReminder),
 		boolToInt(current.NotifyHostBooking), boolToInt(current.NotifyHostCancel),
 		boolToInt(current.NotifyHostReschedule),
+		linkEmpty, linkRanOut,
 		user.ID); err != nil {
 		if db.IsUniqueViolation(err) {
 			// Check-then-set race on the handle (or a legacy duplicate): the
@@ -374,6 +388,8 @@ func (h *Handler) PatchMe(w http.ResponseWriter, r *http.Request) {
 		"notify_host_booking":    current.NotifyHostBooking,
 		"notify_host_cancel":     current.NotifyHostCancel,
 		"notify_host_reschedule": current.NotifyHostReschedule,
+		"notify_link_empty":      linkEmpty != 0,
+		"notify_link_ran_out":    linkRanOut != 0,
 	}
 	if user.AvatarURL != "" {
 		out["avatar_url"] = user.AvatarURL

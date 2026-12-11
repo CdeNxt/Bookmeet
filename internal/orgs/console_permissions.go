@@ -30,6 +30,8 @@ const (
 	permContactsView      consolePerm = "contacts.view"
 	permFeaturesView      consolePerm = "features.view"
 	permFeaturesEdit      consolePerm = "features.edit"
+	permPlansView         consolePerm = "plans.view"
+	permPlansEdit         consolePerm = "plans.edit"
 	permResetsSend        consolePerm = "resets.send"
 	permSignInAsUse       consolePerm = "signinas.use"
 	permSupportLogView    consolePerm = "supportlog.view"
@@ -61,6 +63,7 @@ var consoleAreas = []consoleArea{
 	{Key: "customers", Label: "Customers", Actions: []string{"view"}},
 	{Key: "contacts", Label: "Customer contact details", Actions: []string{"view"}},
 	{Key: "features", Label: "Feature switches", Actions: []string{"view", "edit"}},
+	{Key: "plans", Label: "Plans and limits", Actions: []string{"view", "edit"}},
 	{Key: "resets", Label: "Password resets", Actions: []string{"send"}},
 	{Key: "signinas", Label: "Sign in as customer", Actions: []string{"use"}},
 	{Key: "supportlog", Label: "Support log", Actions: []string{"view"}},

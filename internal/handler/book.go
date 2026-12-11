@@ -49,14 +49,13 @@ type bookQuestion struct {
 }
 
 type bookPageData struct {
-	GroupTimes      bool
-	PublicTheme     string
-	PublicCopyJSON  string
-	PublicSkinHTML  template.HTML
-	BookingEffect   string
-	CancelEffect    string
-	HideAttribution bool
-	ExperienceJS    template.JS
+	GroupTimes     bool
+	PublicTheme    string
+	PublicCopyJSON string
+	PublicSkinHTML template.HTML
+	BookingEffect  string
+	CancelEffect   string
+	ExperienceJS   template.JS
 
 	PhoneChoice      bool
 	InPersonChoice   bool
@@ -590,7 +589,7 @@ func (h *Handler) renderBookPage(w http.ResponseWriter, r *http.Request, slug st
 
 	data := bookPageData{
 		GroupTimes: brand.GroupTimes, PublicTheme: brand.PublicTheme, PublicCopyJSON: brand.PublicCopyJSON(), PublicSkinHTML: h.publicHeadHTML(brand.GlassTint),
-		BookingEffect: brand.BookingEffect, CancelEffect: brand.CancelEffect, HideAttribution: brand.HideAttribution, ExperienceJS: template.JS(bookmeetEffectsJS), // #nosec G203 -- our own bundled JS source constant, not user input
+		BookingEffect: brand.BookingEffect, CancelEffect: brand.CancelEffect, ExperienceJS: template.JS(bookmeetEffectsJS), // #nosec G203 -- our own bundled JS source constant, not user input
 		InPersonChoice:      allowInPerson,
 		PlacesSearch:        allowInPerson && strings.TrimSpace(os.Getenv("BOOKMEET_GOOGLE_PLACES_KEY")) != "",
 		DirectoryURL:        bookingDirectoryURL(r, ownerHandle),

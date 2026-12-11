@@ -70,7 +70,10 @@ func (h *Handler) tellRanOut(ctx context.Context, linkID string) {
 	if err != nil {
 		return
 	}
-	if l.Status != personallink.StatusExpired || time.Since(l.ExpiresAt) > ranOutNewsFor || !h.assistantEnabled(ctx) {
+	// At most one notice per link (spec step 4): "ran out" is off unless the owner turned
+	// it on, and never follows a "no times left" already sent for the same link.
+	if l.Status != personallink.StatusExpired || time.Since(l.ExpiresAt) > ranOutNewsFor || !h.assistantEnabled(ctx) ||
+		!l.EmptyToldAt.IsZero() || !h.linkNoticeOn(ctx, l.UserID, noticeRanOut) {
 		_, _ = links.MarkExpiryTold(ctx, l.ID) // nothing to announce
 		return
 	}
@@ -111,7 +114,7 @@ func (h *Handler) tellRanOut(ctx context.Context, linkID string) {
 			text += " to " + z.Format("Mon 2 Jan")
 		}
 	}
-	text += "\n\n" + got
+	text += "\n\n" + got + "\n\n" + noticeOffHint
 	markup := telegram.Markup{{{Text: "New link for " + first, Data: "l|n|" + l.ID}}}
 	if _, err := bot.Send(ctx, chatID, text, markup); err != nil {
 		h.logger.WarnContext(ctx, "personal link sweep: tell owner", "error", err)
@@ -155,6 +158,9 @@ func (h *Handler) tellLinkEmpty(ctx context.Context, l *personallink.Link) {
 	if bot == nil || !linked {
 		return // nowhere to send it; the guest's side still works
 	}
+	if !h.linkNoticeOn(ctx, l.UserID, noticeEmpty) {
+		return // switched off; checked each sweep, so switching it back on still tells them
+	}
 	links := h.personalLinks()
 	if first, err := links.MarkEmptyTold(ctx, l.ID); err != nil || !first {
 		return
@@ -191,14 +197,57 @@ func (h *Handler) tellLinkEmpty(ctx context.Context, l *personallink.Link) {
 		text += fmt.Sprintf("\n\nEverything it offered is now busy or past. %s hasn't seen that yet.", first)
 	}
 	if settingHides {
-		text += "\nTurn on \"Allow exceptions to my availability\" in Settings → AI and this link offers its times again, or tap below to offer new ones."
+		if h.canOpenSettingsAI(ctx, l.UserID) {
+			text += "\nTurn on \"Allow exceptions to my availability\" in Settings → AI and this link offers its times again, or tap below to offer new ones."
+		} else {
+			// A page this person cannot open is never named (spec step 4).
+			text += "\nTap below to offer new times."
+		}
 	}
+	text += "\n\n" + noticeOffHint
 	markup := telegram.Markup{{{Text: "New times for " + first, Data: "l|n|" + l.ID}}}
 	if _, err := bot.Send(ctx, chatID, text, markup); err != nil {
 		h.logger.WarnContext(ctx, "personal link: tell owner it is empty", "error", err)
 		return
 	}
 	s.remember(ctx, "event", fmt.Sprintf("%s's link (%s) has no open times left.", l.GuestName, kind))
+}
+
+// The owner's switches for link notices (Settings → Notifications, "To you").
+const (
+	noticeEmpty  = "notify_link_empty"
+	noticeRanOut = "notify_link_ran_out"
+)
+
+// noticeOffHint ends every link notice: where to turn it off. Notifications is a page
+// every person can open, hosted or not.
+const noticeOffHint = "Turn these messages off in Settings → Notifications."
+
+// linkNoticeOn reads one of the owner's link-notice switches. If it cannot be read the
+// notice is not sent: silence is the safer failure.
+func (h *Handler) linkNoticeOn(ctx context.Context, userID, which string) bool {
+	var on int
+	q := `SELECT notify_link_empty FROM users WHERE id = ?`
+	if which == noticeRanOut {
+		q = `SELECT notify_link_ran_out FROM users WHERE id = ?`
+	}
+	if err := h.db.QueryRowContext(ctx, q, userID).Scan(&on); err != nil {
+		return false
+	}
+	return on != 0
+}
+
+// canOpenSettingsAI reports whether this person sees Settings → AI: admins of their own
+// install only. A hosted account's menu leaves it out.
+func (h *Handler) canOpenSettingsAI(ctx context.Context, userID string) bool {
+	if h.hostedAccount {
+		return false
+	}
+	var admin, owner int
+	if err := h.db.QueryRowContext(ctx, `SELECT is_admin, is_owner FROM users WHERE id = ?`, userID).Scan(&admin, &owner); err != nil {
+		return false
+	}
+	return admin != 0 || owner != 0
 }
 
 // tapNewLink starts a new link for the guest of one that ran out or has nothing left to

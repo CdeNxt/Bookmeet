@@ -1,0 +1,63 @@
+name: Deploy staging
+
+# A push to bookmeet, or to staging/<anything>, puts that commit on bookmeet-staging.
+# Same flags and rules as packaging/fly/deploy.sh staging. Production is never deployed
+# from here: it stays packaging/fly/deploy.sh production, with the owner's approval.
+#
+# The only secret is a deploy token limited to the staging app, held in the "staging"
+# environment. Staging must never get a public address.
+on:
+  push:
+    branches: [bookmeet, 'staging/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: staging
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # A branch cut before a release would put staging back to before it, and its
+      # database has already run that release's migrations.
+      - name: Require everything already on bookmeet
+        run: |
+          git merge-base --is-ancestor origin/bookmeet HEAD || {
+            echo "::error::Merge origin/bookmeet into this branch first."
+            exit 1
+          }
+
+      - uses: superfly/flyctl-actions/setup-flyctl@ed8efb33836e8b2096c7fd3ba1c8afe303ebbff1 # 1.6
+        with:
+          version: 0.5.27
+
+      - name: Deploy to staging
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_STAGING_DEPLOY_TOKEN }}
+        run: |
+          set -euo pipefail
+          version=$(tr -d '[:space:]' < VERSION)
+          flyctl deploy . --config packaging/fly/fly.staging.toml --app bookmeet-staging \
+            --ha=false --no-public-ips --remote-only \
+            --build-arg "VERSION=$version" --build-arg "COMMIT=$GITHUB_SHA"
+
+      - name: Staging must stay private
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_STAGING_DEPLOY_TOKEN }}
+        run: |
+          set -euo pipefail
+          ips=$(flyctl ips list --app bookmeet-staging --json | tr -d '[:space:][]')
+          if [ -n "$ips" ] && [ "$ips" != null ]; then
+            echo "::error::Staging has a public address. Release it: fly ips list --app bookmeet-staging"
+            exit 1
+          fi

@@ -212,8 +212,11 @@ type consoleCustomer struct {
 	// absent for the first organisation, whose "everyone" switches are on its own Feature
 	// flags page.
 	Account *consoleFlagAccount `json:"account,omitempty"`
-	Log     []supportLogEntry   `json:"log"`
-	Actions []consoleAction     `json:"actions"`
+	// Plan is the account's plan, its limits and what it uses; only for someone who may
+	// see plans.
+	Plan    *consolePlan      `json:"plan,omitempty"`
+	Log     []supportLogEntry `json:"log"`
+	Actions []consoleAction   `json:"actions"`
 }
 
 // customer finds the account a console route names in its path, loaded.
@@ -271,6 +274,12 @@ func (m *Manager) consoleCustomerPage(w http.ResponseWriter, r *http.Request, wh
 			}
 			acc := m.flagAccount(ctx, rows, o.id, who.text(a.Name))
 			out.Account = &acc
+		}
+	}
+	if who.can(permPlansView) {
+		if out.Plan, err = m.consolePlanOf(ctx, o); err != nil {
+			consoleError(w, http.StatusInternalServerError, "could not read the plans")
+			return
 		}
 	}
 	if who.can(permSupportLogView) {

@@ -89,6 +89,8 @@ func TestOtherOrganisationsGetNoPlatformStorage(t *testing.T) {
 func TestAccountConnectionNeedsTheStartersOwnBrowser(t *testing.T) {
 	w := newWorld(t)
 	one, two := w.tenants[1], w.tenants[2]
+	// Pro, so its second calendar is not refused by the plan before this is tried.
+	w.setPlan(two.id, "pro")
 	for _, app := range []string{"google", "zoom"} {
 		w.call(two, "PATCH", "/v1/settings/"+app, map[string]any{"client_id": "test-client", "client_secret": "test-secret"})
 	}

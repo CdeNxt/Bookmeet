@@ -11,6 +11,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/calnode/calnode/internal/featureflag"
+	"github.com/calnode/calnode/internal/plan"
 )
 
 func (f *ownerFixture) asUser(u AuthUser, method, path, body string) *http.Request {
@@ -334,6 +335,33 @@ func TestLinksChat_aSecondPersonSeesOnlyTheirOwnLinks(t *testing.T) {
 		if b, _ := json.Marshal(call); strings.Contains(string(b), "Zelda") {
 			t.Fatalf("the owner's guest reached the member's model: %s", b)
 		}
+	}
+}
+
+// Links chat is open to Free (J, 2026-12-10, pick 3b): a Free account with the chat on can
+// use it, and the links its taps make count toward Free's 10, like any other.
+func TestLinksChat_freeCanUseItAndItsLinksCount(t *testing.T) {
+	f := newOwnerFixture(t)
+	f.h.SetAccountPlan(func(context.Context) PlanInfo { return PlanInfo{Plan: plan.Free, Limits: plan.For(plan.Free)} })
+	if code, _ := f.chat(t, f.owner(), "hello"); code != http.StatusOK {
+		t.Fatalf("Free, chat on: %d; want it open", code)
+	}
+	tap := func(i int) (*mcp.CallToolResult, string) {
+		_, res, body := f.cardCalls(t, f.owner(), "create_personal_link", map[string]any{"guest_name": "Guest " + strings.Repeat("x", i), "event_type": "intro",
+			"windows": []map[string]any{{"date": date(2), "start": "10:00", "end": "12:00"}}})
+		return res, body
+	}
+	for i := 1; i <= 10; i++ {
+		if res, body := tap(i); res.IsError {
+			t.Fatalf("Free, link %d from the chat: %s", i, body)
+		}
+	}
+	res, body := tap(11)
+	if !res.IsError || !strings.Contains(body, "the most the Free plan allows") {
+		t.Fatalf("Free, 11th link from the chat: %s; want refused with the sentence", body)
+	}
+	if n := f.countLinks(t); n != 10 {
+		t.Errorf("links after the refusal = %d; want 10", n)
 	}
 }
 

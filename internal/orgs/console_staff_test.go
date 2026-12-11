@@ -169,6 +169,7 @@ var routeNeeds = map[string][]consolePerm{
 	"GET /v1/console/staff":          {permStaffView},
 
 	"PUT /v1/console/customers/{id}/people/{user}/flags":    {permCustomersView, permFeaturesView, permFeaturesEdit},
+	"PUT /v1/console/customers/{id}/plan":                   {permCustomersView, permPlansView, permPlansEdit},
 	"POST /v1/console/customers/{id}/people/{user}/reset":   {permCustomersView, permResetsSend},
 	"POST /v1/console/customers/{id}/people/{user}/support": {permCustomersView, permSignInAsUse},
 	"PUT /v1/console/flags":                                 {permFeaturesView, permFeaturesEdit},
@@ -278,6 +279,7 @@ func TestStaff_everyRowAllowedAndRefused(t *testing.T) {
 		"GET /v1/console/invitations":                           {"/v1/console/invitations", nil, 200},
 		"GET /v1/console/staff":                                 {"/v1/console/staff", nil, 200},
 		"PUT /v1/console/customers/{id}/people/{user}/flags":    {flags, map[string]any{"flag": "telegram", "state": "on"}, 200},
+		"PUT /v1/console/customers/{id}/plan":                   {"/v1/console/customers/2/plan", map[string]any{"override": "pro"}, 200},
 		"POST /v1/console/customers/{id}/people/{user}/reset":   {personPath(2, member.userID, "reset"), nil, 200},
 		"POST /v1/console/customers/{id}/people/{user}/support": {personPath(2, member.userID, "support"), why, 200},
 		"PUT /v1/console/flags":                                 {"/v1/console/flags", map[string]any{"flag": "telegram", "on": true}, 200},
@@ -1338,6 +1340,7 @@ func TestStaff_noConsoleRouteEditsOrDeletesTheRecords(t *testing.T) {
 		"PUT /v1/console/beta/{id}":                             map[string]any{"stage": stageNotNow, "note": "later"},
 		"DELETE /v1/console/beta/{id}":                          nil,
 		"PUT /v1/console/customers/{id}/people/{user}/flags":    map[string]any{"flag": "telegram", "state": "off"},
+		"PUT /v1/console/customers/{id}/plan":                   map[string]any{"override": "pro"},
 		"POST /v1/console/customers/{id}/people/{user}/reset":   nil,
 		"POST /v1/console/customers/{id}/people/{user}/support": why,
 		"PUT /v1/console/flags":                                 map[string]any{"flag": "telegram", "on": true},

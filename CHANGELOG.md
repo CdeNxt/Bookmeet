@@ -11,6 +11,52 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ## [Unreleased]
 
+## [Bookmeet 1.61.0] - 2026-12-10
+
+### Changed
+- **At most one Telegram message per personal link.** "A link has no times left" is on by
+  default; "A link ran out without a booking" is off by default and is never sent after "no
+  times left" for the same link. Each has a switch in Settings → Notifications, and each
+  message ends by saying so. A message never names a settings page the person cannot open.
+- **Settings → Notifications is split into "To you" and "To your guests"**, each naming its
+  channel. The link switches appear only when Telegram is linked; otherwise the page offers
+  to connect it, or says it is not available yet. The seven booking email switches are
+  unchanged.
+- The Personal links page names only the ways this person really has to make a link.
+
+## [Bookmeet 1.60.0] - 2026-12-10
+
+### Changed
+- **"Powered by BookMeet" on every guest page and email, Free and Pro.** Booking, personal
+  link, confirmation, manage and directory pages, the embed widget, and booking emails (HTML
+  and plain text). The "Hide Bookmeet branding" setting is gone and a stored value is
+  ignored, so every existing page gains the link the day this ships. The link is the plain
+  address https://bookmeet.date; the words translate, the name does not.
+- **An account's own logo shows to guests on Pro only**, on pages and in emails. On Free it
+  is kept and still shown in Settings, and returns on upgrade.
+- **Pages under a secret address (`/i/`, `/manage/`, `/approve/`) send no Referer**
+  (`Referrer-Policy: no-referrer`).
+- The embed widget's footer meets 4.5:1 contrast.
+
+## [Bookmeet 1.59.0] - 2026-12-10
+
+### Added
+- **Plans and their limits.** Each hosted account is Free (10 active personal links, 1
+  calendar account) or Pro (no limit). The link limit is checked inside the link store, so
+  the web app, the API, Claude and ChatGPT, Telegram and Links chat all meet it; the calendar
+  limit is checked where every provider saves a connection. A refusal is one plain sentence,
+  and an AI app is told that sentence and nothing else. Nothing is ever removed: an account
+  over its limit keeps everything and is only refused new ones. Every account that existed
+  when plans began is Pro, recorded in the console's log. The operator's own account is
+  always Pro.
+- **Console: Plan and limits** on each account, behind its own staff permission ("Plans and
+  limits": view, edit): the plan, the account's use of it, one-off limits and a note. Every
+  change is recorded with what it was before.
+- The calendar page says when the plan has no room for another calendar account.
+
+<!-- 1.58.1 to 1.58.3 were released to production from a branch off 1.58.0 and carried into
+     bookmeet afterwards (feat/marketing-home, beta-queue). -->
+
 ## [Bookmeet 1.58.3] - 2026-12-10
 
 ### Added

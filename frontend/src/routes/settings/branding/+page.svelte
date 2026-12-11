@@ -24,9 +24,9 @@
         default_public_copy: Record<string,string>;
         booking_effect: string;
         cancel_effect: string;
-        hide_attribution: boolean;
         business_name: string;
 		logo_url: string;
+		logo_shown?: boolean;
 		logo_height: number;
 		logo_opacity: number;
 		banner_url: string;
@@ -58,9 +58,9 @@
     ];
     let bookingEffect = $state('both');
     let cancelEffect = $state('sad');
-    let hideAttribution = $state(true);
     let businessName = $state('');
 	let logoUrl = $state('');
+	let logoShown = $state(true); // false on Free: the logo is kept, not shown to guests
 	let logoHeight = $state(28);
 	let logoOpacity = $state(100);
 	let bannerUrl = $state('');
@@ -109,8 +109,8 @@
         defaultPublicCopy = b.default_public_copy ?? {};
         bookingEffect = b.booking_effect ?? 'both';
         cancelEffect = b.cancel_effect ?? 'sad';
-        hideAttribution = b.hide_attribution ?? true;
         businessName = b.business_name ?? '';
+		logoShown = b.logo_shown ?? true;
 		logoUrl = b.logo_url ?? '';
 		logoHeight = b.logo_height || 28;
 		logoOpacity = b.logo_opacity || 100;
@@ -204,7 +204,6 @@
                 public_copy: publicCopy,
                 booking_effect: bookingEffect,
                 cancel_effect: cancelEffect,
-                hide_attribution: hideAttribution,
                 business_name: businessName,
 				logo_height: logoHeight,
 				logo_opacity: logoOpacity,
@@ -221,7 +220,6 @@
         defaultPublicCopy = b.default_public_copy ?? {};
         bookingEffect = b.booking_effect ?? 'both';
         cancelEffect = b.cancel_effect ?? 'sad';
-        hideAttribution = b.hide_attribution ?? true;
         businessName = b.business_name ?? '';
 			logoHeight = b.logo_height || 28;
 			logoOpacity = b.logo_opacity || 100;
@@ -289,6 +287,9 @@
 						</div>
 						<Button type="button" variant="ghost" size="sm" onclick={removeLogo} class="text-destructive hover:text-destructive">Remove logo</Button>
 					</div>
+					{#if !logoShown}
+						<p data-testid="logo-pro-only" class="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-800 ring-1 ring-inset ring-amber-200 dark:bg-amber-950 dark:text-amber-200 dark:ring-amber-900">Your own logo shows to guests on the Pro plan. On Free it is kept here, and guests see your business name instead.</p>
+					{/if}
 				{/if}
 
 				<p class="text-xs text-muted-foreground">
@@ -438,14 +439,6 @@
                 <Button type="button" variant="outline" size="sm" onclick={() => (window as any).BookMeetEffects?.(cancelEffect)}>Preview cancellation effect</Button>
             </div>
             <p class="mt-4 text-xs text-muted-foreground">Preview uses your current selection. Save to apply it for everyone. Animations are silent and finish within six seconds; email stays static.</p>
-        </div>
-        <div class="rounded-lg border bg-card p-4 sm:p-6">
-            <h2 class="text-sm font-semibold">Public attribution</h2>
-            <label class="mt-4 flex items-center gap-3 text-sm" for="hide-attribution">
-                <input id="hide-attribution" type="checkbox" bind:checked={hideAttribution} />
-                Hide Bookmeet branding and links on public booking pages
-            </label>
-            <p class="mt-2 text-xs text-muted-foreground">Keeps your own legal links, language selector, and cookie controls available.</p>
         </div>
 		<div class="rounded-lg border bg-card p-4 sm:p-6">
 			<h2 class="text-sm font-semibold">Legal links</h2>

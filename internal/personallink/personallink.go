@@ -57,6 +57,9 @@ var (
 	// cancelled, replaced, expired, or held by another booking attempt right now.
 	ErrNotBookable = errors.New("personal link: not bookable")
 	ErrInvalid     = errors.New("personal link: invalid")
+	// ErrLimit is returned when a new active link would take the account past its plan's
+	// limit. Nothing was made or changed.
+	ErrLimit = errors.New("personal link: plan limit reached")
 )
 
 const (
@@ -138,6 +141,10 @@ type Service struct {
 	db  *sql.DB
 	key [32]byte
 	now func() time.Time
+	// limit is the most active links the whole account may have; 0 or less is no limit.
+	// Asked inside the transaction that would add one, so it is the one gate for every way
+	// a link is made (web, API, MCP, Telegram, Links chat).
+	limit func(ctx context.Context) int
 }
 
 func New(db *sql.DB, key [32]byte) *Service {
@@ -146,6 +153,52 @@ func New(db *sql.DB, key [32]byte) *Service {
 
 // SetClock replaces the service's clock. For tests.
 func (s *Service) SetClock(now func() time.Time) { s.now = now }
+
+// SetLimit sets how many active links the account may have (the plan's limit).
+func (s *Service) SetLimit(limit func(ctx context.Context) int) { s.limit = limit }
+
+// CountActive counts the account's active links: every link a guest can still use, the
+// one a booking attempt holds right now, and one waiting on the owner's answer to
+// suggested times (which does not run out). All of the account's people together.
+func (s *Service) CountActive(ctx context.Context) (int, error) {
+	return countActive(ctx, s.db, s.now())
+}
+
+type queryer interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+func countActive(ctx context.Context, q queryer, now time.Time) (int, error) {
+	var n int
+	if err := q.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM personal_links
+		WHERE status IN (?, ?) OR (status IN (?, ?) AND expires_at > ?)`,
+		StatusProposed, StatusClaiming, StatusOpen, StatusFollowUp, stamp(now)).Scan(&n); err != nil {
+		return 0, fmt.Errorf("personal link: count active: %w", err)
+	}
+	return n, nil
+}
+
+// roomForOne refuses with ErrLimit when one more active link would pass the limit. It runs
+// inside the transaction that adds the link, after anything that transaction retires, so
+// two at once cannot both take the last place (the database has one connection).
+func (s *Service) roomForOne(ctx context.Context, tx *sql.Tx) error {
+	if s.limit == nil {
+		return nil
+	}
+	max := s.limit(ctx)
+	if max <= 0 {
+		return nil
+	}
+	n, err := countActive(ctx, tx, s.now())
+	if err != nil {
+		return err
+	}
+	if n >= max {
+		return ErrLimit
+	}
+	return nil
+}
 
 type CreateParams struct {
 	UserID       string
@@ -173,6 +226,9 @@ func (s *Service) Create(ctx context.Context, p CreateParams) (*Link, string, er
 		return nil, "", fmt.Errorf("personal link: begin: %w", err)
 	}
 	defer tx.Rollback() //nolint:errcheck // no-op after Commit
+	if err := s.roomForOne(ctx, tx); err != nil {
+		return nil, "", err
+	}
 	l, token, err := s.insert(ctx, tx, p, "")
 	if err != nil {
 		return nil, "", err
@@ -221,6 +277,11 @@ func (s *Service) Replace(ctx context.Context, userID, oldID string, p CreatePar
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return nil, "", fmt.Errorf("%w: the link has been used", ErrNotBookable)
+	}
+	// Counted after the old one is retired: replacing an active link at the limit is a
+	// swap, not one more.
+	if err := s.roomForOne(ctx, tx); err != nil {
+		return nil, "", err
 	}
 	l, token, err := s.insert(ctx, tx, p, oldID)
 	if err != nil {
@@ -340,6 +401,13 @@ func (s *Service) Change(ctx context.Context, userID, id string, p CreateParams)
 	name, windows, err := s.checked(ctx, tx, p, now)
 	if err != nil {
 		return nil, err
+	}
+	// New times on a link that ran out open it again: one more active link. New times on
+	// an open link, or on a used one (which stays used), add none.
+	if old.Status == StatusExpired {
+		if err := s.roomForOne(ctx, tx); err != nil {
+			return nil, err
+		}
 	}
 	expires := windows[len(windows)-1].End
 	for _, w := range windows {
