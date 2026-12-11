@@ -184,6 +184,7 @@ permissions: `routeNeeds` in `console_staff_test.go`):
 | `POST /v1/console/customers/{id}/people/{user}/support` | "Sign in as": takes `{"reason"}`, starts the session and answers with a one-time address |
 | `GET /v1/console/support/log` | The newest "Sign in as" entries, all accounts, and the record of what concerns no one account |
 | `GET`, `PUT /v1/console/flags` | Features per account and for all accounts (`feature-flags.md`) |
+| `GET /v1/console/beta`, `GET /v1/console/beta.csv` | Beta signups from the homepage, newest first, and the same as CSV (`beta.go`). Needs "Beta signups: view" and "Customer contact details: view"; page `/admin/console/beta` |
 | `GET`, `POST /v1/console/invitations`, `POST /v1/console/invitations/withdraw` | Invitations (below) |
 
 On the **public** listener the manager has two routes of its own (`ownRoutes`, inventory

@@ -250,6 +250,7 @@ var ownInventory = map[string]string{
 	"GET /join/{token}":  "an unused invitation's link",
 	"POST /join/{token}": "an unused invitation's link",
 	"GET /support/enter": "a one-time code the console made for a Sign in as session",
+	"POST /beta":         "none: anyone may ask to join the beta (honeypot, fill time, limit per address)",
 }
 
 func TestOwnRoutes_inventory(t *testing.T) {
@@ -1184,8 +1185,20 @@ func TestConsole_changesNeedTheOperatorAndTheConsolePage(t *testing.T) {
 		"POST /v1/console/groups":        map[string]any{"name": "X", "permissions": []string{}},
 		"PUT /v1/console/groups/{id}":    map[string]any{"name": "X", "permissions": []string{}},
 		"DELETE /v1/console/groups/{id}": nil,
+		// Beta signups: what they change is in beta_queue_test.go.
+		"POST /v1/console/beta/{id}/invite": nil,
+		"PUT /v1/console/beta/{id}":         map[string]any{"stage": "not_now"},
+		"DELETE /v1/console/beta/{id}":      nil,
 	}
 	staffBefore := w.staffTables()
+	if rec := w.beta(nil); rec.Code != http.StatusOK {
+		t.Fatalf("beta signup = %d", rec.Code)
+	}
+	defer func() {
+		if n := w.count(`SELECT COUNT(*) FROM beta_signups WHERE stage = 'new' AND invitation_id = 0`); n != 1 {
+			t.Error("refused requests changed the beta signup")
+		}
+	}()
 	changing := 0
 	for pattern, path := range tailnetInventory {
 		method, _, _ := strings.Cut(pattern, " ")

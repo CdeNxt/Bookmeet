@@ -1,0 +1,538 @@
+{{- /* BookMeet's homepage (public_site.go). The stylesheet, the script and the search-engine
+       data are home.css, home.js and home.jsonld, written into the page; the policy allows
+       exactly them. No style attributes. Every name, time and link in the demos is made up. */ -}}
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>BookMeet: show each person only the times you choose</title>
+<meta name="description" content="Booking pages show everyone every free hour. BookMeet shows each person only the times you choose. Ask Claude, send the link, and it lands in your calendar.">
+<link rel="canonical" href="https://bookmeet.date/">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#15161e" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#eae9e1" media="(prefers-color-scheme: light)">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="BookMeet">
+<meta property="og:url" content="https://bookmeet.date/">
+<meta property="og:title" content="BookMeet: Stop showing everyone every free hour.">
+<meta property="og:description" content="BookMeet is a scheduling app that lives inside Claude, powered by your own AI. Ask in plain words, and each person sees only the times you choose. ChatGPT is coming.">
+<meta property="og:image" content="https://bookmeet.date/og-card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="BookMeet: Stop showing everyone every free hour. Each person sees only the times you choose. A BookMeet link card marked Booked.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://bookmeet.date/og-card.png">
+<meta name="twitter:title" content="BookMeet: Stop showing everyone every free hour.">
+<meta name="twitter:description" content="BookMeet is a scheduling app that lives inside Claude, powered by your own AI. Ask in plain words, and each person sees only the times you choose. ChatGPT is coming.">
+{{template "siteIcons"}}
+{{.Data}}
+{{.Style}}
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<svg class="x1" width="0" height="0" aria-hidden="true">
+ <defs><symbol id="mark" viewBox="22 54 110 80"><g fill="none" stroke="currentColor" stroke-width="5"><path d="M28 60Q77 92 126 60"/><path d="M28 85Q77 117 126 85"/><path d="M28 110Q77 142 126 110"/></g></symbol></defs>
+</svg>
+
+<header class="top">
+ <div class="wrap bar">
+  <a class="logo" href="#top" aria-label="BookMeet home"><svg aria-hidden="true"><use href="#mark"/></svg>BookMeet</a>
+  <nav class="links" aria-label="Main">
+   <a class="hide-sm" href="#control">How it works</a>
+   <a class="hide-sm" href="#different">Why BookMeet</a>
+   <a class="hide-sm" href="#next">What's next</a>
+   <a class="hide-sm" href="#pricing">Pricing</a>
+   <a class="head-login" href="/admin/">Log in</a>
+  </nav>
+ </div>
+</header>
+
+<main id="main">
+<div class="hero-zone" id="top">
+ <div class="wrap hero">
+  <div>
+   <p class="eyebrow">AI scheduling assistant for Claude</p>
+   <h1>Stop showing everyone every free hour.</h1>
+   <p class="lede">BookMeet is a scheduling app that lives inside Claude, powered by your own AI. Ask in plain words, and each person sees only the times you choose. ChatGPT is coming.</p>
+   <div class="cta">
+    <a class="btn btn-primary" href="#beta">Join the beta</a>
+    <a class="btn btn-ghost" href="#control">See how it works</a>
+   </div>
+   <p class="note">In beta, open by invitation.</p>
+  </div>
+
+  <figure class="panel chat" id="chat" aria-label="Example chat: Sam Rivera asks Claude for a meeting link, taps Create link, and Kendall books">
+   <div class="chat-top"><b>Claude</b><span class="me">Sam Rivera<span class="av" aria-hidden="true">SR</span></span></div>
+   <div class="feed" id="feed">
+    <div class="feed-list">
+     <p class="msg-user">Send Kendall some times next week for a 30-minute intro call. Mornings only, and not Wednesday.</p>
+     <p class="msg-ai">Here are times for Kendall.</p>
+     <div class="mcp" data-tap>
+      <span class="brand-tag"><i aria-hidden="true"></i>BookMeet</span>
+      <h4>Personal link for Kendall</h4>
+      <p class="mcp-sub">Times are Pacific time</p>
+      <dl><dt>Guest</dt><dd>Kendall</dd><dt>Meeting</dt><dd>Intro call · 30 min</dd></dl>
+      <ul class="mcp-windows"><li><button type="button" data-act="window" aria-pressed="false"><span>Mon 14 Dec, 9:00 AM to 12:00 PM</span><span class="mcp-count">5 times</span></button></li><li><button type="button" data-act="window" aria-pressed="false"><span>Tue 15 Dec, 9:00 AM to 12:00 PM</span><span class="mcp-count">6 times</span></button></li><li><button type="button" data-act="window" aria-pressed="false"><span>Thu 17 Dec, 9:00 AM to 12:00 PM</span><span class="mcp-count">4 times</span></button></li><li><button type="button" data-act="window" aria-pressed="false"><span>Fri 18 Dec, 9:00 AM to 12:00 PM</span><span class="mcp-count">5 times</span></button></li></ul>
+      <div class="mcp-edit"><button type="button" class="choice" data-act="demo">Meeting type</button><button type="button" class="choice" data-act="demo">Days and times</button><button type="button" class="choice" data-act="demo">Place</button></div>
+      <button type="button" class="fb press" data-act="create">Create link</button>
+      <div class="mcp-links"><button type="button" class="linky" data-act="show-cal" aria-expanded="false">Show my calendar</button><button type="button" class="linky quiet" data-act="reset">Discard</button></div>
+     </div>
+     <p class="tapline">Sam taps Create link</p>
+     <div class="mcp ok" data-ready>
+      <span class="brand-tag"><i aria-hidden="true"></i>BookMeet</span>
+      <h4>Link ready for Kendall</h4>
+      <p class="mcp-p">It takes one booking, and expires Fri 18 Dec, 12:00 PM.</p>
+      <div class="mcp-url"><span class="mcp-input">bookmeet.date/i/k7x2p9</span><button type="button" class="fb mcp-btn" data-act="copy-link">Copy link</button></div>
+      <div class="mcp-actions"><button type="button" class="fb mcp-btn primary" data-act="copy-msg">Copy message</button><button type="button" class="fb mcp-btn" data-act="reset">Change</button><button type="button" class="fb mcp-btn" data-act="reset">Cancel link</button></div>
+      <p class="mcp-muted">Send it to Kendall yourself; BookMeet does not send it.</p>
+     </div>
+     <p class="stamp">2:14 PM</p>
+     <p class="msg-user">Did Kendall pick a time?</p>
+     <p class="msg-ai">Yes. It's in your calendar.</p>
+     <div class="mcp" data-booked>
+      <span class="brand-tag"><i aria-hidden="true"></i>BookMeet</span>
+      <h4>Kendall</h4>
+      <dl><dt>Meeting</dt><dd>Intro call · 30 min</dd><dt>Status</dt><dd>booked</dd><dt>Booked</dt><dd>Thu 17 Dec, 9:30 AM to 10:00 AM</dd></dl>
+     </div>
+    </div>
+   </div>
+   <div class="composer" aria-hidden="true"><span class="composer-text">Reply to Claude</span><span class="send"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></span></div>
+  </figure>
+
+  <template id="chat-more">
+   <p class="stamp">Wednesday, 4:02 PM</p>
+   <p class="msg-user">Coffee with Marcus on Friday afternoon, in person at Blue Door Cafe.</p>
+   <p class="msg-ai">Got it. 45 minutes, in person.</p>
+   <div class="mcp" data-tap>
+    <span class="brand-tag"><i aria-hidden="true"></i>BookMeet</span>
+    <h4>Personal link for Marcus</h4>
+    <p class="mcp-sub">Times are Pacific time</p>
+    <dl><dt>Guest</dt><dd>Marcus</dd><dt>Meeting</dt><dd>Coffee · 45 min</dd><dt>Place</dt><dd>Blue Door Cafe</dd></dl>
+    <ul class="mcp-windows"><li><button type="button" data-act="window" aria-pressed="false"><span>Fri 18 Dec, 1:00 PM to 4:00 PM</span><span class="mcp-count">4 times</span></button></li></ul>
+    <div class="mcp-edit"><button type="button" class="choice" data-act="demo">Meeting type</button><button type="button" class="choice" data-act="demo">Days and times</button><button type="button" class="choice" data-act="demo">Place</button></div>
+    <button type="button" class="fb press" data-act="create">Create link</button>
+    <div class="mcp-links"><button type="button" class="linky" data-act="show-cal" aria-expanded="false">Show my calendar</button><button type="button" class="linky quiet" data-act="reset">Discard</button></div>
+   </div>
+   <p class="tapline">Sam taps Create link</p>
+   <div class="mcp ok" data-ready>
+    <span class="brand-tag"><i aria-hidden="true"></i>BookMeet</span>
+    <h4>Link ready for Marcus</h4>
+    <p class="mcp-p">It takes one booking, and expires Fri 18 Dec, 4:00 PM.</p>
+    <div class="mcp-url"><span class="mcp-input">bookmeet.date/i/m4q8tn</span><button type="button" class="fb mcp-btn" data-act="copy-link">Copy link</button></div>
+    <div class="mcp-actions"><button type="button" class="fb mcp-btn primary" data-act="copy-msg">Copy message</button><button type="button" class="fb mcp-btn" data-act="reset">Change</button><button type="button" class="fb mcp-btn" data-act="reset">Cancel link</button></div>
+    <p class="mcp-muted">Send it to Marcus yourself; BookMeet does not send it.</p>
+   </div>
+   <p class="stamp">5:30 PM</p>
+   <p class="msg-user">How are my links doing?</p>
+   <div class="mcp">
+    <span class="brand-tag"><i aria-hidden="true"></i>BookMeet</span>
+    <h4>Personal links</h4>
+    <div class="mcp-item"><div class="top"><strong>Marcus</strong><span class="meta">Coffee</span></div><div class="meta">open, last opened Wed 9 Dec, 5:12 PM</div><div class="mcp-actions"><button type="button" class="fb mcp-btn" data-act="demo">Open</button></div></div>
+    <div class="mcp-item"><div class="top"><strong>Kendall</strong><span class="meta">Intro call</span></div><div class="meta">booked · Thu 17 Dec, 9:30 AM to 10:00 AM</div></div>
+   </div>
+  </template>
+ </div>
+</div>
+
+<section id="voice">
+ <div class="wrap voice-wrap">
+  <div class="sec-head">
+   <h2>Use your voice to book.</h2>
+   <p class="lede"><span class="soon x2">On the way</span><br>Walking out of a meeting? Say who and when, and you'll get the same card. Anything outside your hours waits for your tap.</p>
+  </div>
+  <figure class="panel voice" id="voicedemo" aria-label="Example: a spoken request becomes a BookMeet card">
+   <div class="mic-row" aria-hidden="true">
+    <span class="mic"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span>
+    <span class="wave" id="wave"></span>
+   </div>
+   <p class="voice-state"><span class="vs">You said</span><button type="button" class="replay" hidden>Play again</button></p>
+   <div class="said-box"><p class="said">Get me thirty minutes with Kendall next week. Mornings, and not Wednesday.</p></div>
+   <div class="v-step v-card"><div><div class="v-pad">
+    <div class="mcp">
+     <span class="brand-tag"><i aria-hidden="true"></i>BookMeet</span>
+     <h4>Personal link for Kendall</h4>
+     <p class="mcp-sub">Times are Pacific time</p>
+     <dl><dt>Guest</dt><dd>Kendall</dd><dt>Meeting</dt><dd>Intro call · 30 min</dd></dl>
+     <ul class="mcp-windows"><li><button type="button" data-act="window" aria-pressed="false"><span>Mon 14 Dec, 9:00 AM to 12:00 PM</span><span class="mcp-count">5 times</span></button></li><li><button type="button" data-act="window" aria-pressed="false"><span>Tue 15 Dec, 9:00 AM to 12:00 PM</span><span class="mcp-count">6 times</span></button></li><li><button type="button" data-act="window" aria-pressed="false"><span>Thu 17 Dec, 9:00 AM to 12:00 PM</span><span class="mcp-count">4 times</span></button></li><li><button type="button" data-act="window" aria-pressed="false"><span>Fri 18 Dec, 9:00 AM to 12:00 PM</span><span class="mcp-count">5 times</span></button></li></ul>
+     <div class="mcp-edit"><button type="button" class="choice" data-act="demo">Meeting type</button><button type="button" class="choice" data-act="demo">Days and times</button><button type="button" class="choice" data-act="demo">Place</button></div>
+     <button type="button" class="fb press" data-act="create">Create link</button>
+     <div class="mcp-links"><button type="button" class="linky" data-act="show-cal" aria-expanded="false">Show my calendar</button><button type="button" class="linky quiet" data-act="reset">Discard</button></div>
+    </div>
+   </div></div></div>
+   <div class="v-step v-link"><div><div class="v-pad">
+    <p class="tapline">Sam taps Create link</p>
+    <div class="mcp ok">
+     <span class="brand-tag"><i aria-hidden="true"></i>BookMeet</span>
+     <h4>Link ready for Kendall</h4>
+     <p class="mcp-p">It takes one booking, and expires Fri 18 Dec, 12:00 PM.</p>
+     <div class="mcp-url"><span class="mcp-input">bookmeet.date/i/k7x2p9</span><button type="button" class="fb mcp-btn" data-act="copy-link">Copy link</button></div>
+     <div class="mcp-actions"><button type="button" class="fb mcp-btn primary" data-act="copy-msg">Copy message</button><button type="button" class="fb mcp-btn" data-act="reset">Change</button><button type="button" class="fb mcp-btn" data-act="reset">Cancel link</button></div>
+     <p class="mcp-muted">Send it to Kendall yourself; BookMeet does not send it.</p>
+    </div>
+   </div></div></div>
+  </figure>
+ </div>
+</section>
+
+<section id="keep-control">
+ <div class="wrap split">
+  <h2>Let your AI schedule. Keep control.</h2>
+  <ul class="rules">
+   <li>BookMeet gives your AI set scheduling actions, not a free hand.</li>
+   <li>Your AI never gets the names of your other events.</li>
+   <li>Only free times are offered. Anything outside your hours waits for your tap.</li>
+   <li>You see every link: not opened, opened, booked.</li>
+  </ul>
+ </div>
+</section>
+
+<section id="control">
+ <div class="wrap">
+  <div class="sec-head">
+   <h2>Choose what they see. Know when they open it.</h2>
+   <p class="lede">Send Kendall Thursday and Friday morning. Send your accountant one slot next week. Each person sees only the times you picked, never your whole calendar.</p>
+  </div>
+  <ol class="flow">
+   <li>
+    <div><h3>Kendall asks about next week</h3><p>The usual message. No calendar to open, no times to type out.</p></div>
+    <div class="talk">
+     <span class="who-line">Messages with Kendall</span>
+     <p class="msg-them">Let's get together next Thursday or Friday?</p>
+     <p class="msg-user">Yes! Sending you a link now.</p>
+    </div>
+   </li>
+   <li>
+    <div><h3>Claude makes the link, and you check its picks</h3><p>Tap Show my calendar to see the windows it chose beside what's already on your days, and change them right there.</p></div>
+    <div class="talk">
+     <p class="msg-user">Make Kendall a link for next Thursday or Friday morning, 30 minutes.</p>
+     <div class="mcp">
+      <span class="brand-tag"><i aria-hidden="true"></i>BookMeet</span>
+      <h4>Personal link for Kendall</h4>
+      <p class="mcp-sub">Times are Pacific time</p>
+      <dl><dt>Guest</dt><dd>Kendall</dd><dt>Meeting</dt><dd>Intro call · 30 min</dd></dl>
+      <ul class="mcp-windows"><li><button type="button" data-act="window" aria-pressed="false"><span>Thu 17 Dec, 9:00 AM to 11:00 AM</span><span class="mcp-count">4 times</span></button></li><li><button type="button" data-act="window" aria-pressed="false"><span>Fri 18 Dec, 9:00 AM to 11:00 AM</span><span class="mcp-count">3 times</span></button></li></ul>
+      <div class="mcp-edit"><button type="button" class="choice" data-act="demo">Meeting type</button><button type="button" class="choice" data-act="demo">Days and times</button><button type="button" class="choice" data-act="demo">Place</button></div>
+      <button type="button" class="fb" data-act="create">Create link</button>
+      <div class="mcp-links"><button type="button" class="linky" data-act="show-cal" aria-expanded="true">Hide my calendar</button><button type="button" class="linky quiet" data-act="reset">Discard</button></div>
+      <div class="cal" id="cal" role="img" aria-label="Your calendar for Thursday 17 and Friday 18 December. 9 to 11 AM is marked on both days; a 10:30 standup on Friday leaves one time fewer.">
+       <div class="cal-grid">
+        <div class="cal-axis-col"><div class="cal-head"></div><div class="cal-axis"><span class="x3">7am</span><span class="x4">8am</span><span class="x5">9am</span><span class="x6">10am</span><span class="x7">11am</span><span class="x8">12pm</span><span class="x9">1pm</span><span class="x10">2pm</span><span class="x11">3pm</span><span class="x12">4pm</span></div></div>
+        <div class="cal-col"><div class="cal-head">Thu 17 Dec</div><div class="cal-day">
+         <div class="cal-line x4"></div><div class="cal-line x5"></div><div class="cal-line x6"></div><div class="cal-line x7"></div><div class="cal-line x8"></div><div class="cal-line x9"></div><div class="cal-line x10"></div><div class="cal-line x11"></div>
+         <div class="blk hours x13"></div>
+         <div class="blk event short x14"><b>Drop-off</b><span>8am–8:30am</span></div>
+         <div class="blk event x15"><b>Design review</b><span>11am–12pm</span></div>
+         <div class="blk event x16"><b>Dentist</b><span>1:30pm–2:30pm</span></div>
+         <div class="blk asked x17"></div>
+        </div></div>
+        <div class="cal-col"><div class="cal-head">Fri 18 Dec</div><div class="cal-day">
+         <div class="cal-line x4"></div><div class="cal-line x5"></div><div class="cal-line x6"></div><div class="cal-line x7"></div><div class="cal-line x8"></div><div class="cal-line x9"></div><div class="cal-line x10"></div><div class="cal-line x11"></div>
+         <div class="blk hours x13"></div>
+         <div class="blk event short x14"><b>Drop-off</b><span>8am–8:30am</span></div>
+         <div class="blk event short x18"><b>Standup</b><span>10:30am–11am</span></div>
+         <div class="blk event x19"><b>Lunch with Dana</b><span>12pm–1pm</span></div>
+         <div class="blk asked x17"></div>
+        </div></div>
+       </div>
+       <div class="cal-legend"><span><i class="x20"></i>Your hours</span><span><i class="x21"></i>On your calendar</span><span><i class="x22"></i>BookMeet booking</span><span><i class="x23"></i>Asked for</span></div>
+      </div>
+     </div>
+    </div>
+   </li>
+   <li>
+    <div><h3>Kendall sees Thursday and Friday</h3><p>Nothing else from your week. No account, no app: she picks a time on a normal web page, in her own time zone.</p></div>
+    <div class="phone" aria-label="Kendall's booking page">
+     <span class="who">Intro call with Sam Rivera · 30 min</span>
+     <span class="ttl">Pick a time</span>
+     <div class="days"><span class="on">Thu 17</span><span>Fri 18</span></div>
+     <div class="slots"><span class="slot">5:00 PM</span><span class="slot pick">5:30 PM</span><span class="slot">6:00 PM</span><span class="slot">6:30 PM</span></div>
+     <span class="who">London time</span>
+    </div>
+   </li>
+   <li>
+    <div><h3>You see it opened, then booked</h3><p>Every link reads Not opened yet, Opened or Booked, on your Personal links page or when you ask Claude. Booked meetings have Move and Cancel right there.</p></div>
+    <div class="app" aria-label="Your Personal links page">
+     <h4>Personal links</h4>
+     <p class="app-intro">Booking links your assistant made for one guest each. Copy one to send it again, or cancel it.</p>
+     <div class="chips"><span class="on">Open</span><span class="on">Booked</span><span>Past</span><span>All</span></div>
+     <div class="app-search">Search by guest, email or meeting…</div>
+     <div class="llist">
+      <div class="lrow" id="kendall-row" data-state="opened">
+       <div class="top-line"><span class="who-name">Kendall <i>· 30 min</i></span><span class="status">Status: <span class="pill opened" id="kendall-pill"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg><span class="lbl">Opened</span></span></span></div>
+       <p class="about">Intro call</p>
+       <div class="states">
+        <div class="lbody s-new"><div class="facts"><p class="offer"><b>Can book:</b> Thu 17 and Fri 18 Dec, 9:00 – 11:00 AM</p><p class="meta opened-on">Opened Tue 8 Dec</p></div><div class="acts"><button type="button" data-act="copy-link">Copy link</button><button type="button" data-act="demo">Cancel link</button><button type="button" data-act="demo">Edit</button></div></div>
+        <div class="lbody s-opened"><div class="facts"><p class="offer"><b>Can book:</b> Thu 17 and Fri 18 Dec, 9:00 – 11:00 AM</p><p class="meta">Opened Tue 8 Dec</p></div><div class="acts"><button type="button" data-act="copy-link">Copy link</button><button type="button" data-act="demo">Cancel link</button><button type="button" data-act="demo">Edit</button></div></div>
+        <div class="lbody s-booked"><div class="facts"><p class="meeting">Meeting: Thu 17 Dec, 9:30 – 10:00 AM</p><p class="meta">Booked Tue 8 Dec</p><p>Times offered (2) <span aria-hidden="true">▸</span></p></div><div class="acts"><button type="button" data-act="demo">Move</button><button type="button" data-act="demo">Cancel</button></div></div>
+       </div>
+      </div>
+      <div class="lrow">
+       <div class="top-line"><span class="who-name">Marcus <i>· 45 min</i></span><span class="status">Status: <span class="pill">Not opened yet</span></span></div>
+       <p class="about">Coffee</p>
+       <div class="lbody"><div class="facts"><p class="offer"><b>Can book:</b> Fri 18 Dec, 1:00 – 4:00 PM</p><p class="meta">Blue Door Cafe</p></div><div class="acts"><button type="button" data-act="copy-link">Copy link</button><button type="button" data-act="demo">Cancel link</button><button type="button" data-act="demo">Edit</button></div></div>
+      </div>
+      <div class="lrow">
+       <div class="top-line"><span class="who-name">Dana <i>· 30 min</i></span><span class="status">Status: <span class="pill booked">Booked</span></span></div>
+       <p class="about">Catch-up</p>
+       <div class="lbody"><div class="facts"><p class="meeting">Meeting: Mon 14 Dec, 11:00 – 11:30 AM</p><p class="meta">Booked Tue 8 Dec</p><p>Times offered (3) <span aria-hidden="true">▸</span></p></div><div class="acts"><button type="button" data-act="demo">Move</button><button type="button" data-act="demo">Cancel</button></div></div>
+      </div>
+     </div>
+    </div>
+   </li>
+  </ol>
+ </div>
+</section>
+
+<section id="booking-page">
+ <div class="wrap">
+  <div class="page-split">
+   <div>
+    <h2>Still want a booking page? You've got one.</h2>
+    <p class="lede">Every BookMeet account comes with a public booking page. Share it with anyone, pick which meeting types appear, and keep the special times for personal links.</p>
+   </div>
+   <figure class="browser" id="bookdemo" aria-label="Example: on Alex Morgan's booking page a guest taps Book on 30 Minute Meeting, picks a day and a time, and the booking is confirmed">
+    <div class="browser-bar"><span>bookmeet.date/u/alexmorgan</span></div>
+    <div class="pub">
+     <div class="pub-nav"><span class="pub-logo"><svg><use href="#mark"/></svg>BookMeet</span></div>
+     <div class="bk-stage">
+      <div class="bk-view bk-list on">
+       <div class="pub-hero">
+        <p class="pub-eyebrow">Time, well spent</p>
+        <p class="pub-title">What's on your mind?</p>
+        <p class="pub-intro">Pick a meeting, find a time, and we're on.</p>
+       </div>
+       <div class="pub-card">
+        <div class="pub-host"><img src="data:image/jpeg;base64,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" alt="" width="56" height="56"><div><p class="pub-name">Alex Morgan</p><p class="pub-sub">Book time with Alex Morgan</p></div></div>
+        <ul class="pub-list">
+         <li><div><b>30 Minute Meeting</b><small>30 min · Google Meet</small></div><button type="button" class="pub-book">Book</button></li>
+         <li><div><b>1hr Meeting</b><small>1 hour · Google Meet</small></div><button type="button" class="pub-book">Book</button></li>
+        </ul>
+       </div>
+      </div>
+      <div class="bk-view bk-day"><div class="pub-card">
+       <div class="bk-info"><img alt="" width="46" height="46"><div><small>Alex Morgan</small><b>30 Minute Meeting</b><span>30 min · Google Meet</span></div></div>
+       <div class="bk-month"><b>December 2026</b><i>‹</i><i>›</i></div>
+       <div class="bk-cal"><em>Mon</em><em>Tue</em><em>Wed</em><em>Thu</em><em>Fri</em><em>Sat</em><em>Sun</em><span></span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span class="today">10</span><span class="av-day">11</span><span>12</span><span>13</span><span class="av-day">14</span><span class="av-day sel">15</span><span class="av-day">16</span><span class="av-day">17</span><span class="av-day">18</span><span>19</span><span>20</span><span class="av-day">21</span><span class="av-day">22</span><span class="av-day">23</span><span class="av-day">24</span><span class="av-day">25</span><span>26</span><span>27</span><span class="av-day">28</span><span class="av-day">29</span><span class="av-day">30</span><span class="av-day">31</span></div>
+      </div></div>
+      <div class="bk-view bk-times"><div class="pub-card">
+       <div class="bk-info"><img alt="" width="46" height="46"><div><small>Alex Morgan</small><b>30 Minute Meeting</b><span>30 min · Google Meet</span></div></div>
+       <button type="button" class="bk-back">‹ Back</button>
+       <span class="bk-tz">Pacific Time <em>GMT-8</em></span>
+       <p class="bk-date bk-short">Tue, Dec 15</p>
+       <div class="bk-slots"><button type="button">9:00 AM</button><button type="button">9:30 AM</button><button type="button">10:00 AM</button><button type="button" class="bk-pick">10:30 AM</button><button type="button">11:00 AM</button><button type="button">11:30 AM</button><button type="button">1:00 PM</button><button type="button">1:30 PM</button><button type="button">2:00 PM</button><button type="button">2:30 PM</button><button type="button">3:00 PM</button><button type="button">3:30 PM</button></div>
+      </div></div>
+      <div class="bk-view bk-form"><div class="pub-card">
+       <div class="bk-info"><img alt="" width="46" height="46"><div><small>Alex Morgan</small><b>30 Minute Meeting</b><span>30 min · Google Meet</span></div></div>
+       <button type="button" class="bk-back">‹ Back</button>
+       <p class="bk-label"><span class="bk-short">Tue, Dec 15</span> · <span class="bk-time">10:30 AM</span></p>
+       <span class="bk-field">Name<i>Jamie Lee</i></span>
+       <span class="bk-field">Email<i>jamie@example.com</i></span>
+       <button type="button" class="bk-confirm">Confirm booking</button>
+      </div></div>
+      <div class="bk-view bk-done"><div class="pub-card">
+       <div class="bk-info"><img alt="" width="46" height="46"><div><small>Alex Morgan</small><b>30 Minute Meeting</b><span>30 min · Google Meet</span></div></div>
+       <div class="bk-tick"><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg></div>
+       <h4>Booking confirmed</h4>
+       <p class="bk-when"><span class="bk-short">Tue, Dec 15</span> · <span class="bk-time">10:30 AM</span></p>
+       <p class="bk-sub">A confirmation email has been sent to you.</p>
+       <button type="button" class="bk-back bk-again">‹ Start again</button>
+      </div></div>
+     </div>
+    </div>
+   </figure>
+  </div>
+  <div class="cta-row"><a class="btn btn-ghost" href="#pricing">See pricing</a><a class="btn btn-primary" href="#beta">Join the beta</a></div>
+ </div>
+</section>
+
+<section id="how">
+ <div class="wrap how">
+  <div>
+   <h2>Ask. Tap. Booked.</h2>
+   <p class="lede x24">Changing a link is the same: say what you want, then check the card.</p>
+   <dl class="how-steps">
+    <div><dt>Ask</dt><dd>In plain words. Say who, how long and roughly when.</dd></div>
+    <div><dt>Tap</dt><dd>Check the days, times, meeting type and place on the card, then create the link. Anything outside your hours waits for your tap.</dd></div>
+    <div><dt>Booked</dt><dd>Your guest picks one of your times and it goes straight into your calendar.</dd></div>
+   </dl>
+  </div>
+  <div class="panel exchange">
+   <p class="msg-user">Actually, can Thursday go to 7:30? She's in London.</p>
+   <div class="mcp">
+    <span class="brand-tag"><i aria-hidden="true"></i>BookMeet</span>
+    <h4>Change Kendall's link</h4>
+    <p class="mcp-sub">Times are Pacific time</p>
+    <dl><dt>Guest</dt><dd>Kendall</dd><dt>Meeting</dt><dd>Intro call · 30 min</dd></dl>
+    <ul class="mcp-windows"><li><button type="button" data-act="window" aria-pressed="false"><span>Thu 17 Dec, 7:30 AM to 11:00 AM</span><span class="mcp-count warn">partly outside your hours</span></button></li><li><button type="button" data-act="window" aria-pressed="false"><span>Fri 18 Dec, 9:00 AM to 11:00 AM</span><span class="mcp-count">3 times</span></button></li></ul>
+    <p class="mcp-note">Some of these times are outside your usual booking rules. Tap “Allow outside my hours” to include them, or change the times.</p>
+    <div class="mcp-edit"><button type="button" class="choice" data-act="demo">Meeting type</button><button type="button" class="choice" data-act="demo">Days and times</button><button type="button" class="choice" data-act="demo">Place</button></div>
+    <button type="button" class="fb" data-act="create">Allow outside my hours</button>
+    <div class="mcp-links"><button type="button" class="linky" data-act="show-cal" aria-expanded="false">Show my calendar</button><button type="button" class="linky" data-act="demo">Limit to available hours</button><button type="button" class="linky quiet" data-act="reset">Discard</button></div>
+   </div>
+   <p class="tapline">Sam taps Allow outside my hours, then Save changes</p>
+   <div class="mcp ok">
+    <span class="brand-tag"><i aria-hidden="true"></i>BookMeet</span>
+    <h4>Link ready for Kendall</h4>
+    <p class="mcp-p">It is the same address as before. It takes one booking, and expires Fri 18 Dec, 11:00 AM.</p>
+    <div class="mcp-url"><span class="mcp-input">bookmeet.date/i/k7x2p9</span><button type="button" class="fb mcp-btn" data-act="copy-link">Copy link</button></div>
+    <div class="mcp-actions"><button type="button" class="fb mcp-btn primary" data-act="copy-msg">Copy message</button><button type="button" class="fb mcp-btn" data-act="reset">Change</button><button type="button" class="fb mcp-btn" data-act="reset">Cancel link</button></div>
+    <p class="mcp-muted">Send it to Kendall yourself; BookMeet does not send it.</p>
+   </div>
+  </div>
+ </div>
+</section>
+
+<section id="different">
+ <div class="wrap">
+  <div class="sec-head">
+   <h2>Built to book, not just to show your calendar.</h2>
+  </div>
+  <div class="grid3">
+   <article class="tile"><span class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg></span><h3>Only the times you choose</h3><p>Each personal link shows one guest the times you picked for them. If you change the times later, the link stays the same.</p></article>
+   <article class="tile"><span class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M7 10h6M7 14h3"/></svg></span><h3>A card you tap, not a form</h3><p>Ask in plain words and BookMeet answers with a card. Change the days, the place or the meeting type right there, then tap.</p></article>
+   <article class="tile"><span class="ico"><svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h9"/></svg></span><h3>The everyday things, too</h3><p>Meeting types with your own questions, working hours you set, and guests who can move, cancel or add a note.</p></article>
+  </div>
+  <div class="cta-row"><a class="btn btn-ghost" href="#pricing">See pricing</a><a class="btn btn-primary" href="#beta">Join the beta</a></div>
+ </div>
+</section>
+
+<section id="next" class="vision">
+ <div class="wrap">
+  <div class="sec-head">
+   <h2>What's next.</h2>
+   <p class="lede">Scheduling should happen wherever you already are. This is what we're building.</p>
+  </div>
+  <div class="grid3">
+   <article class="tile"><span class="soon">On the way</span><h3>Polls</h3><p>Offer a group a few times, let everyone vote, and book the one that works.</p></article>
+   <article class="tile"><span class="soon">On the way</span><h3>Share the thread</h3><p>Hand over the email where someone asked "when works for you?" BookMeet works out who they are and when to offer.</p></article>
+   <article class="tile"><span class="soon">On the way</span><h3>It follows through</h3><p>A nudge when a link goes quiet and a heads-up the moment it's booked.</p></article>
+   <article class="tile"><span class="soon">On the way</span><h3>Every assistant, every screen</h3><p>The same cards in ChatGPT and Telegram, with a nudge on your phone when something needs you.</p></article>
+   <article class="tile"><span class="soon">On the way</span><h3>All your calendars and rooms</h3><p>Outlook and Apple calendars, Zoom, and in-person meetings with drive time worked out for you.</p></article>
+   <article class="tile"><span class="soon">On the way</span><h3>Booking for your team</h3><p>Team booking pages and round robin, with the same cards and the same rule for anything outside your hours.</p></article>
+   <article class="tile"><span class="soon">Coming soon</span><h3>Payments</h3><p>Get paid when someone books.</p></article>
+  </div>
+ </div>
+</section>
+
+<section id="pricing">
+ <div class="wrap">
+  <div class="sec-head">
+   <h2>Simple pricing.</h2>
+   <p class="lede">Start free. Go Pro for your own branding and no limits on calendars or links.</p>
+  </div>
+  <div class="plans">
+   <article class="panel plan">
+    <div><h3>Free</h3><p class="muted x25">For your own meetings.</p></div>
+    <div class="price-box"><p class="price">$0</p></div>
+    <ul>
+     <li>One calendar connection</li>
+     <li>Unlimited meeting types</li>
+     <li>Links made by asking Claude</li>
+     <li>Works with your agent via MCP</li>
+     <li>Up to 10 active personal links at a time</li>
+     <li>BookMeet branding</li>
+    </ul>
+    <a class="btn btn-ghost" href="#beta">Join the beta</a>
+   </article>
+   <article class="panel plan pro">
+    <div><h3>Pro</h3><p class="muted x25">For when BookMeet runs your scheduling.</p></div>
+    <div class="price-box">
+     <p class="price">$12 <small>per user per month, billed monthly</small></p>
+     <p class="price-alt">or $10 per user per month, billed yearly</p>
+    </div>
+    <ul>
+     <li>Everything in Free</li>
+     <li>Your own custom branding</li>
+     <li>Unlimited calendar connections</li>
+     <li>Unlimited personal links</li>
+     <li>AI features as they ship</li>
+    </ul>
+    <a class="btn btn-primary" href="mailto:support@bookmeet.date?subject=BookMeet%20Pro">Join the Pro list</a>
+   </article>
+   <article class="panel plan teams">
+    <div><h3>Teams</h3><p class="muted x25">For people who book together.</p></div>
+    <div class="price-box"><p><span class="soon">Coming soon</span></p></div>
+    <ul>
+     <li>Team booking pages</li>
+     <li>Round robin</li>
+     <li>One bill for everyone</li>
+    </ul>
+    <a class="btn btn-ghost" href="mailto:support@bookmeet.date?subject=BookMeet%20Teams%20waitlist">Join the waitlist</a>
+   </article>
+  </div>
+  <p class="note">Free while we're in beta. You'll always see the price before you pay. Prices in US dollars.</p>
+ </div>
+</section>
+
+<section id="beta">
+ <div class="wrap split">
+  <div>
+   <h2>Join the beta.</h2>
+   <p class="lede x24">BookMeet is in beta and open by invitation.</p>
+  </div>
+  <div class="panel beta-panel">
+   {{if ne .Beta "ok"}}<form class="beta-form" id="beta-form" method="post" action="/beta">
+    <input type="hidden" name="t" value="{{.Stamp}}">
+    <div class="hp" aria-hidden="true"><label>Extra<input name="hp_extra" type="text" tabindex="-1" autocomplete="off"></label></div>
+    <div class="field"><label for="beta-name">Name</label><input id="beta-name" name="name" type="text" autocomplete="name" maxlength="120" required aria-describedby="beta-name-err"><p class="err" id="beta-name-err" hidden></p></div>
+    <div class="field"><label for="beta-email">Email</label><input id="beta-email" name="email" type="email" autocomplete="email" inputmode="email" autocapitalize="off" spellcheck="false" maxlength="254" required aria-describedby="beta-email-err"><p class="err" id="beta-email-err" hidden></p></div>
+    <fieldset>
+     <legend>Which AI assistants do you use? Choose all that apply.</legend>
+     <div class="checks">
+      <span class="check"><input type="checkbox" id="ai-claude" name="ai" value="claude"><label for="ai-claude">Claude</label></span>
+      <span class="check"><input type="checkbox" id="ai-chatgpt" name="ai" value="chatgpt"><label for="ai-chatgpt">ChatGPT</label></span>
+      <span class="check"><input type="checkbox" id="ai-gemini" name="ai" value="gemini"><label for="ai-gemini">Gemini</label></span>
+      <span class="check"><input type="checkbox" id="ai-grok" name="ai" value="grok"><label for="ai-grok">Grok</label></span>
+      <span class="check"><input type="checkbox" id="ai-muse" name="ai" value="muse"><label for="ai-muse">Muse</label></span>
+      <span class="check"><input type="checkbox" id="ai-copilot" name="ai" value="copilot"><label for="ai-copilot">Microsoft Copilot</label></span>
+      <span class="check"><input type="checkbox" id="ai-other" name="ai" value="other"><label for="ai-other">Other</label></span>
+     </div>
+    </fieldset>
+    <div class="field"><label for="beta-now">What do you use for scheduling now? <span class="opt">(optional)</span></label><input id="beta-now" name="current_tool" type="text" autocomplete="off" maxlength="200"></div>
+    <p class="beta-fail" id="beta-fail" role="alert"{{if ne .Beta "check"}} hidden{{end}}>{{if eq .Beta "check"}}We couldn't save that. Check your name and email address and send it again, or email support@bookmeet.date.{{end}}</p>
+    <button class="btn btn-primary" type="submit">Join the beta</button>
+    <p class="beta-privacy">Signup details are used only to contact you about the beta, and you can ask us to delete them. <a href="/privacy">Privacy</a></p>
+   </form>
+   {{end}}<p class="beta-done" id="beta-done" role="status" tabindex="-1">{{if eq .Beta "ok"}}You're on the list. We'll be in touch as soon as the beta opens.{{end}}</p>
+  </div>
+ </div>
+</section>
+
+<section id="questions">
+ <div class="wrap">
+  <div class="sec-head"><h2>Questions</h2></div>
+  <div class="qa">
+   <article><h3>What is BookMeet?</h3><p>A booking tool you run by asking Claude. It makes each person a link with only the times you chose, and books the one they pick into your calendar. You also get a public booking page.</p></article>
+   <article><h3>Does my guest need BookMeet or an AI app?</h3><p>No. Your guest opens a normal web page, picks a time and gets a confirmation email. Nothing to install, no account.</p></article>
+   <article><h3>Can my AI see everything in my calendar?</h3><p>It sees when you're busy and free, and the bookings BookMeet made for you, so it can plan around them. The names of your other calendar events are shown only to you, on your own calendar card. Your guests never see your other meetings. <a href="/your-data">More about your data</a>.</p></article>
+   <article><h3>Is my data used to train AI?</h3><p>No. Your information is not used to train AI models, by us or by our AI model providers. We don't sell it and we don't use it for ads. See <a href="/your-data">Your data</a>, or our <a href="/privacy">Privacy page</a> for the details.</p></article>
+   <article><h3>Do I still get a regular booking page?</h3><p>Yes. Every account has one to share anywhere. Personal links are for when you want more control.</p></article>
+   <article><h3>Which calendars and video tools work?</h3><p>Google Calendar and Google Meet today. Outlook, Apple calendars and Zoom are on the way.</p></article>
+  </div>
+  <p class="google-note">BookMeet uses your Google Calendar to see when you're busy and add the meetings it books. It sends booking emails from your Gmail only if you switch that on.<br><a href="/your-data">Your data</a><a href="/privacy">Privacy</a></p>
+ </div>
+</section>
+
+<div class="wrap">
+ <div class="closing">
+  <h2>Just say when.</h2>
+  <p class="lede">Join the beta and make your first link by asking.</p>
+  <div class="cta"><a class="btn btn-primary" href="#beta">Join the beta</a><a class="btn btn-ghost" href="/admin/">Log in</a></div>
+ </div>
+</div>
+</main>
+
+<footer>
+ <div class="wrap foot">
+  <div><a class="logo" href="#top" aria-label="BookMeet home"><svg aria-hidden="true"><use href="#mark"/></svg>BookMeet</a><p class="small x25">Just say when.</p></div>
+  <nav aria-label="Footer">
+   <a href="/your-data">Your data</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/admin/">Log in</a><a href="mailto:support@bookmeet.date">support@bookmeet.date</a>
+  </nav>
+  <p class="x26">BookMeet is run by Tokamak Labs.</p>
+  <p class="x26">© {{.Year}} Tokamak Labs</p>
+ </div>
+</footer>
+{{.Script}}
+</body>
+</html>

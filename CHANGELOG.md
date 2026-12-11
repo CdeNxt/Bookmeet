@@ -54,6 +54,56 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
   change is recorded with what it was before.
 - The calendar page says when the plan has no room for another calendar account.
 
+<!-- 1.58.1 to 1.58.3 were released to production from a branch off 1.58.0 and carried into
+     bookmeet afterwards (feat/marketing-home, beta-queue). -->
+
+## [Bookmeet 1.58.3] - 2026-12-10
+
+### Added
+- **The console's Beta signups page is a queue.** It opens on the people still waiting, longest
+  wait first, with a count for each stage (New, Invited, Joined, Active, Not now); tapping a
+  count shows that stage. For each person: **Invite** makes an ordinary invitation with their
+  name and address, marks them Invited, and shows the link once with a ready-written note to
+  copy or open in your email (BookMeet sends nothing). Joined and Active fill in by themselves
+  (an account for that address; a calendar connected) and can't be set back past what BookMeet
+  sees. Set a stage by hand, keep a short note, or **Delete** them from the list: their unused
+  invitation stops working and an account is never touched. An expired or withdrawn link shows
+  on the row with **New link**. While a link is still waiting, New link is a quiet button that
+  asks first, because the link already sent stops working.
+- Permissions **Beta signups: edit** and **Beta signups: delete**. Inviting also needs
+  Invitations: create; everything still needs Customer contact details: view.
+- The CSV gains stage, when it changed, and the note.
+
+### Database
+- `beta_signups` gains `stage`, `stage_at`, `note` and `invitation_id`, with defaults. Only
+  added, so 1.58.2 runs on the same database.
+
+## [Bookmeet 1.58.2] - 2026-12-10
+
+### Fixed
+- **Homepage demos no longer stop when you scroll past them on a phone.** A finger landing on
+  a demo counted as using it, so the chat at the top could stop before its first card. Now only
+  tapping a button that does something, or keyboard focus, holds a demo.
+- **Link previews** show the homepage's headline: new title, description and `/og-card.png`.
+- **Opening `/beta` in a browser** goes to the signup form instead of "not found".
+
+## [Bookmeet 1.58.1] - 2026-12-10
+
+### Added
+- **A new homepage at `/`**: what BookMeet does, with demos you can tap (nothing is sent or
+  booked), pricing, questions and a "Join the beta" form. Light and dark follow the device.
+  Its one stylesheet and one script are written into the page and named by hash in the
+  policy; nothing is loaded from another site. Everything reads without scripts, and motion
+  stops for people who ask for less of it.
+- **`/your-data`**, linked from the homepage and the footers.
+- **Beta signups.** `POST /beta` stores name, email address (one row per address; signing up
+  again updates it), the AI assistants chosen and the current scheduling tool in the central
+  database (`beta_signups`). A hidden field, a signed page time, a same-origin check and a
+  limit per address keep scripts out. The console has a "Beta signups" list, newest first,
+  with a CSV export, behind a new "Beta signups: view" box plus "Customer contact details:
+  view". The privacy page says what is kept and why.
+- `/og-card.png`, the homepage's picture in link previews.
+
 ## [Bookmeet 1.58.0] - 2026-12-08
 
 ### Added

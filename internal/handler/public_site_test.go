@@ -20,7 +20,7 @@ import (
 
 func sitePages() map[string]http.HandlerFunc {
 	h := new(handler.Handler) // the pages need no database and no settings
-	return map[string]http.HandlerFunc{"/": h.HomePage, "/privacy": h.PrivacyPage, "/terms": h.TermsPage}
+	return map[string]http.HandlerFunc{"/": h.HomePage, "/your-data": h.YourDataPage, "/privacy": h.PrivacyPage, "/terms": h.TermsPage}
 }
 
 func siteGet(t *testing.T, path string) (*httptest.ResponseRecorder, string) {
@@ -34,11 +34,17 @@ func siteGet(t *testing.T, path string) (*httptest.ResponseRecorder, string) {
 }
 
 var (
-	siteStyleElement = regexp.MustCompile(`(?s)<style>(.*?)</style>`)
-	siteDrawing      = regexp.MustCompile(`(?s)<svg.*?</svg>`)
-	siteTag          = regexp.MustCompile(`<[^>]*>`)
-	siteSpaceBefore  = regexp.MustCompile(` ([.,;:)])`)
+	siteStyleElement  = regexp.MustCompile(`(?s)<style>(.*?)</style>`)
+	siteScriptElement = regexp.MustCompile(`(?s)<script>(.*?)</script>`)
+	siteDrawing       = regexp.MustCompile(`(?s)<svg.*?</svg>|<script.*?</script>|<template.*?</template>`)
+	siteTag           = regexp.MustCompile(`<[^>]*>`)
+	siteSpaceBefore   = regexp.MustCompile(` ([.,;:)])`)
 )
+
+func hashOf(s string) string {
+	sum := sha256.Sum256([]byte(s))
+	return base64.StdEncoding.EncodeToString(sum[:])
+}
 
 // siteWords is what a reader sees: no markup, one space between words.
 func siteWords(page string) string {
@@ -72,6 +78,9 @@ func TestPublicSite_headersAndNothingFromElsewhere(t *testing.T) {
 				t.Errorf("%s policy lacks %q: %s", path, want, policy)
 			}
 		}
+		if want := map[bool]string{true: "form-action 'self'", false: "form-action 'none'"}[path == "/"]; !strings.Contains(policy, want) {
+			t.Errorf("%s policy lacks %q: %s", path, want, policy)
+		}
 		if strings.Contains(policy, "unsafe-") || strings.Contains(policy, "http") {
 			t.Errorf("%s policy is loose: %s", path, policy)
 		}
@@ -84,13 +93,30 @@ func TestPublicSite_headersAndNothingFromElsewhere(t *testing.T) {
 		if !strings.Contains(policy, "'sha256-"+base64.StdEncoding.EncodeToString(sum[:])+"'") {
 			t.Errorf("%s: the stylesheet is not the one the policy allows", path)
 		}
-		for _, banned := range []string{"<script", " style=", " src=", "url(", "@import", `<link rel="stylesheet"`, "fonts.googleapis"} {
+		// Scripts: none, but for the homepage's one (named by its hash) and its data block.
+		scripts := siteScriptElement.FindAllStringSubmatch(body, -1)
+		if path == "/" {
+			if len(scripts) != 1 || !strings.Contains(policy, "'sha256-"+hashOf(scripts[0][1])+"'") {
+				t.Errorf("/ has %d scripts, or one the policy does not allow", len(scripts))
+			}
+		} else if strings.Contains(body, "<script") {
+			t.Errorf("%s has a script", path)
+		}
+		// Every src is written into the page: nothing is fetched.
+		for _, src := range regexp.MustCompile(` src="([^"]*)"`).FindAllStringSubmatch(body, -1) {
+			if path != "/" || !strings.HasPrefix(src[1], "data:image/") {
+				t.Errorf("%s loads %.60q", path, src[1])
+			}
+		}
+		for _, banned := range []string{"<script src", " style=", "url(", "@import", `<link rel="stylesheet"`, "fonts.googleapis", "noindex", "review-layer", "TEST PAGE"} {
 			if strings.Contains(body, banned) {
 				t.Errorf("%s contains %q", path, banned)
 			}
 		}
 		// Every <link> is to this server. (An <a> may lead elsewhere: that is not a request.)
-		for _, l := range regexp.MustCompile(`<link [^>]*href="([^"]*)"`).FindAllStringSubmatch(body, -1) {
+		// A canonical address is a statement about the page, not something it loads.
+		for _, l := range regexp.MustCompile(`<link [^>]*href="([^"]*)"`).FindAllStringSubmatch(
+			strings.ReplaceAll(body, `<link rel="canonical" href="https://bookmeet.date/">`, ""), -1) {
 			if !strings.HasPrefix(l[1], "/") || strings.HasPrefix(l[1], "//") {
 				t.Errorf("%s loads %q", path, l[1])
 			}
@@ -105,10 +131,11 @@ func TestPublicSite_footerAndLogIn(t *testing.T) {
 		if start < 0 {
 			t.Fatalf("%s has no footer", path)
 		}
-		foot := body[start:]
+		// The footer alone: the homepage's script follows it.
+		foot := body[start:strings.Index(body, "</footer>")]
 		for _, want := range []string{
 			"BookMeet is run by Tokamak Labs.",
-			`href="/privacy"`, `href="/terms"`, `href="/admin/"`,
+			`href="/your-data"`, `href="/privacy"`, `href="/terms"`, `href="/admin/"`,
 			`href="mailto:support@bookmeet.date"`,
 			"© " + strconv.Itoa(time.Now().Year()) + " Tokamak Labs",
 		} {
@@ -135,26 +162,27 @@ func TestPublicSite_footerAndLogIn(t *testing.T) {
 	}
 }
 
-func TestPublicSite_homepageSaysTheSpecWords(t *testing.T) {
+func TestPublicSite_homepage(t *testing.T) {
 	_, body := siteGet(t, "/")
 	words := siteWords(body)
 	// In the order a reader meets them.
 	rest := words
 	for _, want := range []string{
-		"BookMeet is in beta and open by invitation.",
-		"Tell Claude when you're free. Your guest gets a link with just those times.",
-		"Connect BookMeet to Claude, say who it's for and when, then tap to create the link. Your guest picks one of your times, and it goes straight onto your calendar.",
-		"Request an invite", "Log in",
-		"Ask, and it's done",
-		`Tell Claude "send Priya some times next week for a 30-minute call, mornings only." BookMeet makes a personal link with just those times, ready to copy.`,
-		"Only times that work for you",
-		"BookMeet checks your Google Calendar and your working hours. Anything outside your hours waits for your tap.",
-		"Booked into your calendar",
-		"Each booking goes into your Google Calendar. Guests can move or cancel from their confirmation email.",
-		"Your own booking page too",
-		"Share one link, and guests pick from the times you're free.",
-		"Your data",
-		"BookMeet asks to connect your Google Calendar so it can see when you're busy and add the meetings it books. If you switch on sending from your Gmail, BookMeet sends your booking emails from your address. It never reads your mail. We don't sell your data, use it for ads, or let anyone train AI models on it. Read our Privacy page.",
+		"Stop showing everyone every free hour.",
+		"Join the beta",
+		"Let your AI schedule. Keep control.",
+		"Choose what they see. Know when they open it.",
+		"Still want a booking page? You've got one.",
+		"Simple pricing.",
+		"$12 per user per month, billed monthly",
+		"or $10 per user per month, billed yearly",
+		"Join the beta.",
+		"Which AI assistants do you use? Choose all that apply.",
+		"Claude", "ChatGPT", "Gemini", "Grok", "Muse", "Microsoft Copilot", "Other",
+		"Signup details are used only to contact you about the beta, and you can ask us to delete them.",
+		"Questions",
+		"BookMeet uses your Google Calendar to see when you're busy and add the meetings it books. It sends booking emails from your Gmail only if you switch that on.",
+		"Your data", "Privacy",
 		"BookMeet is run by Tokamak Labs.",
 	} {
 		i := strings.Index(rest, want)
@@ -163,17 +191,59 @@ func TestPublicSite_homepageSaysTheSpecWords(t *testing.T) {
 		}
 		rest = rest[i+len(want):]
 	}
-	if !strings.Contains(body, `href="mailto:support@bookmeet.date?subject=BookMeet%20invite%20request"`) {
-		t.Error("Request an invite is not the agreed mailto link")
+	for _, want := range []string{
+		`<form class="beta-form" id="beta-form" method="post" action="/beta">`,
+		`name="hp_extra"`, `name="t" value="`,
+		`<meta property="og:image" content="https://bookmeet.date/og-card.png">`,
+		`<meta property="og:title" content="BookMeet: Stop showing everyone every free hour.">`,
+		`<meta name="twitter:title" content="BookMeet: Stop showing everyone every free hour.">`,
+		`"price":"12"`, `"email":"support@bookmeet.date"`,
+		"bookmeet.date/u/alexmorgan",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the homepage lacks %q", want)
+		}
+	}
+	for _, gone := range []string{"Request an invite", "Jason Stuckey"} {
+		if strings.Contains(body, gone) {
+			t.Errorf("the homepage still says %q", gone)
+		}
+	}
+	if strings.Contains(words, "You're on the list") {
+		t.Error("the homepage confirms a signup nobody sent")
+	}
+}
+
+// A finger that lands on a demo to scroll the page once paused it: the hero chat stopped short
+// of its first card on a phone (1.58.1). Only a click or keyboard focus may hold a demo.
+func TestPublicSite_scrollingNeverPausesADemo(t *testing.T) {
+	_, body := siteGet(t, "/")
+	for _, listener := range []string{"pointerdown", "pointerup", "touchstart", "touchmove", "touchend", "mousedown"} {
+		if strings.Contains(body, listener) {
+			t.Errorf("the homepage listens for %s, which a scrolling finger sets off", listener)
+		}
+	}
+}
+
+func TestPublicSite_yourData(t *testing.T) {
+	_, body := siteGet(t, "/your-data")
+	words := siteWords(body)
+	rest := words
+	for _, want := range []string{
+		"Your data",
+		"BookMeet asks to connect your Google Calendar so it can see when you're busy and add the meetings it books.",
+		"If you switch on sending from your Gmail, BookMeet sends your booking emails from your address. It never reads your mail.",
+		"We don't sell your data, use it for ads, or let anyone train AI models on it.",
+		"Read our Privacy page.",
+	} {
+		i := strings.Index(rest, want)
+		if i < 0 {
+			t.Fatalf("/your-data lacks, or has out of order, %q\n%s", want, words)
+		}
+		rest = rest[i+len(want):]
 	}
 	if !strings.Contains(body, `<a href="/privacy">Read our Privacy page</a>`) {
 		t.Error("the Privacy page link is not on the same origin")
-	}
-	// Gmail sending is built and is in the Google request, so "Your data" names it (J, 2026-12-08 21:54).
-	for _, unbuilt := range []string{"Zoom", "Telegram", "ChatGPT", "$", "on the way", "Pricing", "coming soon"} {
-		if strings.Contains(words, unbuilt) {
-			t.Errorf("the homepage mentions %q", unbuilt)
-		}
 	}
 }
 
@@ -183,7 +253,8 @@ func TestPublicSite_privacy(t *testing.T) {
 	for _, want := range []string{
 		"BookMeet's use and transfer to any other app of information received from Google APIs will adhere to the Google API Services User Data Policy, including the Limited Use requirements.",
 		"Tokamak Labs", "support@bookmeet.date",
-		"Last updated: 8 December 2026",
+		"Last updated: 10 December 2026",
+		"Signup details are used only to contact you about the beta, and you can ask us to delete them.",
 	} {
 		if !strings.Contains(words, want) {
 			t.Errorf("privacy lacks %q", want)

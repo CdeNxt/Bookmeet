@@ -87,6 +87,13 @@ var tailnetInventory = map[string]string{
 	"POST /v1/console/groups":        "/v1/console/groups",
 	"PUT /v1/console/groups/{id}":    "/v1/console/groups/1",
 	"DELETE /v1/console/groups/{id}": "/v1/console/groups/1",
+	"GET /admin/console/beta":        "/admin/console/beta",
+	"GET /v1/console/beta":           "/v1/console/beta",
+	"GET /v1/console/beta.csv":       "/v1/console/beta.csv",
+	// Beta signup 1 is made by the test that needs it.
+	"POST /v1/console/beta/{id}/invite": "/v1/console/beta/1/invite",
+	"PUT /v1/console/beta/{id}":         "/v1/console/beta/1",
+	"DELETE /v1/console/beta/{id}":      "/v1/console/beta/1",
 }
 
 // reach is an inventory address with a real person of organisation 2 in it.
@@ -473,6 +480,9 @@ func TestConsoleDoor_changesOnlyFromItsOwnPage(t *testing.T) {
 func TestConsoleDoor_everyRouteIsBehindTheDoor(t *testing.T) {
 	w, door, one, two := doorWorld(t)
 	w.addGroup("For the inventory")
+	if rec := w.beta(nil); rec.Code != http.StatusOK {
+		t.Fatalf("beta signup = %d", rec.Code)
+	}
 	routes := w.m.tailnetRoutes()
 	patterns := routes.Patterns()
 	if len(patterns) == 0 {

@@ -182,6 +182,14 @@ var routeNeeds = map[string][]consolePerm{
 	"POST /v1/console/groups":        {permStaffView, permStaffEdit},
 	"PUT /v1/console/groups/{id}":    {permStaffView, permStaffEdit},
 	"DELETE /v1/console/groups/{id}": {permStaffView, permStaffEdit},
+
+	"GET /admin/console/beta":  {permBetaView, permContactsView},
+	"GET /v1/console/beta":     {permBetaView, permContactsView},
+	"GET /v1/console/beta.csv": {permBetaView, permContactsView},
+
+	"POST /v1/console/beta/{id}/invite": {permBetaView, permContactsView, permBetaEdit, permInvitationsCreate},
+	"PUT /v1/console/beta/{id}":         {permBetaView, permContactsView, permBetaEdit},
+	"DELETE /v1/console/beta/{id}":      {permBetaView, permContactsView, permBetaDelete},
 }
 
 // Every page and action of the console has a permission attached. A route added without
@@ -248,6 +256,10 @@ func TestStaff_everyRowAllowedAndRefused(t *testing.T) {
 		t.Fatalf("invite = %d %s", invite.Code, invite.Body)
 	}
 	victim := w.addStaff("victim@example.com", 0)
+	if rec := w.beta(nil); rec.Code != http.StatusOK {
+		t.Fatalf("beta signup = %d", rec.Code)
+	}
+	signup := w.signup("robin@example.com").ID
 	editGroup := w.addGroup("To edit")
 	deleteGroup := w.addGroup("To delete")
 
@@ -279,6 +291,12 @@ func TestStaff_everyRowAllowedAndRefused(t *testing.T) {
 		"POST /v1/console/groups":                               {"/v1/console/groups", map[string]any{"name": "Made", "permissions": []string{}}, 200},
 		"PUT /v1/console/groups/{id}":                           {fmt.Sprintf("/v1/console/groups/%d", editGroup), map[string]any{"name": "Edited", "permissions": []string{}}, 200},
 		"DELETE /v1/console/groups/{id}":                        {fmt.Sprintf("/v1/console/groups/%d", deleteGroup), nil, 200},
+		"GET /admin/console/beta":                               {"/admin/console/beta", nil, 200},
+		"GET /v1/console/beta":                                  {"/v1/console/beta", nil, 200},
+		"GET /v1/console/beta.csv":                              {"/v1/console/beta.csv", nil, 200},
+		"POST /v1/console/beta/{id}/invite":                     {betaPath(signup, "/invite"), nil, 200},
+		"PUT /v1/console/beta/{id}":                             {betaPath(signup, ""), map[string]any{"stage": stageNotNow}, 200},
+		"DELETE /v1/console/beta/{id}":                          {betaPath(signup, ""), nil, 200},
 	}
 	for pattern, need := range routeNeeds {
 		if _, ok := calls[pattern]; !ok && need[0] != onStaff {
@@ -1311,9 +1329,16 @@ func TestStaff_noConsoleRouteEditsOrDeletesTheRecords(t *testing.T) {
 	if rec := w.console("PUT", personPath(2, two.userID, "flags"), map[string]any{"flag": "telegram", "state": "on"}); rec.Code != http.StatusOK {
 		t.Fatalf("switch = %d", rec.Code)
 	}
+	if rec := w.beta(nil); rec.Code != http.StatusOK {
+		t.Fatalf("beta signup = %d", rec.Code)
+	}
+	signup := w.signup("robin@example.com").ID
 	before := w.recordLines()
 
 	bodies := map[string]any{
+		"POST /v1/console/beta/{id}/invite":                     nil,
+		"PUT /v1/console/beta/{id}":                             map[string]any{"stage": stageNotNow, "note": "later"},
+		"DELETE /v1/console/beta/{id}":                          nil,
 		"PUT /v1/console/customers/{id}/people/{user}/flags":    map[string]any{"flag": "telegram", "state": "off"},
 		"PUT /v1/console/customers/{id}/plan":                   map[string]any{"override": "pro"},
 		"POST /v1/console/customers/{id}/people/{user}/reset":   nil,
@@ -1351,6 +1376,9 @@ func TestStaff_noConsoleRouteEditsOrDeletesTheRecords(t *testing.T) {
 		}
 		if strings.Contains(path, "/customers/") {
 			id = 2
+		}
+		if strings.Contains(path, "/beta/") {
+			id = signup
 		}
 		path = strings.NewReplacer("{id}", fmt.Sprint(id), "{user}", two.userID).Replace(path)
 		if rec := w.console(method, path, body); rec.Code != http.StatusOK {

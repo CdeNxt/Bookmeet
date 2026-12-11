@@ -1,9 +1,10 @@
 package handler
 
-// BookMeet's public pages: the homepage, /privacy and /terms. Google's and Zoom's reviewers
-// read them signed out, so they are rendered here in full: no script, no cookie, nothing
-// loaded from another site. They belong to the service, not to an account, and read no
-// database.
+// BookMeet's public pages: the homepage, /your-data, /privacy and /terms. Google's and
+// Zoom's reviewers read them signed out, so their words are rendered here in full: no
+// cookie, nothing loaded from another site. Only the homepage has a script (its demos and
+// the beta form); it reads fine without. They belong to the service, not to an account,
+// and read no database.
 //
 // The legal wording in legal/*.md is the owner-approved text, word for word. Change it only
 // with the owner's yes.
@@ -39,30 +40,62 @@ var siteCSS string
 //go:embed assets/bookmeet-logo.svg
 var siteLogoSVG string
 
+//go:embed templates/home.html
+var homeTmplSrc string
+
+//go:embed templates/home.css
+var homeCSS string
+
+//go:embed templates/home.js
+var homeJS string
+
+//go:embed templates/home.jsonld
+var homeJSONLD string
+
+//go:embed assets/og-card.png
+var ogCard []byte
+
 //go:embed legal/privacy.md
 var privacyMarkdown string
 
 //go:embed legal/terms.md
 var termsMarkdown string
 
-// legalUpdated is what "Last updated:" says on both legal pages.
+// What "Last updated:" says on each legal page.
 // Before a production release, set it to that day, written like "8 December 2026".
-const legalUpdated = "8 December 2026"
+const (
+	privacyUpdated = "10 December 2026"
+	termsUpdated   = "8 December 2026"
+)
 
 var siteTmpl = template.Must(template.Must(template.New("site").Funcs(template.FuncMap{
 	"supportedLocales": i18n.SupportedLocales,
 }).Parse(sharedPartialsSrc)).Parse(siteTmplSrc))
 
-// The stylesheet is written into each page, and the policy allows exactly it by its hash.
-// The whole element is inserted as it is, so that the template cannot rewrite what was
-// hashed.
+var homeTmpl = template.Must(template.Must(template.New("home").Funcs(template.FuncMap{
+	"supportedLocales": i18n.SupportedLocales,
+}).Parse(sharedPartialsSrc)).Parse(homeTmplSrc))
+
+func cspHash(s string) string {
+	sum := sha256.Sum256([]byte(s))
+	return "'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"
+}
+
+// Stylesheets and the homepage's script are written into the page, and the policy allows
+// exactly them by their hashes. Each whole element is inserted as it is, so that the
+// template cannot rewrite what was hashed.
 var (
 	siteStyle = template.HTML("<style>" + siteCSS + "</style>") // #nosec G203 -- our own embedded stylesheet
-	siteCSP   = func() string {
-		sum := sha256.Sum256([]byte(siteCSS))
-		return "default-src 'self'; style-src 'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) +
-			"'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
-	}()
+	siteCSP   = "default-src 'self'; style-src " + cspHash(siteCSS) +
+		"; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+
+	homeStyle  = template.HTML("<style>" + homeCSS + "</style>")                                 // #nosec G203 -- our own embedded stylesheet
+	homeScript = template.HTML("<script>" + homeJS + "</script>")                                // #nosec G203 -- our own embedded script
+	homeData   = template.HTML(`<script type="application/ld+json">` + homeJSONLD + "</script>") // #nosec G203 -- our own embedded data
+	// The form posts to this site and the demos' one photo is written into the page.
+	homeCSP = "default-src 'self'; img-src 'self' data:; style-src " + cspHash(homeCSS) +
+		"; script-src " + cspHash(homeJS) +
+		"; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 )
 
 // siteLogo is the wordmark from branding/logos, drawn in the text colour: black on a light
@@ -131,8 +164,8 @@ func nodeText(n ast.Node, source []byte) string {
 
 // renderLegal turns one approved text into HTML, filling in the date line. It runs once, at
 // start-up, on text built into the program.
-func renderLegal(src string) template.HTML {
-	src = strings.Replace(src, "`[date of publication]`", legalUpdated, 1)
+func renderLegal(src, updated string) template.HTML {
+	src = strings.Replace(src, "`[date of publication]`", updated, 1)
 	var buf bytes.Buffer
 	if err := legalRenderer.Convert([]byte(src), &buf); err != nil {
 		panic("legal page: " + err.Error())
@@ -141,28 +174,49 @@ func renderLegal(src string) template.HTML {
 }
 
 var (
-	privacyHTML = renderLegal(privacyMarkdown)
-	termsHTML   = renderLegal(termsMarkdown)
+	privacyHTML = renderLegal(privacyMarkdown, privacyUpdated)
+	termsHTML   = renderLegal(termsMarkdown, termsUpdated)
 )
 
 type sitePage struct {
-	Path        string
-	Title       string
-	Description string
-	Style       template.HTML
-	Logo        template.HTML
-	Legal       template.HTML // empty on the homepage
-	Year        int
+	Path  string
+	Title string
+	Style template.HTML
+	Logo  template.HTML
+	Legal template.HTML // empty on /your-data
+	Year  int
 }
 
-// HomePage answers GET /. It is the same page for everyone, signed in or not.
+type homePage struct {
+	Style, Script, Data template.HTML
+	Year                int
+	Stamp               string // the beta form's signed time (beta_stamp.go)
+	Beta                string // "ok" or "check" after the form was sent without a script
+}
+
+// HomePage answers GET /. It is the same page for everyone, signed in or not. The address
+// says only whether a form sent without a script was taken (?beta=ok) or not
+// (?beta=check); any other value is ignored.
 func (h *Handler) HomePage(w http.ResponseWriter, r *http.Request) {
-	h.writeSitePage(w, sitePage{
-		Path:  "/",
-		Title: "BookMeet",
-		Description: "Connect BookMeet to Claude, say who it's for and when, then tap to create the link. " +
-			"Your guest picks one of your times, and it goes straight onto your calendar.",
-	})
+	now := time.Now()
+	page := homePage{Style: homeStyle, Script: homeScript, Data: homeData, Year: now.Year(), Stamp: BetaStamp(now)}
+	if got := r.URL.Query().Get("beta"); got == "ok" || got == "check" {
+		page.Beta = got
+	}
+	h.writePublicPage(w, "/", homeTmpl, page, homeCSP)
+}
+
+// YourDataPage answers GET /your-data.
+func (h *Handler) YourDataPage(w http.ResponseWriter, r *http.Request) {
+	h.writeSitePage(w, sitePage{Path: "/your-data", Title: "Your data at BookMeet"})
+}
+
+// OGCard answers GET /og-card.png, the homepage's picture in a link preview.
+func (h *Handler) OGCard(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "image/png")
+	w.Header().Set("Cache-Control", "public, max-age=86400")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	http.ServeContent(w, r, "og-card.png", time.Time{}, bytes.NewReader(ogCard))
 }
 
 // PrivacyPage answers GET /privacy.
@@ -177,9 +231,13 @@ func (h *Handler) TermsPage(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) writeSitePage(w http.ResponseWriter, page sitePage) {
 	page.Style, page.Logo, page.Year = siteStyle, siteLogo, time.Now().Year()
+	h.writePublicPage(w, page.Path, siteTmpl, page, siteCSP)
+}
+
+func (h *Handler) writePublicPage(w http.ResponseWriter, path string, tmpl *template.Template, data any, policy string) {
 	var buf bytes.Buffer
-	if err := siteTmpl.Execute(&buf, page); err != nil {
-		h.logger.Error("public page: render", "path", page.Path, "error", err)
+	if err := tmpl.Execute(&buf, data); err != nil {
+		h.logger.Error("public page: render", "path", path, "error", err)
 		http.Error(w, "this page could not be shown", http.StatusInternalServerError)
 		return
 	}
@@ -187,7 +245,7 @@ func (h *Handler) writeSitePage(w http.ResponseWriter, page sitePage) {
 	header.Set("Content-Type", "text/html; charset=utf-8")
 	header.Set("Content-Length", strconv.Itoa(buf.Len())) // so that HEAD says the same as GET
 	header.Set("Cache-Control", "public, max-age=300")
-	header.Set("Content-Security-Policy", siteCSP)
+	header.Set("Content-Security-Policy", policy)
 	header.Set("X-Frame-Options", "DENY")
 	header.Set("X-Content-Type-Options", "nosniff")
 	_, _ = w.Write(buf.Bytes())

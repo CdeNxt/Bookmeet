@@ -1,0 +1,8 @@
+
+{"@context":"https://schema.org","@graph":[
+ {"@type":"Organization","@id":"https://bookmeet.date/#org","name":"Tokamak Labs","url":"https://bookmeet.date/","email":"support@bookmeet.date"},
+ {"@type":"WebSite","name":"BookMeet","url":"https://bookmeet.date/","publisher":{"@id":"https://bookmeet.date/#org"}},
+ {"@type":"SoftwareApplication","name":"BookMeet","applicationCategory":"BusinessApplication","operatingSystem":"Web","url":"https://bookmeet.date/","publisher":{"@id":"https://bookmeet.date/#org"},
+  "description":"Booking pages show everyone every free hour. BookMeet shows each person only the times you choose.",
+  "offers":[{"@type":"Offer","name":"Free","price":"0","priceCurrency":"USD"},{"@type":"Offer","name":"Pro","description":"Per user per month, billed monthly. 10 USD per user per month billed yearly.","price":"12","priceCurrency":"USD"}]}
+]}

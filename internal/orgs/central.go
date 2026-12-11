@@ -117,6 +117,18 @@ func OpenCentral(ctx context.Context, l Layout) (*sql.DB, error) {
 		_ = central.Close()
 		return nil, fmt.Errorf("orgs: staff list: %w", err)
 	}
+	if _, err := central.ExecContext(ctx, betaSchema); err != nil {
+		_ = central.Close()
+		return nil, fmt.Errorf("orgs: beta signups: %w", err)
+	}
+	// Added in 1.58.3 for the queue. Only added, with defaults, so 1.58.2 runs on it.
+	for _, c := range betaColumns {
+		_, err := central.ExecContext(ctx, `ALTER TABLE beta_signups ADD COLUMN `+c) // #nosec G202 -- constants
+		if err != nil && !strings.Contains(err.Error(), "duplicate column name") {
+			_ = central.Close()
+			return nil, fmt.Errorf("orgs: beta signups: %w", err)
+		}
+	}
 	if _, err := central.ExecContext(ctx,
 		`INSERT OR IGNORE INTO organisations (id, name, ready, created_at) VALUES (?, 'First organisation', 1, ?)`,
 		DefaultOrg, now()); err != nil {

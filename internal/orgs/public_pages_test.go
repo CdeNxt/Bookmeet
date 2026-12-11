@@ -2,13 +2,20 @@ package orgs
 
 import (
 	"net/http"
+	"regexp"
 	"strings"
 	"testing"
 )
 
 // publicPages are BookMeet's own pages: public and data-free. They belong to the service,
 // not to an organisation.
-var publicPages = []string{"/", "/privacy", "/terms"}
+var publicPages = []string{"/", "/your-data", "/privacy", "/terms"}
+
+// The homepage's beta form carries the signed time it was written: the one thing that may
+// differ between two answers, and it is about nobody.
+var formStamp = regexp.MustCompile(`name="t" value="[0-9]+\.[0-9a-f]+"`)
+
+func unstamped(body string) string { return formStamp.ReplaceAllString(body, `name="t"`) }
 
 // Through the real router with two organisations: the same page for a stranger and for
 // anyone signed in to either, with no cookie and nothing of anyone's.
@@ -26,7 +33,7 @@ func TestPublicPagesAreTheSameForEveryoneAndHoldNoData(t *testing.T) {
 			session, key := w.signIn(tn)
 			for _, headers := range []map[string]string{asSession(session), asKey(key)} {
 				rec := w.do(http.MethodGet, path, nil, headers)
-				if rec.Code != http.StatusOK || rec.Body.String() != stranger.Body.String() {
+				if rec.Code != http.StatusOK || unstamped(rec.Body.String()) != unstamped(stranger.Body.String()) {
 					t.Errorf("GET %s differs for %s: %d", path, tn.tag, rec.Code)
 				}
 				if len(rec.Result().Cookies()) != 0 {
@@ -52,6 +59,9 @@ func TestPublicPagesLeaveEveryOtherAddressAsItWas(t *testing.T) {
 		{"/admin", http.StatusMovedPermanently, "/admin/"},
 		{"/privacy/", http.StatusMovedPermanently, "/privacy"},
 		{"/terms/", http.StatusMovedPermanently, "/terms"},
+		{"/your-data/", http.StatusMovedPermanently, "/your-data"},
+		{"/og-card.png", http.StatusOK, ""},
+		{"/beta", http.StatusSeeOther, "/#beta"},
 		{"/nothing-here", http.StatusNotFound, ""},
 		{"/privacy.html", http.StatusNotFound, ""},
 		{"/privacy/more", http.StatusNotFound, ""},

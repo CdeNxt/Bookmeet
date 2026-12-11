@@ -114,7 +114,10 @@ export const actionLabel: Record<string, string> = {
 	password_reset: 'Password reset',
 	invitation: 'Invitation made',
 	invitation_withdrawn: 'Invitation withdrawn',
-	account_plan: 'Plan and limits'
+	account_plan: 'Plan and limits',
+	beta_stage: 'Beta signup stage',
+	beta_note: 'Beta signup note',
+	beta_deleted: 'Beta signup deleted'
 };
 
 /** A person as "Name (address)", or the name alone for someone without contact details. */

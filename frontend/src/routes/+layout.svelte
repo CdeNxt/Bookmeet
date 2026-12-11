@@ -328,6 +328,9 @@
 					{#if can($consoleMe, 'staff.view')}
 						<a href={`${base}/console/staff`} class={buttonVariants({ variant: 'outline', size: 'sm' })}>Staff</a>
 					{/if}
+					{#if can($consoleMe, 'beta.view') && can($consoleMe, 'contacts.view')}
+						<a href={`${base}/console/beta`} class={buttonVariants({ variant: 'outline', size: 'sm' })}>Beta signups</a>
+					{/if}
 				</div>
 				{#if consoleLogin}
 					<p class="min-w-0 truncate text-xs text-muted-foreground">Over {consoleVia} as {consoleLogin}</p>

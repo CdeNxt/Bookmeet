@@ -699,6 +699,11 @@ func Routes(h *handler.Handler, cfg *config.Config) *RouteMux {
 	// The `{$}` anchor matches ONLY the exact path, so every other unmatched path still
 	// 404s. The admin is at /admin/, which "Log in" links to.
 	mux.HandleFunc("GET /{$}", h.HomePage)
+	mux.HandleFunc("GET /your-data", h.YourDataPage)
+	mux.Handle("GET /your-data/{$}", http.RedirectHandler("/your-data", http.StatusMovedPermanently))
+	mux.HandleFunc("GET /og-card.png", h.OGCard)
+	// Someone typing the signup's address gets the form. POST /beta is the manager's own.
+	mux.Handle("GET /beta", http.RedirectHandler("/#beta", http.StatusSeeOther))
 	mux.HandleFunc("GET /privacy", h.PrivacyPage)
 	mux.HandleFunc("GET /terms", h.TermsPage)
 	mux.Handle("GET /privacy/{$}", http.RedirectHandler("/privacy", http.StatusMovedPermanently))
