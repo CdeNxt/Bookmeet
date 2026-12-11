@@ -250,6 +250,7 @@ var ownInventory = map[string]string{
 	"GET /join/{token}":  "an unused invitation's link",
 	"POST /join/{token}": "an unused invitation's link",
 	"GET /support/enter": "a one-time code the console made for a Sign in as session",
+	"POST /beta":         "none: anyone may ask to join the beta (honeypot, fill time, limit per address)",
 }
 
 func TestOwnRoutes_inventory(t *testing.T) {

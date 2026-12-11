@@ -184,9 +184,13 @@
 {:else if nothing}
 	<div class="rounded-lg border bg-card p-8 text-center">
 		<p class="text-sm font-medium">
-			{has('staff.view') ? 'Your access is to the staff list: use Staff at the top.' : 'Nothing is ticked for you here yet.'}
+			{has('staff.view')
+				? 'Your access is to the staff list: use Staff at the top.'
+				: has('beta.view') && has('contacts.view')
+					? 'Your access is to the beta list: use Beta signups at the top.'
+					: 'Nothing is ticked for you here yet.'}
 		</p>
-		{#if !has('staff.view')}
+		{#if !has('staff.view') && !(has('beta.view') && has('contacts.view'))}
 			<p class="mt-1 text-sm text-muted-foreground">Ask the console's owner for the access you need.</p>
 		{/if}
 	</div>

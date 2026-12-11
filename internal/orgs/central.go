@@ -117,6 +117,10 @@ func OpenCentral(ctx context.Context, l Layout) (*sql.DB, error) {
 		_ = central.Close()
 		return nil, fmt.Errorf("orgs: staff list: %w", err)
 	}
+	if _, err := central.ExecContext(ctx, betaSchema); err != nil {
+		_ = central.Close()
+		return nil, fmt.Errorf("orgs: beta signups: %w", err)
+	}
 	if _, err := central.ExecContext(ctx,
 		`INSERT OR IGNORE INTO organisations (id, name, ready, created_at) VALUES (?, 'First organisation', 1, ?)`,
 		DefaultOrg, now()); err != nil {

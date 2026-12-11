@@ -45,6 +45,9 @@ It also covers anyone who visits bookmeet.date or writes to us.
 ### When you contact us
 - If you write to support, we keep your name, email address and what you wrote, so we can answer and follow up.
 
+### When you ask to join the beta
+- **Beta signups**: your name, email address and your answers on the signup form. Signup details are used only to contact you about the beta, and you can ask us to delete them.
+
 ### From services you connect
 - When you connect Google, another calendar, an AI app or Telegram, we receive what that connection needs, as set out in "Google user data" and "AI features" below. For example, Google sign-in gives us your name, email address and profile picture.
 - We do not buy personal information from data brokers.

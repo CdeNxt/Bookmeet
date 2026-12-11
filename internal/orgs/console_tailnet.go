@@ -129,6 +129,10 @@ func (m *Manager) tailnetRoutes() *consoleMux {
 	// from the address.
 	mux.route("GET "+consoleHome+"/customers/{id}", page, permCustomersView)
 	mux.route("GET "+consoleHome+"/staff", page, permStaffView)
+	// Beta signups: names and addresses, so contact details are needed too.
+	mux.route("GET "+consoleHome+"/beta", page, permBetaView, permContactsView)
+	mux.route("GET /v1/console/beta", m.consoleBeta, permBetaView, permContactsView)
+	mux.route("GET /v1/console/beta.csv", m.consoleBetaCSV, permBetaView, permContactsView)
 	// The built admin app's own files (scripts, styles, the icon): real files only.
 	files := func(w http.ResponseWriter, r *http.Request, _ consoleViewer) { static.ServeHTTP(w, r) }
 	mux.route("GET /admin/_app/", files, onStaff)

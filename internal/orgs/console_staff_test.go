@@ -181,6 +181,10 @@ var routeNeeds = map[string][]consolePerm{
 	"POST /v1/console/groups":        {permStaffView, permStaffEdit},
 	"PUT /v1/console/groups/{id}":    {permStaffView, permStaffEdit},
 	"DELETE /v1/console/groups/{id}": {permStaffView, permStaffEdit},
+
+	"GET /admin/console/beta":  {permBetaView, permContactsView},
+	"GET /v1/console/beta":     {permBetaView, permContactsView},
+	"GET /v1/console/beta.csv": {permBetaView, permContactsView},
 }
 
 // Every page and action of the console has a permission attached. A route added without
@@ -277,6 +281,9 @@ func TestStaff_everyRowAllowedAndRefused(t *testing.T) {
 		"POST /v1/console/groups":                               {"/v1/console/groups", map[string]any{"name": "Made", "permissions": []string{}}, 200},
 		"PUT /v1/console/groups/{id}":                           {fmt.Sprintf("/v1/console/groups/%d", editGroup), map[string]any{"name": "Edited", "permissions": []string{}}, 200},
 		"DELETE /v1/console/groups/{id}":                        {fmt.Sprintf("/v1/console/groups/%d", deleteGroup), nil, 200},
+		"GET /admin/console/beta":                               {"/admin/console/beta", nil, 200},
+		"GET /v1/console/beta":                                  {"/v1/console/beta", nil, 200},
+		"GET /v1/console/beta.csv":                              {"/v1/console/beta.csv", nil, 200},
 	}
 	for pattern, need := range routeNeeds {
 		if _, ok := calls[pattern]; !ok && need[0] != onStaff {

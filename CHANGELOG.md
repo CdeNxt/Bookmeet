@@ -11,6 +11,23 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ## [Unreleased]
 
+## [Bookmeet 1.58.1] - 2026-12-10
+
+### Added
+- **A new homepage at `/`**: what BookMeet does, with demos you can tap (nothing is sent or
+  booked), pricing, questions and a "Join the beta" form. Light and dark follow the device.
+  Its one stylesheet and one script are written into the page and named by hash in the
+  policy; nothing is loaded from another site. Everything reads without scripts, and motion
+  stops for people who ask for less of it.
+- **`/your-data`**, linked from the homepage and the footers.
+- **Beta signups.** `POST /beta` stores name, email address (one row per address; signing up
+  again updates it), the AI assistants chosen and the current scheduling tool in the central
+  database (`beta_signups`). A hidden field, a signed page time, a same-origin check and a
+  limit per address keep scripts out. The console has a "Beta signups" list, newest first,
+  with a CSV export, behind a new "Beta signups: view" box plus "Customer contact details:
+  view". The privacy page says what is kept and why.
+- `/og-card.png`, the homepage's picture in link previews.
+
 ## [Bookmeet 1.58.0] - 2026-12-08
 
 ### Added

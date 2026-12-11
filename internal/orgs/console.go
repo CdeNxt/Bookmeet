@@ -83,6 +83,9 @@ func (m *Manager) ownRoutes() *server.RouteMux {
 	mux.HandleFunc("POST /join/{token}", m.joinCreate)
 	// Where the console's "Sign in as" lands in the customer app (console_handoff.go).
 	mux.HandleFunc("GET "+handoffPath, m.handoffLimit(m.supportEnter))
+	// The homepage's "Join the beta" form (beta.go). No credential: anyone may ask. A
+	// hidden field, a minimum time to fill it in and a limit per address keep scripts out.
+	mux.HandleFunc("POST /beta", m.betaLimit(m.betaSignup))
 	return mux
 }
 

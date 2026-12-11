@@ -86,6 +86,9 @@ var tailnetInventory = map[string]string{
 	"POST /v1/console/groups":        "/v1/console/groups",
 	"PUT /v1/console/groups/{id}":    "/v1/console/groups/1",
 	"DELETE /v1/console/groups/{id}": "/v1/console/groups/1",
+	"GET /admin/console/beta":        "/admin/console/beta",
+	"GET /v1/console/beta":           "/v1/console/beta",
+	"GET /v1/console/beta.csv":       "/v1/console/beta.csv",
 }
 
 // reach is an inventory address with a real person of organisation 2 in it.

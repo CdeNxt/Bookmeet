@@ -73,6 +73,7 @@ func Start(ctx context.Context, cfg *config.Config, secrets Secrets, central, de
 	m.orgs[DefaultOrg] = first
 	m.ensureOwner(ctx) // the console's owner is recorded at the first start (console_staff.go)
 	m.syncCentral(ctx, first)
+	handler.SetBetaStampKey(cfg.EncryptionKey) // the beta form on the homepage (beta.go)
 	m.router = m.newRouter(cfg)
 	m.Reload(ctx)
 	if m.onChange != nil {
