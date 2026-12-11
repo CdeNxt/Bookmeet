@@ -41,6 +41,8 @@ const (
 	permStaffEdit         consolePerm = "staff.edit"
 	permStaffRemove       consolePerm = "staff.remove"
 	permBetaView          consolePerm = "beta.view"
+	permBetaEdit          consolePerm = "beta.edit"
+	permBetaDelete        consolePerm = "beta.delete"
 
 	// onStaff is not a checkbox: it marks the few routes that need no more than being on
 	// the staff list (the page itself, its built files, "who am I").
@@ -63,7 +65,7 @@ var consoleAreas = []consoleArea{
 	{Key: "signinas", Label: "Sign in as customer", Actions: []string{"use"}},
 	{Key: "supportlog", Label: "Support log", Actions: []string{"view"}},
 	{Key: "invitations", Label: "Invitations", Actions: []string{"view", "create", "delete"}},
-	{Key: "beta", Label: "Beta signups", Actions: []string{"view"}},
+	{Key: "beta", Label: "Beta signups", Actions: []string{"view", "edit", "delete"}},
 	{Key: "staff", Label: "Staff and groups", Actions: []string{"view", "add", "edit", "remove"}},
 }
 

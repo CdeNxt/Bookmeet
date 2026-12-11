@@ -1,7 +1,6 @@
 package orgs
 
 import (
-	"context"
 	"encoding/csv"
 	"encoding/json"
 	"io"
@@ -203,45 +202,7 @@ func (m *Manager) betaSignup(w http.ResponseWriter, r *http.Request) {
 	answer(http.StatusOK, "")
 }
 
-// ── the console's list ──────────────────────────────────────────────────────
-
-type betaRow struct {
-	Name        string   `json:"name"`
-	Email       string   `json:"email"`
-	AI          []string `json:"ai"`
-	CurrentTool string   `json:"current_tool"`
-	CreatedAt   string   `json:"created_at"`
-}
-
-func (m *Manager) betaSignups(ctx context.Context) ([]betaRow, error) {
-	rows, err := m.central.QueryContext(ctx,
-		`SELECT name, email, ai_app, current_tool, created_at FROM beta_signups ORDER BY id DESC`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := []betaRow{}
-	for rows.Next() {
-		var b betaRow
-		var apps string
-		if err := rows.Scan(&b.Name, &b.Email, &apps, &b.CurrentTool, &b.CreatedAt); err != nil {
-			return nil, err
-		}
-		b.AI = appLabels(apps)
-		out = append(out, b)
-	}
-	return out, rows.Err()
-}
-
-// consoleBeta handles GET /v1/console/beta: every signup, newest first.
-func (m *Manager) consoleBeta(w http.ResponseWriter, r *http.Request, _ consoleViewer) {
-	list, err := m.betaSignups(r.Context())
-	if err != nil {
-		consoleError(w, http.StatusInternalServerError, "could not read the signups")
-		return
-	}
-	consoleJSON(w, http.StatusOK, map[string]any{"signups": list, "total": len(list)})
-}
+// ── the console's list: beta_queue.go ───────────────────────────────────────
 
 // cell keeps a spreadsheet from running what a stranger typed: a cell that would be read
 // as a formula starts with an apostrophe.
@@ -254,7 +215,7 @@ func cell(s string) string {
 
 // consoleBetaCSV handles GET /v1/console/beta.csv.
 func (m *Manager) consoleBetaCSV(w http.ResponseWriter, r *http.Request, _ consoleViewer) {
-	list, err := m.betaSignups(r.Context())
+	list, err := m.betaQueue(r.Context())
 	if err != nil {
 		consoleError(w, http.StatusInternalServerError, "could not read the signups")
 		return
@@ -262,9 +223,10 @@ func (m *Manager) consoleBetaCSV(w http.ResponseWriter, r *http.Request, _ conso
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 	w.Header().Set("Content-Disposition", `attachment; filename="bookmeet-beta-signups.csv"`)
 	out := csv.NewWriter(w)
-	_ = out.Write([]string{"name", "email", "ai_assistants", "current_tool", "signed_up_utc"})
+	_ = out.Write([]string{"name", "email", "ai_assistants", "current_tool", "signed_up_utc", "stage", "stage_changed_utc", "note"})
 	for _, b := range list {
-		_ = out.Write([]string{cell(b.Name), cell(b.Email), strings.Join(b.AI, "; "), cell(b.CurrentTool), b.CreatedAt})
+		_ = out.Write([]string{cell(b.Name), cell(b.Email), strings.Join(b.AI, "; "), cell(b.CurrentTool), b.CreatedAt,
+			b.Stage, b.StageAt, cell(b.Note)})
 	}
 	out.Flush()
 }

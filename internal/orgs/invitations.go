@@ -141,54 +141,59 @@ func (m *Manager) consoleInvite(w http.ResponseWriter, r *http.Request, who cons
 		consoleError(w, http.StatusBadRequest, "name and email are required")
 		return
 	}
-	name := strings.TrimSpace(req.Name)
-	email := strings.ToLower(strings.TrimSpace(req.Email))
-	if name == "" || len(name) > 120 {
-		consoleError(w, http.StatusBadRequest, "say who the invitation is for")
+	link, _, status, problem := m.makeInvitation(r.Context(), operator, req.Name, req.Email)
+	if problem != "" {
+		consoleError(w, status, problem)
 		return
+	}
+	list, _ := m.invitationList(r, who)
+	consoleJSON(w, http.StatusOK, map[string]any{"link": link, "invitations": list})
+}
+
+// makeInvitation makes one invitation and returns its link (the only time it exists) and
+// its row. A problem is said for the operator, with the status to answer it with.
+func (m *Manager) makeInvitation(ctx context.Context, operator, name, email string) (link string, id int64, status int, problem string) {
+	name = strings.TrimSpace(name)
+	email = strings.ToLower(strings.TrimSpace(email))
+	if name == "" || len(name) > 120 {
+		return "", 0, http.StatusBadRequest, "say who the invitation is for"
 	}
 	if a, err := mail.ParseAddress(email); err != nil || a.Address != email || len(email) > 254 {
-		consoleError(w, http.StatusBadRequest, "that is not an email address")
-		return
+		return "", 0, http.StatusBadRequest, "that is not an email address"
 	}
-	taken, err := m.emailTaken(r.Context(), email)
+	taken, err := m.emailTaken(ctx, email)
 	if err != nil {
-		consoleError(w, http.StatusInternalServerError, "could not make the invitation")
-		return
+		return "", 0, http.StatusInternalServerError, "could not make the invitation"
 	}
 	if taken {
-		consoleError(w, http.StatusConflict, "that address already has an account")
-		return
+		return "", 0, http.StatusConflict, "that address already has an account"
 	}
 	raw := make([]byte, 32)
 	if _, err := rand.Read(raw); err != nil {
-		consoleError(w, http.StatusInternalServerError, "could not make the invitation")
-		return
+		return "", 0, http.StatusInternalServerError, "could not make the invitation"
 	}
 	token := base64.RawURLEncoding.EncodeToString(raw)
 	at := time.Now().UTC()
 	// In the record before it is made; never the link or its token.
-	rec, err := m.note(r.Context(), operator, consoleRecord{action: "invitation", user: handler.SupportUser{Email: email},
+	rec, err := m.note(ctx, operator, consoleRecord{action: "invitation", user: handler.SupportUser{Email: email},
 		detail: "invitation for " + name, before: "none", after: "waiting"})
 	if err != nil {
-		consoleError(w, http.StatusInternalServerError, "could not make the invitation")
-		return
+		return "", 0, http.StatusInternalServerError, "could not make the invitation"
 	}
-	if _, err := m.central.ExecContext(r.Context(), `
+	res, err := m.central.ExecContext(ctx, `
 		INSERT INTO account_invitations (token_hash, name, email, created_by, created_at, expires_at)
 		VALUES (?, ?, ?, ?, ?, ?)`,
-		tokenHash(token), name, email, operator, at.Format(time.RFC3339), at.Add(InvitationLife).Format(time.RFC3339)); err != nil {
-		m.amend(r.Context(), rec, "not made")
-		m.logger.ErrorContext(r.Context(), "console: invitation", "error", err)
-		consoleError(w, http.StatusInternalServerError, "could not make the invitation")
-		return
+		tokenHash(token), name, email, operator, at.Format(time.RFC3339), at.Add(InvitationLife).Format(time.RFC3339))
+	if err == nil {
+		id, err = res.LastInsertId()
 	}
-	m.logger.InfoContext(r.Context(), "console: invitation made", "operator", operator)
-	list, _ := m.invitationList(r, who)
-	consoleJSON(w, http.StatusOK, map[string]any{
-		"link":        strings.TrimRight(m.cfg.BaseURL, "/") + "/join/" + token,
-		"invitations": list,
-	})
+	if err != nil {
+		m.amend(ctx, rec, "not made")
+		m.logger.ErrorContext(ctx, "console: invitation", "error", err)
+		return "", 0, http.StatusInternalServerError, "could not make the invitation"
+	}
+	m.logger.InfoContext(ctx, "console: invitation made", "operator", operator)
+	return strings.TrimRight(m.cfg.BaseURL, "/") + "/join/" + token, id, http.StatusOK, ""
 }
 
 // consoleWithdrawInvitation stops an unused invitation from working. The row is kept.

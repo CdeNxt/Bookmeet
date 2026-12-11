@@ -11,6 +11,26 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ## [Unreleased]
 
+## [Bookmeet 1.58.3] - 2026-12-10
+
+### Added
+- **The console's Beta signups page is a queue.** It opens on the people still waiting, longest
+  wait first, with a count for each stage (New, Invited, Joined, Active, Not now); tapping a
+  count shows that stage. For each person: **Invite** makes an ordinary invitation with their
+  name and address, marks them Invited, and shows the link once with a ready-written note to
+  copy or open in your email (BookMeet sends nothing). Joined and Active fill in by themselves
+  (an account for that address; a calendar connected) and can't be set back past what BookMeet
+  sees. Set a stage by hand, keep a short note, or **Delete** them from the list: their unused
+  invitation stops working and an account is never touched. An expired or withdrawn link shows
+  on the row with **New link**.
+- Permissions **Beta signups: edit** and **Beta signups: delete**. Inviting also needs
+  Invitations: create; everything still needs Customer contact details: view.
+- The CSV gains stage, when it changed, and the note.
+
+### Database
+- `beta_signups` gains `stage`, `stage_at`, `note` and `invitation_id`, with defaults. Only
+  added, so 1.58.2 runs on the same database.
+
 ## [Bookmeet 1.58.2] - 2026-12-10
 
 ### Fixed

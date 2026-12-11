@@ -30,8 +30,9 @@ func (w *world) beta(more map[string]any) *httptest.ResponseRecorder {
 }
 
 type betaReply struct {
-	Total   int       `json:"total"`
-	Signups []betaRow `json:"signups"`
+	Total   int            `json:"total"`
+	Signups []betaRow      `json:"signups"`
+	Counts  map[string]int `json:"counts"`
 }
 
 func (w *world) betaList() betaReply {
@@ -72,8 +73,9 @@ func TestBeta_aSignupIsStoredAndARepeatUpdatesIt(t *testing.T) {
 	if rec := w.beta(map[string]any{"email": "second@example.com"}); rec.Code != http.StatusOK {
 		t.Fatalf("second = %d", rec.Code)
 	}
-	if got := w.betaList(); got.Total != 2 || got.Signups[0].Email != "second@example.com" {
-		t.Errorf("newest first: %+v", got)
+	// A queue: oldest first.
+	if got := w.betaList(); got.Total != 2 || got.Signups[1].Email != "second@example.com" {
+		t.Errorf("oldest first: %+v", got)
 	}
 }
 

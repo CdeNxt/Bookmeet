@@ -113,7 +113,10 @@ export const actionLabel: Record<string, string> = {
 	account_feature: 'Feature for an account',
 	password_reset: 'Password reset',
 	invitation: 'Invitation made',
-	invitation_withdrawn: 'Invitation withdrawn'
+	invitation_withdrawn: 'Invitation withdrawn',
+	beta_stage: 'Beta signup stage',
+	beta_note: 'Beta signup note',
+	beta_deleted: 'Beta signup deleted'
 };
 
 /** A person as "Name (address)", or the name alone for someone without contact details. */
