@@ -99,7 +99,7 @@ func init() {
 		"GET /v1/personal-links", "GET /v1/personal-links/{id}/url", "DELETE /v1/personal-links/{id}",
 		"PUT /v1/personal-links/view",
 		"POST /v1/personal-links/chat", "POST /v1/personal-links/chat/tool", "GET /v1/personal-links/chat/card",
-		"GET /v1/settings/branding", "PATCH /v1/settings/branding",
+		"GET /v1/settings/branding", "PATCH /v1/settings/branding", "GET /v1/settings/branding/preview",
 		"POST /v1/settings/branding/logo", "DELETE /v1/settings/branding/logo",
 		"POST /v1/settings/branding/banner", "DELETE /v1/settings/branding/banner",
 		"POST /v1/event-types", "GET /v1/event-types", "GET /v1/event-types/{slug}",

@@ -15,6 +15,7 @@
 	import { createAsyncFlag } from '$lib/async-action.svelte';
 	import type CropperType from 'cropperjs';
 	import ProNote from '$lib/components/settings/ProNote.svelte';
+	import WelcomeEditor from '$lib/components/settings/WelcomeEditor.svelte';
 	import { type BillingView, canUpgrade } from '$lib/billing';
 
 	type Branding = {
@@ -53,12 +54,6 @@
 	let glassTint = $state(50);
     let publicCopy = $state<Record<string,string>>({});
     let defaultPublicCopy = $state<Record<string,string>>({});
-    const copyGroups = [
-        {name:'Header', fields:[{key:'nav_note',label:'Header note'}]},
-        {name:'Booking page', fields:[{key:'booking_eyebrow',label:'Booking eyebrow'},{key:'booking_title',label:'Booking headline'},{key:'booking_subtitle',label:'Booking message'},{key:'ai_button',label:'AI button label'}]},
-        {name:'Manage page', fields:[{key:'manage_eyebrow',label:'Manage eyebrow'},{key:'manage_title',label:'Manage headline'},{key:'manage_subtitle',label:'Manage message'}]},
-        {name:'Meeting directory', fields:[{key:'directory_eyebrow',label:'Directory eyebrow'},{key:'directory_title',label:'Directory headline'},{key:'directory_subtitle',label:'Directory message'}]}
-    ];
     let bookingEffect = $state('both');
     let cancelEffect = $state('sad');
     let businessName = $state('');
@@ -249,7 +244,7 @@
 {:else if loadingFlag.active}
 	<p class="py-8 text-sm text-muted-foreground">Loading…</p>
 {:else}
-	<div class="max-w-2xl space-y-6">
+	<div class="max-w-4xl space-y-6">
 		<div class="rounded-lg border bg-card p-4 sm:p-6">
 			<h2 class="text-sm font-semibold">Branding</h2>
 			<p class="mt-0.5 text-xs text-muted-foreground">
@@ -417,20 +412,8 @@
         </div>
         <div class="rounded-lg border bg-card p-4 sm:p-6">
             <h2 class="text-sm font-semibold">A personal welcome</h2>
-            <p class="mt-1 text-xs text-muted-foreground">Speak directly to the person booking with you. All copy below is plain text. Leave an eyebrow, message, or header note blank to hide it. Save applies your copy to every public page in this workspace.</p>
-            {#each copyGroups as group}
-                <details class="mt-4 rounded-md border p-4" open={group.name === 'Booking page' || group.name === 'Manage page'}>
-                    <summary class="cursor-pointer text-sm font-medium">{group.name}</summary>
-                    <div class="mt-4 space-y-4">
-                        {#each group.fields as field}
-                            <div class="space-y-1.5">
-                                <Label for={'copy-' + field.key}>{field.label}</Label>
-                                <Input id={'copy-' + field.key} bind:value={publicCopy[field.key]} maxlength={500} />
-                            </div>
-                        {/each}
-                    </div>
-                </details>
-            {/each}
+            <p class="mt-1 mb-4 text-xs text-muted-foreground">Speak directly to the person booking with you, on any plan. Plain text; leave a field blank to hide it. The preview shows your changes before you save.</p>
+            <WelcomeEditor bind:publicCopy defaults={defaultPublicCopy} />
             <Button type="button" variant="outline" size="sm" class="mt-4" onclick={() => { publicCopy = { ...defaultPublicCopy }; }}>Use the friendly defaults</Button>
             <p class="mt-2 text-xs text-muted-foreground">This resets the text above. Save to publish it. The calendar and reschedule/cancel controls handle the actions directly; redundant jump buttons are omitted.</p>
         </div>

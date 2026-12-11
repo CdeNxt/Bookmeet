@@ -100,6 +100,7 @@ func (h *Handler) loadBranding(ctx context.Context) brandingSettings {
 	if !h.ProLooks(ctx) {
 		b = b.FreeLooks()
 	}
+	applyPreviewCopy(ctx, &b) // the welcome preview's unsaved text (step 6); a no-op elsewhere
 	return b
 }
 

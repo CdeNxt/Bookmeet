@@ -390,7 +390,7 @@ html[data-bm-theme="light"] .bm-ver{color:#00000070}
   {
    header.classList.add('bm-nav');
    const controls=document.createElement('div');controls.className='bm-nav-controls';
-   if(text('nav_note')){const note=document.createElement('span');note.className='bm-nav-note';note.textContent=text('nav_note');controls.append(note)}
+   if(text('nav_note')){const note=document.createElement('span');note.className='bm-nav-note';note.dataset.copyKey='nav_note';note.textContent=text('nav_note');controls.append(note)}
    const label=document.createElement('label');label.className='bm-theme-control';
    const select=document.createElement('select');select.setAttribute('aria-label','Appearance');
    for(const [value,name] of [['auto','Auto'],['light','Light'],['dark','Dark']]){const option=document.createElement('option');option.value=value;option.textContent=name;select.append(option)}
@@ -401,15 +401,15 @@ html[data-bm-theme="light"] .bm-ver{color:#00000070}
    select.addEventListener('change',()=>{window.BookMeetTheme.set(select.value);icon.innerHTML=icons[select.value]});label.append(icon,select,chevron);controls.append(label);header.append(controls);
   }
   const manage=location.pathname.startsWith('/manage/'),directory=!!document.querySelector('.dir-card');
-  const kind=manage?'manage':directory?'directory':'booking';
+  const kind=document.querySelector('meta[name="bookmeet-page"]')?.content||(manage?'manage':directory?'directory':'booking');
   const hero=document.createElement('section');hero.className='bm-hero';hero.setAttribute('aria-label','Welcome');
   for(const [tag,field,className] of [['p','eyebrow','bm-eyebrow'],['h2','title',''],['p','subtitle','bm-intro']]){
    const value=text(kind+'_'+field);if(!value)continue;
-   const element=document.createElement(tag);element.className=className;element.textContent=value;hero.append(element);
+   const element=document.createElement(tag);element.className=className;element.dataset.copyKey=kind+'_'+field;element.textContent=value;hero.append(element);
   }
   const actions=document.createElement('div');actions.className='bm-actions';hero.append(actions);card.before(hero);
   const inline=document.getElementById('asst-open-inline');
-  if(inline){const ai=document.createElement('button');ai.type='button';ai.textContent=text('ai_button')||'Find a time with AI';ai.addEventListener('click',()=>inline.click());actions.append(ai);inline.childNodes.forEach(n=>{if(n.nodeType===3&&n.textContent.trim())n.textContent=' '+ai.textContent+' '})}
+  if(inline){const ai=document.createElement('button');ai.type='button';ai.dataset.copyKey='ai_button';ai.textContent=text('ai_button')||'Find a time with AI';ai.addEventListener('click',()=>inline.click());actions.append(ai);inline.childNodes.forEach(n=>{if(n.nodeType===3&&n.textContent.trim())n.textContent=' '+ai.textContent+' '})}
   const canvas=document.createElement('canvas');canvas.id='bm-field';canvas.setAttribute('aria-hidden','true');document.body.prepend(canvas);
   const ctx=canvas.getContext('2d');if(!ctx)return;
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');

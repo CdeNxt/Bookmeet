@@ -11,6 +11,15 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ## [Unreleased]
 
+## [Bookmeet 1.66.0] - 2026-12-10
+
+### Added
+- **A personal welcome, with a preview.** Settings → Booking page: pick Booking, Manage or
+  Directory and edit its welcome text beside a phone-sized preview of the real page, drawn
+  by the server with the unsaved text in a sandboxed frame. Focusing a field outlines its
+  spot; tapping a spot jumps to its field; a blank field is hidden. Nothing is saved until
+  Save. The preview follows the plan rules, as the public page does.
+
 ## [Bookmeet 1.65.0] - 2026-12-10
 
 ### Changed

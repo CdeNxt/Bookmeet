@@ -169,6 +169,12 @@ func TestProofLab(t *testing.T) {
 			fmt.Fprintf(rw, "%s: %d, on %v\n", flag, rec.Code, on)
 		}
 	})
+	// Chat on account 2's booking page (step 6's AI button label shows only then).
+	app.HandleFunc("/prooflab/chat", func(rw http.ResponseWriter, r *http.Request) {
+		on := r.URL.Query().Get("on") == "1"
+		rec := w.console("PUT", "/v1/console/flags", map[string]any{"organisation": two.id, "flag": "book_by_chat", "on": on})
+		fmt.Fprintf(rw, "book_by_chat: %d, on %v\n", rec.Code, on)
+	})
 	// BookMeet's switch for account 2's assistant (a hosted account has none of its own).
 	app.HandleFunc("/prooflab/assistant", func(rw http.ResponseWriter, r *http.Request) {
 		on := r.URL.Query().Get("on") == "1"
