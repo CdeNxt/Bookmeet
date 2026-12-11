@@ -119,6 +119,33 @@ func TestWelcomePreview_whoMayOpenItAndWhoMayFrameIt(t *testing.T) {
 	}
 }
 
+// A preview is not a visit and does nothing (round 1): no tracking or custom head code in
+// it, and before any of the page's scripts a guard refuses every request that is not a read.
+func TestWelcomePreview_noTrackingAndSendsNothing(t *testing.T) {
+	w := newWorld(t)
+	// The operator's organisation: only it may put scripts on its pages (scriptsRefused).
+	two := w.tenants[1]
+	w.exec(two.id, `UPDATE server_settings SET head_html = '<script>window.TRACKED_HEAD=1</script>', gtm_container_id = 'GTM-PREVIEW', ga4_measurement_id = 'G-PREVIEW1', datalayer_enabled = 1 WHERE id = 1`)
+
+	if pub := w.do("GET", "/book/"+two.slug, nil, nil).Body.String(); !strings.Contains(pub, "TRACKED_HEAD") || !strings.Contains(pub, "GTM-PREVIEW") {
+		t.Fatal("the public page should carry the account's tracking (else this test proves nothing)")
+	}
+	for _, page := range []string{"booking", "manage", "directory"} {
+		w.exec(two.id, `UPDATE users SET handle = ? WHERE id = ?`, two.handle, two.userID)
+		body := w.do("GET", previewPath(page, nil), nil, asSession(two.session)).Body.String()
+		for _, tracked := range []string{"TRACKED_HEAD", "GTM-PREVIEW", "G-PREVIEW1", "googletagmanager", "dataLayer"} {
+			if strings.Contains(body, tracked) {
+				t.Errorf("%s preview carries tracking: %s", page, tracked)
+			}
+		}
+		guard := strings.Index(body, "preview: nothing is sent")
+		first := strings.Index(body, "<script")
+		if guard < 0 || strings.Index(body[first:], "preview: nothing is sent") < 0 || strings.LastIndex(body[:guard], "<script") != first {
+			t.Errorf("%s preview: the send guard is not the first script", page)
+		}
+	}
+}
+
 // The preview follows the plan rules: a Free account's stored Pro looks don't show in it,
 // and it gets the bigger "Powered by BookMeet", as its guests do.
 func TestWelcomePreview_followsThePlan(t *testing.T) {

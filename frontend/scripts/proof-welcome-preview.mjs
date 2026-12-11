@@ -64,6 +64,26 @@ async function waitPreview(page, key, text) {
 		.waitFor({ timeout: 10000, state: key === 'nav_note' ? 'attached' : 'visible' });
 }
 
+// With the keyboard up a phone shows about the top half of the screen. The field being typed
+// in and its outlined spot in the preview must both be in it. The header note has no spot on
+// a phone (phones hide it); the preview shows a note saying so instead.
+const HALF = phone.viewport.height / 2;
+async function bothInUpperHalf(page, key, what) {
+	const field = await page.locator(`[data-field="${key}"]`).boundingBox();
+	const frameBox = await page.locator('[data-testid="welcome-preview"]').boundingBox();
+	const bar = await page.locator('[data-topbar]').boundingBox();
+	check(!!frameBox && !!bar && frameBox.y >= bar.y + bar.height - 1, `phone, ${what}: the preview is not under the app's top bar (preview top ${frameBox?.y.toFixed(0)}, bar bottom ${bar ? (bar.y + bar.height).toFixed(0) : '?'})`);
+	check(!!field && field.y >= 0 && field.y + field.height <= HALF, `phone, ${what}: the field is in the upper half (top ${field?.y.toFixed(0)}, bottom ${(field ? field.y + field.height : 0).toFixed(0)}, half ${HALF})`);
+	if (key === 'nav_note') {
+		const tip = await frameOf(page).locator('#bm-preview-tip').boundingBox();
+		check(!!tip && tip.y >= 0 && tip.y + tip.height <= HALF, `phone, ${what}: the preview says phones don't show it, in the upper half`);
+		return;
+	}
+	const spot = await frameOf(page).locator(`[data-copy-key="${key}"]`).boundingBox();
+	const inFrame = !!spot && !!frameBox && spot.y >= frameBox.y - 1 && spot.y + spot.height <= frameBox.y + frameBox.height + 1;
+	check(inFrame && spot.y >= 0 && spot.y + spot.height <= HALF, `phone, ${what}: the outlined spot is in view in the preview, in the upper half (top ${spot?.y.toFixed(0)})`);
+}
+
 for (const [size, opts] of [['laptop', laptop], ['phone', phone]]) {
 	const ctx = await browser.newContext(opts);
 	const page = await ctx.newPage();
@@ -90,8 +110,9 @@ for (const [size, opts] of [['laptop', laptop], ['phone', phone]]) {
 			const lit = await frameOf(page).locator(`[data-copy-key="${key}"].bm-preview-on`).count();
 			check(lit === 1, `${size}, ${pg}: focusing ${key} outlines its spot`);
 			if (size === 'phone') {
-				await input.scrollIntoViewIfNeeded();
-				await page.locator('[data-testid="welcome-preview"]').scrollIntoViewIfNeeded();
+				// Nothing scrolled by hand: what the page does by itself on focus is what's checked.
+				await page.waitForTimeout(900);
+				await bothInUpperHalf(page, key, `${pg}: typing in ${key}`);
 				await page.screenshot({ path: join(out, `field-${pg}-${key}-phone.png`), fullPage: false });
 			}
 		}
@@ -103,6 +124,10 @@ for (const [size, opts] of [['laptop', laptop], ['phone', phone]]) {
 		await page.waitForTimeout(300);
 		const focusedId = await page.evaluate(() => document.activeElement?.id);
 		check(focusedId === 'copy-' + target, `${size}, ${pg}: tapping the ${target} spot jumps to its field (${focusedId})`);
+		if (size === 'phone') {
+			await page.waitForTimeout(900);
+			await bothInUpperHalf(page, target, `${pg}: after tapping the ${target} spot`);
+		}
 	}
 
 	// Nothing written until Save.
@@ -178,6 +203,20 @@ await lab('/prooflab/chat?on=1');
 	await ctx.close();
 }
 await lab('/prooflab/chat?on=0');
+
+// The preview sends nothing: a booking (or any write) from inside it is refused.
+{
+	const ctx = await browser.newContext(laptop);
+	const page = await ctx.newPage();
+	await page.goto(APP + '/admin/settings/booking-page');
+	await frameOf(page).locator('[data-copy-key]').first().waitFor({ state: 'attached', timeout: 10000 });
+	const frame = page.frames().find((f) => f.url().includes('/v1/settings/branding/preview'));
+	const result = await frame.evaluate(async () => {
+		try { await fetch('/v1/bookings', { method: 'POST', body: '{}' }); return 'sent'; } catch (e) { return String(e.message); }
+	});
+	check(result.includes('nothing is sent'), `the preview refuses to send a booking (${result})`);
+	await ctx.close();
+}
 
 // Signed out, the preview is refused (straight to the server, with no session).
 {

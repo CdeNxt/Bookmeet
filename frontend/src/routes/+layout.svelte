@@ -396,7 +396,7 @@
 		<main class="min-w-0 flex-1 overflow-y-auto bg-background">
 			<!-- On a phone this row is the top bar: it stays put while the page scrolls and
 			     holds the menu button. From `md` up it is only the booking link, as before. -->
-			<div class="sticky top-0 z-30 border-b border-border bg-background/90 backdrop-blur md:static md:z-auto md:border-0 md:bg-transparent md:backdrop-blur-none">
+			<div data-topbar class="sticky top-0 z-30 border-b border-border bg-background/90 backdrop-blur md:static md:z-auto md:border-0 md:bg-transparent md:backdrop-blur-none">
 				<div class="mx-auto flex max-w-4xl items-center justify-between gap-3 px-3 py-2 md:justify-end md:px-8 md:pb-0 md:pt-4">
 					<Button
 						variant="ghost"

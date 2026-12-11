@@ -34,6 +34,12 @@ func withPreviewCopy(ctx context.Context, c map[string]string) context.Context {
 	return context.WithValue(ctx, previewCopyKey{}, c)
 }
 
+// isPreview reports whether this request draws the welcome preview.
+func isPreview(ctx context.Context) bool {
+	_, ok := ctx.Value(previewCopyKey{}).(map[string]string)
+	return ok
+}
+
 // applyPreviewCopy overlays the unsaved welcome text, if this request is a preview.
 func applyPreviewCopy(ctx context.Context, b *branding.Settings) {
 	c, ok := ctx.Value(previewCopyKey{}).(map[string]string)
@@ -131,6 +137,11 @@ func (h *Handler) WelcomePreview(w http.ResponseWriter, r *http.Request) {
 	// The page says which page it is (the skin tells pages apart by address, and this one
 	// is the preview's) and that it is not for search engines.
 	html = strings.Replace(html, "</head>", `<meta name="bookmeet-page" content="`+page+`"><meta name="robots" content="noindex">`+"\n</head>", 1)
+	// Before any of the page's own scripts: the preview only shows, it never books, moves or
+	// cancels anything.
+	if i := strings.Index(html, "<head>"); i >= 0 {
+		html = html[:i+len("<head>")] + previewGuard + html[i+len("<head>"):]
+	}
 	html = strings.Replace(html, "</body>", previewScript+"\n</body>", 1)
 
 	for k, v := range pw.header {
@@ -196,6 +207,16 @@ func (h *Handler) previewMissing(w http.ResponseWriter, why string) {
 		strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;").Replace(why) + `</p></body>`))
 }
 
+// previewGuard runs first in the frame: any request that is not a plain read is refused, so
+// nothing done inside a preview reaches the account (no booking, no move, no cancel). The
+// frame's sandbox already blocks form submission and top navigation.
+const previewGuard = `<script>(function(){
+ var no=function(){return Promise.reject(new Error('preview: nothing is sent'))};
+ var f=window.fetch;window.fetch=function(u,o){var m=((o&&o.method)||(u&&u.method)||'GET').toUpperCase();return m==='GET'||m==='HEAD'?f.apply(this,arguments):no()};
+ var open=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m){if(String(m).toUpperCase()!=='GET')throw new Error('preview: nothing is sent');return open.apply(this,arguments)};
+ if(navigator.sendBeacon)navigator.sendBeacon=function(){return false};
+})();</script>`
+
 // previewScript runs inside the sandboxed frame. It tells Settings which welcome spots are
 // on the page, outlines the one whose field has focus, and reports a tap on a spot so
 // Settings can jump to its field. It talks only to the page that framed it.
@@ -210,7 +231,13 @@ const previewScript = `<style>[data-copy-key]{cursor:pointer;transition:outline-
   if(e.source!==window.parent||!e.data||e.data.type!=='bm-highlight')return;
   document.querySelectorAll('.bm-preview-on').forEach(function(x){x.classList.remove('bm-preview-on')});
   var el=e.data.key&&document.querySelector('[data-copy-key="'+String(e.data.key).replace(/[^a-z_]/g,'')+'"]');
-  if(el){el.classList.add('bm-preview-on');el.scrollIntoView({block:'center',behavior:'smooth'})}
+  var tip=document.getElementById('bm-preview-tip');if(tip)tip.remove();
+  if(!el)return;
+  el.classList.add('bm-preview-on');
+  // A spot this screen size doesn't show (the header note on a phone): say so, at the top.
+  if(!el.getClientRects().length){tip=document.createElement('div');tip.id='bm-preview-tip';tip.textContent='Not shown on phones. Tablets and computers show it in the header.';tip.setAttribute('style','position:fixed;left:8px;right:8px;top:8px;z-index:9999;padding:8px 10px;border-radius:8px;background:#fef3c7;color:#78350f;font:500 13px/1.4 system-ui');document.body.appendChild(tip);window.scrollTo({top:0,behavior:'smooth'});return}
+  // Scroll the frame's own page only: scrollIntoView would move the settings page too.
+  var r=el.getBoundingClientRect();window.scrollTo({top:Math.max(0,window.scrollY+r.top-(innerHeight-r.height)/2),behavior:'smooth'})
  });
  document.addEventListener('click',function(e){
   var el=e.target.closest&&e.target.closest('[data-copy-key]');

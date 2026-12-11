@@ -73,9 +73,46 @@
 			if (focused) highlight(focused);
 		} else if (e.data.type === 'bm-preview-pick' && typeof e.data.key === 'string') {
 			const input = document.getElementById('copy-' + e.data.key) as HTMLInputElement | null;
-			input?.focus();
-			input?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+			if (!input) return;
+			input.focus({ preventScroll: true });
+			keepInView(input);
 		}
+	}
+
+	// On a phone the preview sits at the top of the screen (sticky, short) and the field being
+	// typed in goes just under it, so both stay in the upper half the keyboard leaves free.
+	// On a laptop the two sit side by side and nothing needs moving.
+	let previewBox = $state<HTMLDivElement | undefined>();
+	// The app's own bar sticks to the top on a phone; the preview sticks just below it.
+	let barHeight = $state(0);
+	onMount(() => {
+		const bar = document.querySelector('[data-topbar]') as HTMLElement | null;
+		const measure = () => (barHeight = bar && getComputedStyle(bar).position === 'sticky' ? bar.offsetHeight : 0);
+		measure();
+		addEventListener('resize', measure);
+		return () => removeEventListener('resize', measure);
+	});
+	const narrow = () => matchMedia('(max-width: 1023px)').matches;
+	function scroller(el: HTMLElement): HTMLElement | null {
+		for (let p = el.parentElement; p; p = p.parentElement) {
+			const s = getComputedStyle(p).overflowY;
+			if ((s === 'auto' || s === 'scroll') && p.scrollHeight > p.clientHeight) return p;
+		}
+		return document.scrollingElement as HTMLElement | null;
+	}
+	function keepInView(input: HTMLElement) {
+		if (!narrow() || !previewBox) return;
+		// After the browser's own focus scroll (and the keyboard) have had their turn.
+		setTimeout(() => {
+			const box = input.closest('[data-field]') as HTMLElement | null;
+			const s = box && scroller(box);
+			if (!box || !previewBox || !s) return;
+			// Where the preview will be once it has stuck to the top of the scrolling area (it
+			// may not have yet: before that, it scrolls along with the field).
+			const top = s === document.scrollingElement ? 0 : s.getBoundingClientRect().top;
+			const stuckBottom = top + barHeight + previewBox.offsetHeight;
+			s.scrollBy({ top: box.getBoundingClientRect().top - (stuckBottom + 12) });
+		}, 60);
 	}
 	onMount(() => {
 		addEventListener('message', onMessage);
@@ -97,8 +134,8 @@
 		{/each}
 	</div>
 
-	<div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
-		<div class="space-y-4">
+	<div class="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-6">
+		<div class="order-2 space-y-4 lg:order-none">
 			{#each fields as field (field.key)}
 				<div class="space-y-1.5" data-field={field.key}>
 					<div class="flex items-baseline justify-between gap-2">
@@ -112,9 +149,10 @@
 						bind:value={publicCopy[field.key]}
 						maxlength={500}
 						placeholder={defaults[field.key] ?? ''}
-						onfocus={() => {
+						onfocus={(e) => {
 							focused = field.key;
 							highlight(field.key);
+							keepInView(e.currentTarget as HTMLElement);
 						}}
 						onblur={() => {
 							focused = '';
@@ -132,9 +170,14 @@
 			</p>
 		</div>
 
-		<div class="mx-auto w-full max-w-[340px]">
+		<div
+			bind:this={previewBox}
+			data-testid="welcome-preview-box"
+			style="--bar: {barHeight}px"
+			class="sticky top-[var(--bar)] z-10 order-1 -mx-1 bg-card px-1 pb-2 pt-1 lg:static lg:order-none lg:mx-auto lg:w-full lg:max-w-[340px] lg:p-0"
+		>
 			<p class="mb-2 text-xs font-medium text-muted-foreground">Preview, as a guest sees it on a phone. Tap a part to edit it.</p>
-			<div class="overflow-hidden rounded-[28px] border-[6px] border-foreground/80 bg-background shadow-sm">
+			<div class="mx-auto max-w-[340px] overflow-hidden rounded-[20px] border-[5px] border-foreground/80 bg-background shadow-sm lg:rounded-[28px] lg:border-[6px]">
 				{#if src}
 					<iframe
 						bind:this={frame}
@@ -143,7 +186,7 @@
 						sandbox="allow-scripts"
 						referrerpolicy="no-referrer"
 						data-testid="welcome-preview"
-						class="block h-[600px] w-full"
+						class="block h-[210px] w-full lg:h-[600px]"
 					></iframe>
 				{/if}
 			</div>

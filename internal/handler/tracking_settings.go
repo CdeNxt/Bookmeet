@@ -65,7 +65,8 @@ func (t trackingSettings) nativeTagActive() bool {
 // page's address with every hit, and custom head HTML can read it, so either would hand the
 // link or the cancel-and-reschedule key to a third party. (Review note 17.3.)
 func (h *Handler) trackingForPage(ctx context.Context, secretAddress bool) trackingSettings {
-	if secretAddress {
+	// The welcome preview (step 6) is not a visit: no tracking or custom head code in it.
+	if secretAddress || isPreview(ctx) {
 		return trackingSettings{}
 	}
 	return h.loadTrackingSettings(ctx)
