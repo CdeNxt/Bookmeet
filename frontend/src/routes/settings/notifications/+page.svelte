@@ -2,6 +2,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { base } from '$app/paths';
+	import { goto } from '$app/navigation';
+	import { page } from '$app/stores';
 	import { api, type User, type AssistantSettings } from '$lib/api';
 	import { currentUser } from '$lib/stores';
 	import { Button } from '$lib/components/ui/button';
@@ -48,6 +50,11 @@
 	}
 
 	onMount(() => {
+		// A Gmail sign-in that set out before step 5b comes back here; its card is in Connected apps.
+		if ($page.url.searchParams.has('gmail')) {
+			goto(`${base}/settings/apps${$page.url.search}`, { replaceState: true });
+			return;
+		}
 		api.get<{ available: boolean }>('/v1/gmail/status').then((g) => (gmailAvailable = !!g.available)).catch(() => {});
 	});
 

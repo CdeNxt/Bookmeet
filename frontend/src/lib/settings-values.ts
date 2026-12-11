@@ -8,6 +8,19 @@ import type { SettingsItem, SettingsState } from '$lib/settings-nav';
 
 type Me = { name?: string; iana_timezone?: string };
 
+/** What tracking is on, in a few words: "Google Analytics, Tag Manager", or "Off". */
+export function trackingValue(t: { ga4_measurement_id?: string; gtm_container_id?: string; datalayer_enabled?: boolean; head_html?: string }): string {
+	const on = [
+		t.ga4_measurement_id?.trim() ? 'Google Analytics' : '',
+		t.gtm_container_id?.trim() ? 'Tag Manager' : '',
+		t.datalayer_enabled ? 'data layer' : '',
+		t.head_html?.trim() ? 'own code' : ''
+	].filter(Boolean);
+	if (!on.length) return 'Off';
+	const s = on.join(', ');
+	return s[0].toUpperCase() + s.slice(1);
+}
+
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 async function get<T>(path: string): Promise<T | null> {
@@ -58,6 +71,12 @@ export async function loadSettingsValues(items: SettingsItem[], who: Me | null, 
 	if (want.has('booking-page')) {
 		jobs.push(get<{ business_name?: string }>('/v1/settings/branding').then((b) => {
 			if (b) out['booking-page'] = b.business_name?.trim() || 'No name set';
+		}));
+	}
+	if (want.has('tracking')) {
+		type Tracking = { ga4_measurement_id?: string; gtm_container_id?: string; datalayer_enabled?: boolean; head_html?: string };
+		jobs.push(get<Tracking>('/v1/settings/tracking').then((t) => {
+			if (t) out.tracking = trackingValue(t);
 		}));
 	}
 	if (want.has('assistant') && assistant) {

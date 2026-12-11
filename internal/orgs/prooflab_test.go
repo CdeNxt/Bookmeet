@@ -37,6 +37,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/calnode/calnode/internal/config"
 	"github.com/calnode/calnode/internal/i18n"
 	"github.com/calnode/calnode/internal/mailer"
 )
@@ -77,7 +78,13 @@ func TestProofLab(t *testing.T) {
 	t.Setenv("BOOKMEET_BILLING_STRIPE_PRICE_PRO_MONTHLY", testPriceMonthly)
 	t.Setenv("BOOKMEET_BILLING_STRIPE_PRICE_PRO_YEARLY", testPriceYearly)
 	t.Setenv("BOOKMEET_BILLING_STRIPE_WEBHOOK_SECRET", testWebhookKey)
-	w, one, two := consoleWorld(t)
+	// BookMeet's own Google and Zoom apps, so Connected apps can show Zoom and Gmail (5b).
+	w := newWorldWith(t, func(c *config.Config) {
+		c.GoogleClientID, c.GoogleClientSecret = "lab-google-client", "lab-google-secret"
+		c.ZoomClientID, c.ZoomClientSecret = "lab-zoom-client", "lab-zoom-secret"
+	})
+	w.openConsole()
+	one, two := w.tenants[1], w.tenants[2]
 	w.setPlan(two.id, "")
 	// Who the app is signed in as (step 5b walks the settings as each): account 2's owner (a
 	// hosted customer), the operator's owner, or a member of the operator's organisation.
@@ -147,6 +154,14 @@ func TestProofLab(t *testing.T) {
 			return
 		}
 		fmt.Fprintf(rw, "signed in as %s\n", r.URL.Query().Get("who"))
+	})
+	// Zoom and Send from my Gmail switched on (or off) for account 2, as the operator would.
+	app.HandleFunc("/prooflab/apps", func(rw http.ResponseWriter, r *http.Request) {
+		on := r.URL.Query().Get("on") == "1"
+		for _, flag := range []string{"zoom", "send_from_gmail"} {
+			rec := w.console("PUT", "/v1/console/flags", map[string]any{"organisation": two.id, "flag": flag, "on": on})
+			fmt.Fprintf(rw, "%s: %d, on %v\n", flag, rec.Code, on)
+		}
 	})
 	// BookMeet's switch for account 2's assistant (a hosted account has none of its own).
 	app.HandleFunc("/prooflab/assistant", func(rw http.ResponseWriter, r *http.Request) {

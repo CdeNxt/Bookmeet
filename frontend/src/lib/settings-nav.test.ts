@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { render, cleanup } from 'vitest-browser-svelte';
 import SettingsList from '$lib/components/settings/SettingsList.svelte';
 import { SETTINGS, MOVED, visibleSettings } from './settings-nav';
+import { trackingValue } from './settings-values';
 
 afterEach(cleanup);
 
@@ -25,6 +26,15 @@ describe('the sections', () => {
 		for (const to of Object.values(MOVED)) {
 			expect(SETTINGS.map((i) => `/settings/${i.path}`)).toContain(to);
 		}
+	});
+});
+
+describe('row values', () => {
+	it('Tracking says what is on, or Off', () => {
+		expect(trackingValue({})).toBe('Off');
+		expect(trackingValue({ ga4_measurement_id: ' ', head_html: '' })).toBe('Off');
+		expect(trackingValue({ ga4_measurement_id: 'G-1', gtm_container_id: 'GTM-1' })).toBe('Google Analytics, Tag Manager');
+		expect(trackingValue({ datalayer_enabled: true, head_html: '<script>' })).toBe('Data layer, own code');
 	});
 });
 

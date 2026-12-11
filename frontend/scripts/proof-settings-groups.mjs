@@ -141,6 +141,7 @@ for (const [size, opts] of [['phone', phone], ['laptop', laptop]]) {
 		['/admin/calendar?limit=calendars', '/admin/settings/calendars?limit=calendars'],
 		['/admin/calendar?zoom=connected', '/admin/settings/apps?zoom=connected'],
 		['/admin/connections', '/admin/settings/apps'],
+		['/admin/settings/notifications?gmail=connected', '/admin/settings/apps?gmail=connected'],
 		['/admin/settings/branding', '/admin/settings/booking-page'],
 		['/admin/settings/profile', '/admin/settings/profile'],
 		['/admin/settings/notifications', '/admin/settings/notifications']
@@ -167,7 +168,33 @@ await lab('/prooflab/telegram?state=connect');
 	await ctx.close();
 }
 
-// 4. Screenshots, light and dark, phone and laptop.
+// 4. Zoom and Send from my Gmail, switched on for the account, show in Connected apps; off, they don't.
+{
+	const ctx = await browser.newContext(laptop);
+	const page = await ctx.newPage();
+	await lab('/prooflab/apps?on=0');
+	await page.goto(APP + '/admin/settings/apps');
+	await settle(page);
+	check((await page.locator('[data-testid="apps-zoom"]').count()) === 0, 'apps off: no Zoom card');
+	check((await page.locator('[data-testid="apps-gmail"]').count()) === 0, 'apps off: no Gmail card');
+	await lab('/prooflab/apps?on=1');
+	await page.reload();
+	await settle(page);
+	check(await page.locator('[data-testid="apps-zoom"]').isVisible(), 'apps on: the Zoom card shows, with Connect');
+	check(await page.locator('[data-testid="apps-gmail"]').isVisible(), 'apps on: the Gmail card shows, with Connect Gmail');
+	// Every row of the list shows a value, not its description, where one is known.
+	const p = await browser.newContext(phone);
+	const pp = await p.newPage();
+	await pp.goto(APP + '/admin/settings');
+	await pp.locator('[data-testid="settings-list"]').waitFor();
+	await settle(pp);
+	const tracking = (await pp.locator('[data-testid="settings-value-tracking"]').innerText()).trim();
+	check(tracking === 'Off', `Tracking row shows its value ("${tracking}")`);
+	await p.close();
+	await ctx.close();
+}
+
+// 5. Screenshots, light and dark, phone and laptop.
 const shots = [
 	['01-list-hosted-free', '/admin/settings', 'hosted', 'phone'],
 	['02-list-operator', '/admin/settings', 'operator', 'phone'],
@@ -178,7 +205,8 @@ const shots = [
 	['07-assistant-hosted', '/admin/settings/assistant', 'hosted', 'both'],
 	['08-assistant-operator', '/admin/settings/assistant', 'operator', 'both'],
 	['09-notifications-telegram-prompt', '/admin/settings/notifications', 'hosted', 'both'],
-	['10-ai-model-operator', '/admin/settings/ai', 'operator', 'laptop']
+	['10-ai-model-operator', '/admin/settings/ai', 'operator', 'laptop'],
+	['11-connected-apps-zoom-gmail-telegram', '/admin/settings/apps', 'hosted', 'both']
 ];
 for (const theme of ['light', 'dark']) {
 	for (const [size, opts] of [['phone', phone], ['laptop', laptop]]) {

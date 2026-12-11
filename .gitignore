@@ -81,3 +81,6 @@ __pycache__/
 
 # Scratch files the OpenClaw agent runner writes into the checkout it works in.
 /.openclaw/
+
+# Review screenshots belong in the vault's proof/ folder, not in the product.
+/proof/
