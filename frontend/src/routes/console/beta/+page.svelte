@@ -272,7 +272,7 @@
 						<span class="shrink-0 rounded-full px-2 py-0.5 text-xs font-medium {stageTone[s.stage]}">{stageWord[s.stage]}</span>
 					</div>
 					<p class="mt-1 text-xs text-muted-foreground">
-						Signed up: {when(s.created_at)}{#if s.stage_at}<span> · {stageWord[s.stage]} since: {when(s.stage_at)}</span>{/if}
+						Signed up: {when(s.created_at)}{#if s.stage_at}{' · '}{stageWord[s.stage]} since: {when(s.stage_at)}{/if}
 					</p>
 					<p class="mt-1 break-words text-xs text-muted-foreground">
 						AI assistants: {s.ai.length ? s.ai.join(', ') : 'not said'} · Scheduling now: {s.current_tool || 'not said'}
