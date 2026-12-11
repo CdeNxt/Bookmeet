@@ -195,6 +195,8 @@ func TestPublicSite_homepage(t *testing.T) {
 		`<form class="beta-form" id="beta-form" method="post" action="/beta">`,
 		`name="hp_extra"`, `name="t" value="`,
 		`<meta property="og:image" content="https://bookmeet.date/og-card.png">`,
+		`<meta property="og:title" content="BookMeet: Stop showing everyone every free hour.">`,
+		`<meta name="twitter:title" content="BookMeet: Stop showing everyone every free hour.">`,
 		`"price":"12"`, `"email":"support@bookmeet.date"`,
 		"bookmeet.date/u/alexmorgan",
 	} {
@@ -209,6 +211,17 @@ func TestPublicSite_homepage(t *testing.T) {
 	}
 	if strings.Contains(words, "You're on the list") {
 		t.Error("the homepage confirms a signup nobody sent")
+	}
+}
+
+// A finger that lands on a demo to scroll the page once paused it: the hero chat stopped short
+// of its first card on a phone (1.58.1). Only a click or keyboard focus may hold a demo.
+func TestPublicSite_scrollingNeverPausesADemo(t *testing.T) {
+	_, body := siteGet(t, "/")
+	for _, listener := range []string{"pointerdown", "pointerup", "touchstart", "touchmove", "touchend", "mousedown"} {
+		if strings.Contains(body, listener) {
+			t.Errorf("the homepage listens for %s, which a scrolling finger sets off", listener)
+		}
 	}
 }
 

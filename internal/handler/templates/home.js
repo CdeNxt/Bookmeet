@@ -7,10 +7,11 @@
  function stage(el,speed=1,need=0){
   let waiters=[],tickers=[],raf=0,t=0,last=0,seen=!('IntersectionObserver' in window),alive=false;
   function frame(now){raf=0;if(!alive||!seen||document.hidden){last=0;return}
+   // The next frame is asked for first, so a callback that throws can't stop the clock.
+   raf=requestAnimationFrame(frame);
    const dt=(last?Math.min(64,Math.max(0,now-last)):16)*speed;last=now;t+=dt;
    tickers.forEach(f=>f(t,dt));
-   const due=waiters.filter(w=>w.at<=t);waiters=waiters.filter(w=>w.at>t);due.forEach(w=>w.go());
-   raf=requestAnimationFrame(frame)}
+   const due=waiters.filter(w=>w.at<=t);waiters=waiters.filter(w=>w.at>t);due.forEach(w=>w.go())}
   function kick(){if(!raf&&alive&&seen&&!document.hidden)raf=requestAnimationFrame(frame)}
   if('IntersectionObserver' in window)new IntersectionObserver(e=>{const x=e[e.length-1];seen=x.isIntersecting&&x.intersectionRatio>=need-.01;kick()},{threshold:need}).observe(el);
   document.addEventListener('visibilitychange',kick);
@@ -38,6 +39,8 @@
    for(let i=1;i<=text.length;i+=1){ctext.textContent=text.slice(0,i);ctext.scrollTop=ctext.scrollHeight;await clock.wait(24)}
    await clock.wait(260);send.classList.add('hit');await clock.wait(150);
    send.classList.remove('hit');composer.classList.remove('has');ctext.textContent=placeholder;ctext.scrollTop=0;add(node);await clock.wait(500)}
+  // One message failing must not end the conversation: log it and go on to the next.
+  const next=src=>step(src).catch(err=>console.error(err));
   async function step(src){const node=src.cloneNode(true);
    if(node.classList.contains('msg-user'))return say(node);
    if(node.classList.contains('msg-ai')){const d=document.createElement('div');d.className='typing-dots in';d.innerHTML='<i></i><i></i><i></i>';list.appendChild(d);await clock.wait(850);d.remove();add(node);await clock.wait(550);return}
@@ -51,9 +54,9 @@
    let sent=0;if(!played){played=true;add(first[0].cloneNode(true));sent=1}
    clock.start();await clock.wait(sent?700:300);
    for(let round=0;;round++){
-    if(round){const s=document.createElement('p');s.className='stamp';s.textContent='Thursday, 9:10 AM';await step(s)}
-    for(const n of first.slice(round?0:sent))await step(n);
-    for(const n of more)await step(n);
+    if(round){const s=document.createElement('p');s.className='stamp';s.textContent='Thursday, 9:10 AM';await next(s)}
+    for(const n of first.slice(round?0:sent))await next(n);
+    for(const n of more)await next(n);
     await clock.wait(1200)}}
   function pause(){clock.stop();composer.classList.remove('has');send.classList.remove('hit');ctext.textContent=placeholder;list.querySelectorAll('.typing-dots,.hit').forEach(n=>n.matches('.typing-dots')?n.remove():n.classList.remove('hit'));if(box.classList.contains('anim')){box.classList.add('held');feed.tabIndex=0}}
   return{play,freeze,pause};
@@ -186,8 +189,8 @@
   if(calSeen){cal.classList.add('anim');calSeen.observe(cal)}
   demos.forEach(d=>d.play());
  }
- // The demo cards answer a tap. A demo someone touches stops playing and stays as they leave
- // it; after 20 seconds of quiet the looping ones start again. Nothing is sent or booked.
+ // The demo cards answer a tap. A demo whose control someone uses stops playing and stays as
+ // they leave it; after 20 seconds of quiet the looping ones start again. Nothing is sent or booked.
  (()=>{
   const toast=document.createElement('p');toast.className='demo-toast';toast.setAttribute('role','status');toast.setAttribute('aria-live','polite');document.body.appendChild(toast);
   let gone=0;
@@ -289,7 +292,7 @@
    else if(card.querySelector(':scope>.cal'))calendar(card,false);
    if(button)button.focus({preventScroll:true})}
 
-  // ── which demo was touched ──
+  // ── which demo was used ──
   const players=[[document.getElementById('chat'),chat],[document.getElementById('voicedemo'),voice],[document.getElementById('bookdemo'),booking],[document.querySelector('#control .app'),links]];
   const idle=new Map();
   function hold(target){
@@ -302,14 +305,18 @@
      if(root.contains(on)&&on.matches(':focus-visible'))return wait();
      if(!reduced.matches)demo.play()},20000));
     wait()}}
+  // Only using a control holds a demo: a click on it, or keyboard focus. A finger that lands
+  // on a demo to scroll the page must change nothing, so don't listen for touches or presses.
   document.addEventListener('focusin',e=>{if(e.target.matches(':focus-visible'))hold(e.target)});
-  for(const[root]of players)root.addEventListener('pointerdown',e=>hold(e.target),{passive:true});
 
   document.addEventListener('click',e=>{
-   const button=e.target.closest('button[data-act]');
+   const button=e.target.closest('button');
    if(!button)return;
-   hold(button);
    const what=button.dataset.act,card=button.closest('.mcp');
+   // The booking page's own buttons carry no data-act; "Play again" must not hold what it
+   // starts, and a "demo" button changes nothing, so the demo plays on.
+   if(what?what!=='demo':button.closest('#bookdemo'))hold(button);
+   if(!what)return;
    if(what==='create')create(card,button);
    else if(what==='show-cal'){const wrap=holder(card),open=wrap.hidden;calendar(card,open);say(open?'Calendar shown.':'Calendar hidden.');
     const feed=card.closest('.feed');if(feed&&open)setTimeout(()=>wrap.scrollIntoView({block:'nearest'}),400)}

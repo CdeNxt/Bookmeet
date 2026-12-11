@@ -11,6 +11,15 @@ exact tag (`ghcr.io/calnode/calnode:0.1.0`) if you need stability between upgrad
 
 ## [Unreleased]
 
+## [Bookmeet 1.58.2] - 2026-12-10
+
+### Fixed
+- **Homepage demos no longer stop when you scroll past them on a phone.** A finger landing on
+  a demo counted as using it, so the chat at the top could stop before its first card. Now only
+  tapping a button that does something, or keyboard focus, holds a demo.
+- **Link previews** show the homepage's headline: new title, description and `/og-card.png`.
+- **Opening `/beta` in a browser** goes to the signup form instead of "not found".
+
 ## [Bookmeet 1.58.1] - 2026-12-10
 
 ### Added

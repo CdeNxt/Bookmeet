@@ -61,6 +61,7 @@ func TestPublicPagesLeaveEveryOtherAddressAsItWas(t *testing.T) {
 		{"/terms/", http.StatusMovedPermanently, "/terms"},
 		{"/your-data/", http.StatusMovedPermanently, "/your-data"},
 		{"/og-card.png", http.StatusOK, ""},
+		{"/beta", http.StatusSeeOther, "/#beta"},
 		{"/nothing-here", http.StatusNotFound, ""},
 		{"/privacy.html", http.StatusNotFound, ""},
 		{"/privacy/more", http.StatusNotFound, ""},

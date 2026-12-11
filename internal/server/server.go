@@ -692,6 +692,8 @@ func Routes(h *handler.Handler, cfg *config.Config) *RouteMux {
 	mux.HandleFunc("GET /your-data", h.YourDataPage)
 	mux.Handle("GET /your-data/{$}", http.RedirectHandler("/your-data", http.StatusMovedPermanently))
 	mux.HandleFunc("GET /og-card.png", h.OGCard)
+	// Someone typing the signup's address gets the form. POST /beta is the manager's own.
+	mux.Handle("GET /beta", http.RedirectHandler("/#beta", http.StatusSeeOther))
 	mux.HandleFunc("GET /privacy", h.PrivacyPage)
 	mux.HandleFunc("GET /terms", h.TermsPage)
 	mux.Handle("GET /privacy/{$}", http.RedirectHandler("/privacy", http.StatusMovedPermanently))
